@@ -817,7 +817,7 @@ def shot_needs(plan, designs, cid, run):
             for it in at(lt):
                 if it[0] == cid:
                     z = float(it[2].get("z", 0.0))
-                    out["rise"], out["sink"] = max(out["rise"], z), max(out["sink"], -z)
+                    out["rise"], out["sink"] = max(out["rise"], z), max(out["sink"], pp.sit_drop(it[1], it[2]))
             for ob, _x, y, _st, own, _h in _objects_now(beat, at(lt), lt, at):
                 if own == cid:
                     low = y - props2d.extent(ob.get("prop", ""), ob.get("scale", 0.55))[0]

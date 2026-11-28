@@ -66,11 +66,12 @@ def draw_profile(cv, des, pose, st, fx, fy, ppm, t, P):
     ow = max(3.0, Hh * 0.019)
     skin, shirt, shorts, hair = des["skin"], des["shirt"], des["shorts"], des["hair"]
     d = facing(pose)
-    jump = pose["z"] * ppm; sit = max(0.0, -pose["z"]) * ppm
+    jump = max(0.0, pose["z"]) * ppm; sit = max(0.0, -pose["z"]) * ppm
     by = fy - jump
     sq_ = float(pose.get("sq", 1.0))
-    cr = P.crouch_of(des, pose) * ppm
-    hip_y = by - leg_h + cr; torso_bot = hip_y - sit
+    cr = P.body_drop(des, pose) * ppm
+    torso_bot = by - leg_h + cr
+    seat = P.sit_weight(sit, Hh)                                          # profil oturuş: ayak ve kalça sürekli geçer (1 px'te atlamaz)
     torso_top = torso_bot - torso_h * sq_
     lean = pose.get("lean", 0.0) * torso_h * 0.5 * d                      # ileri eğilme yüz yönüne
     head_cy = torso_top - head_h * 0.40 + pose["head"][0] * head_h * 0.06
@@ -103,9 +104,9 @@ def draw_profile(cv, des, pose, st, fx, fy, ppm, t, P):
             foot = (fx + pose["f" + side] * Hh, fy - Hh * 0.01 - pose["h" + side] * Hh - max(0, jump))
         else:
             foot = (fx + d * swing * leg_h * 0.28, fy - Hh * 0.01 - max(0.0, swing) * leg_h * 0.28 - max(0, jump))
-        if sit > 1:
-            foot = (fx + d * leg_h * 0.7, fy - Hh * 0.01)
-            top = (fx, torso_bot)
+        if seat > 0.0:
+            foot = (foot[0] + (fx + d * leg_h * 0.7 - foot[0]) * seat, foot[1] + (fy - Hh * 0.01 - foot[1]) * seat)
+            top = (top[0] + (fx - top[0]) * seat, top[1] + (torso_bot - top[1]) * seat)
         k = 1.0 if near else 0.80
         lw = des.get("lowerwear", "shorts"); lc = des.get("lower_color", shorts)
         if cr > 0.5 and sit <= 1 and lw != "skirt":                        # bükülü bacak: diz yüz yönüne
@@ -266,9 +267,9 @@ def hand_offset(des, pose, side):
     leg_h = Hh * {"infant": 0.20, "toddler": 0.24, "child": 0.28, "adult": 0.38}[cls]
     torso_h = Hh * {"infant": 0.22, "toddler": 0.25, "child": 0.27, "adult": 0.30}[cls]
     d = facing(pose); sq_ = float(pose.get("sq", 1.0))
-    jump = pose["z"]; sit = max(0.0, -pose["z"])
+    jump = max(0.0, pose["z"])
     import puppet2d as _P
-    torso_top = -jump - leg_h - sit - torso_h * sq_ + _P.crouch_of(des, pose)
+    torso_top = -jump - leg_h - torso_h * sq_ + _P.body_drop(des, pose)
     lean = pose.get("lean", 0.0) * torso_h * 0.5 * d
     fwd, out = pose["aL"] if side == "L" else pose["aR"]
     ang = max(-1.2, min(2.6, -fwd * 0.9 + abs(out) * 0.35))

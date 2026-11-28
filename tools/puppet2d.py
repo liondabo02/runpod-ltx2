@@ -338,6 +338,27 @@ def crouch_of(des, pose):
     return max(0.0, min(float(pose.get("crouch", 0.0)), CROUCH_MAX_K * des["height"] * LEG_K[des["class"]]))
 
 
+SIT_DROP_MAX_K = 0.55     # oturan oyuncunun kalçası en çok bacak boyunun bu kadarı alçalır (oturma yüksekliği ~ diz hizası; ayaklar yerde)
+
+
+KNEE_BEND_MIN_K = 0.035   # oturuş alçalması boyun bu katını geçince bacak diz bükülü çizilir (gülme/nefes alçalmasında düz kalır)
+
+
+def knees_bent(des, pose):
+    """Ön / üç-çeyrek görünüşte bacak uyluk + baldır mı çizilir? Çömelmede hemen, oturuş alçalmasında eşikten sonra."""
+    return crouch_of(des, pose) > 0.0 or sit_drop(des, pose) > KNEE_BEND_MIN_K * des["height"]
+
+
+def sit_drop(des, pose):
+    """Pozun eksi z'sinden (otur, gülme/nefes alçalması) gövdenin alçalma miktarı (metre), oturma yüksekliğine kırpılmış."""
+    return max(0.0, min(-float(pose.get("z", 0.0)), SIT_DROP_MAX_K * des["height"] * LEG_K[des["class"]]))
+
+
+def body_drop(des, pose):
+    """Kalça ve üst gövdenin toplam alçalması (metre): oturma + çömelme, fiziksel sınıra kırpılmış. Çizim ve bütün ölçüler bunu okur."""
+    return min(sit_drop(des, pose) + crouch_of(des, pose), CROUCH_MAX_K * des["height"] * LEG_K[des["class"]])
+
+
 def front_knee(top, foot, Hh, leg_h, cr, sg):
     """Ön / üç-çeyrek görünüşte bükülü bacağın (diz, bilek) noktaları (ekran px). Uyluk izleyiciye doğru kısalır: baldır neredeyse dik,
     diz bileğin biraz dışında ve kalça ile bilek arasının ortasındadır; açıklık çömelmeyle birlikte sıfırdan artar (sıçrama yok)."""
@@ -382,8 +403,8 @@ def face_ellipse(des, pose):
     head_h = Hh - LEG_K[cls] * Hh - TORSO_K[cls] * Hh + Hh * 0.05
     head_w = head_h * 1.12 * des.get("face_w", 1.0)
     face = max(-1.0, min(1.0, pose.get("head", [0.0, 0.0, 0.0])[2] * 0.7 + pose.get("yaw", 0.0) * 0.55))
-    sq_ = float(pose.get("sq", 1.0)); jump = pose.get("z", 0.0); sit = max(0.0, -jump)
-    torso_top_h = jump + LEG_K[cls] * Hh + sit + TORSO_K[cls] * Hh * (1.0 + max(0.0, jump) / (Hh * 3.0)) * sq_ - crouch_of(des, pose)
+    sq_ = float(pose.get("sq", 1.0)); jump = max(0.0, pose.get("z", 0.0))
+    torso_top_h = jump + LEG_K[cls] * Hh + TORSO_K[cls] * Hh * (1.0 + jump / (Hh * 3.0)) * sq_ - body_drop(des, pose)
     return (face * 0.07 * head_w, torso_top_h + head_h * 0.40, head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52)
 
 
@@ -441,18 +462,18 @@ def shoulder_offset(des, pose, side):
         Hh = des["height"]; cls = des["class"]
         leg_h = Hh * {"infant": 0.20, "toddler": 0.24, "child": 0.28, "adult": 0.38}[cls]
         torso_h = Hh * {"infant": 0.22, "toddler": 0.25, "child": 0.27, "adult": 0.30}[cls]
-        top = -pose["z"] - leg_h - max(0.0, -pose["z"]) - torso_h * float(pose.get("sq", 1.0)) + crouch_of(des, pose)
+        top = -max(0.0, pose["z"]) - leg_h - torso_h * float(pose.get("sq", 1.0)) + body_drop(des, pose)
         d = 1.0 if pose.get("yaw", 0.0) >= 0 else -1.0
         return pose.get("lean", 0.0) * torso_h * 0.5 * d * 0.8, -(top + torso_h * 0.16)
     Hh = des["height"]; cls = des["class"]
     leg_h = Hh * {"infant": 0.20, "toddler": 0.24, "child": 0.28, "adult": 0.38}[cls]
     torso_h = Hh * {"infant": 0.22, "toddler": 0.25, "child": 0.27, "adult": 0.30}[cls]
     torso_w = Hh * {"infant": 0.30, "toddler": 0.28, "child": 0.25, "adult": 0.22}[cls] * des.get("build", 1.0)
-    sq_ = float(pose.get("sq", 1.0)); jump = pose["z"]; sit = max(0.0, -pose["z"])
-    squash = (1.0 + max(0.0, jump) / (Hh * 3.0)) * sq_
+    sq_ = float(pose.get("sq", 1.0)); jump = max(0.0, pose["z"])
+    squash = (1.0 + jump / (Hh * 3.0)) * sq_
     torso_w /= max(0.7, sq_) ** 0.5
     bturn = max(-1.0, min(1.0, pose.get("yaw", 0.0) * 1.25)); torso_w *= 1.0 - 0.30 * abs(bturn)
-    torso_top = -jump - leg_h - sit - torso_h * squash + crouch_of(des, pose)
+    torso_top = -jump - leg_h - torso_h * squash + body_drop(des, pose)
     sg = -1 if side == "L" else 1
     return sg * torso_w * 0.52, -(torso_top + torso_h * 0.14)
 
@@ -594,11 +615,11 @@ def hand_offset(des, pose, side):
     leg_h = Hh * {"infant": 0.20, "toddler": 0.24, "child": 0.28, "adult": 0.38}[cls]
     torso_h = Hh * {"infant": 0.22, "toddler": 0.25, "child": 0.27, "adult": 0.30}[cls]
     torso_w = Hh * {"infant": 0.30, "toddler": 0.28, "child": 0.25, "adult": 0.22}[cls] * des.get("build", 1.0)
-    sq_ = float(pose.get("sq", 1.0)); jump = pose["z"]; sit = max(0.0, -pose["z"])
-    squash = (1.0 + max(0.0, jump) / (Hh * 3.0)) * sq_
+    sq_ = float(pose.get("sq", 1.0)); jump = max(0.0, pose["z"])
+    squash = (1.0 + jump / (Hh * 3.0)) * sq_
     torso_w /= max(0.7, sq_) ** 0.5
     bturn = max(-1.0, min(1.0, pose.get("yaw", 0.0) * 1.25)); torso_w *= 1.0 - 0.30 * abs(bturn)
-    by = -jump; torso_top = by - leg_h - sit - torso_h * squash + crouch_of(des, pose)
+    torso_top = -jump - leg_h - torso_h * squash + body_drop(des, pose)
     sg = -1 if side == "L" else 1
     fwd, out = pose["aL"] if side == "L" else pose["aR"]
     ang = abs(out) * 1.0 if out * (1 if side == "L" else -1) >= 0 else -abs(out) * 0.4
@@ -803,8 +824,8 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     skin, shirt, shorts, hair = des["skin"], des["shirt"], des["shorts"], des["hair"]
     torso_w *= des.get("build", 1.0)
     ow = max(3.0, Hh * 0.019)
-    jump = pose["z"] * ppm
-    sit = max(0.0, -pose["z"]) * ppm
+    jump = max(0.0, pose["z"]) * ppm
+    sit = max(0.0, -pose["z"]) * ppm     # oturuş isteği: bacak çizimi ağırlığı (alçalma miktarı body_drop'ta)
     by = fy - jump                       # gövde tabanı (ayak) y
     squash = 1.0 + max(0.0, jump) / (Hh * 3.0) + 0.014 * math.sin(t * 2.4 + des["age"])
     sq_ = float(pose.get("sq", 1.0))
@@ -828,9 +849,8 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     if "shadow" not in st.get("hide", ()):          # yalnız ölçüm: siluet testi gölgesiz çizer (silhouette_test.py)
         ground_shadow(cv, fx, fy, Hh, jump)
 
-    cr = crouch_of(des, pose) * ppm      # çömelme: kalça ve üst gövde alçalır, ayaklar yerinde kalır
-    hip_y = by - leg_h + cr
-    torso_bot = hip_y - sit
+    cr = body_drop(des, pose) * ppm      # oturma + çömelme: kalça ve üst gövde alçalır, ayaklar yerinde kalır
+    torso_bot = by - leg_h + cr
     torso_top = torso_bot - torso_h * squash
     head_cy = torso_top - head_h * 0.40 + nod * head_h * 0.06
     hx = fx + sway + face * 0.10 * head_w
@@ -916,7 +936,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     for side, sg in (("L", -1), ("R", 1)):
         top, foot = legs_[side]
         lw = des.get("lowerwear", "shorts"); lc = des.get("lower_color", shorts)
-        if cr > 0.5 and sit <= 1 and lw != "skirt":      # bükülü bacak: uyluk + baldır, diz dışa
+        if cr > 0.5 and knees_bent(des, pose) and lw != "skirt":      # bükülü bacak: uyluk + baldır, diz dışa
             knee, ankle = front_knee(top, foot, Hh, leg_h, cr, sg)
             if lw == "pants":
                 cv.capsule(top, knee, Hh * 0.058, Hh * 0.052, lc, INK, ow); cv.capsule(knee, ankle, Hh * 0.052, Hh * 0.047, lc, INK, ow)
