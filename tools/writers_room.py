@@ -19,6 +19,7 @@ import worker_events as we  # noqa: E402
 import series_formula as sfm  # noqa: E402
 import production_formula as pf  # noqa: E402
 import script_quality as squal  # noqa: E402
+import acting_notes  # noqa: E402
 
 ACT_SECONDS = 40
 PASS_SCORE = 80
@@ -147,6 +148,31 @@ def quality_check(beats, bible):
     Sahibin senaryosunda bulgular yalnız rapordur; metin kalite ölçüsü için yeniden yazılmaz."""
     report = squal.evaluate(beats, bible, formula_of(bible))
     return report, [] if SOURCE["text"] else squal.findings(report)
+
+
+def acting_check(beats, bible):
+    """Oyunculuk notları animasyona gerçekten yansıyacak mı (tools/acting_notes.py; render ile AYNI okuyucu)? Döner: (rapor, onarım
+    bulguları). Bulgu yalnız notunun HİÇBİR parçası uygulanamayan vuruş içindir; kısmen uygulananlar yalnız raporlanır. Onarım
+    yalnız 'tam' ayrıntılı dizide istenir; sahibin senaryosunda metin değiştirilmez. Taslağın onayını engellemez."""
+    names = {c.get("id"): c.get("name") or c.get("id") for c in (bible or {}).get("characters", []) or []}
+    with_note, dead, unmatched = 0, [], []
+    for i, b in enumerate(beats):
+        note = str(b.get("acting") or "").strip()
+        cast = [c for c in b.get("characters") or [] if c in names]
+        if not note or not cast:
+            continue
+        with_note += 1
+        got = acting_notes.parse(note, cast, names)
+        unmatched += [dict(u, beat=i) for u in got["unmatched"]]
+        if not any(any(p for p in a["phases"]) for a in got["actors"].values()):
+            dead.append(i)
+    report = {"with_note": with_note, "applied_beats": with_note - len(dead), "dead_beats": dead, "unmatched": unmatched}
+    if SOURCE["text"] or not detail_on(bible):
+        return report, []
+    why = {i: "; ".join(sorted({u["why"] for u in unmatched if u["beat"] == i})) for i in dead}
+    return report, [{"beat": i, "issue": "OYUNCULUK vuruş %d: 'acting' notu animasyona hiç yansımıyor (%s). Karakter adını büyük harfle yaz ve "
+                     "oynanabilir ifadeler kullan: gülümser / üzgün / şaşkın; öne eğilir / omuzları düşer / başını eğer; "
+                     "Ad'a bakar; sakin / heyecanlı." % (i, why[i] or "karşılığı yok")} for i in dead]
 
 
 def bible_summary(bible):
@@ -449,6 +475,7 @@ def save(out_dir, outline, beats, seconds, bible, history, errs, total):
     with open(os.path.join(out_dir, "writers_room_report.json"), "w", encoding="utf-8") as f:
         json.dump({"history": history, "final_validator_errors": errs, "final_score": total,
                    "independent_quality": squal.evaluate(beats, bible, formula_of(bible)),
+                   "acting_readability": acting_check(beats, bible)[0],
                    "creative_approval": "OWNER_ONLY"}, f, ensure_ascii=False, indent=2)
     return sheet
 
@@ -470,6 +497,7 @@ def run(bible, idea, seconds, out_dir, rounds=2):
         errs, warns = validate({"beats": beats}, bible, seconds)
         errs, fwarn = formula_check(errs, beats, bible, seconds)
         quality, qfind = quality_check(beats, bible)
+        qfind = qfind + acting_check(beats, bible)[1]
         say(f"Tur {r}: doğrulayıcı hata {len(errs)}, kalite rubriği {quality['verdict']}; eleştirmen puanlıyor...")
         try:
             total, crit = critique(beats, bible)
