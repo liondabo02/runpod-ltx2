@@ -139,12 +139,19 @@ def director_make_bible(command, series_id=None):
         last = raw
         voice_errs = voice_card_errors(raw)
         cast_errs = sfm.cast_errors(raw, fmt) if fmt else []
-        if len(raw.get("characters", [])) >= 2 and len(raw.get("locations", [])) >= 1 and not voice_errs and not cast_errs:
+        age_errs = [] if fmt and fmt.get("kitle_yasi") else audience_errors(raw)
+        if len(raw.get("characters", [])) >= 2 and len(raw.get("locations", [])) >= 1 and not voice_errs and not cast_errs and not age_errs:
             return raw
         user += "\nÖNCEKİ DENEME YETERSİZDİ: en az 2 karakter ve 2 mekân yaz." + (
             " Her karakter için sayısal 'age' ve 'gender' alanını ('female' ya da 'male') yaz: " + "; ".join(voice_errs) if voice_errs else "") + (
-            " Dizi formülü sorunları: " + "; ".join(cast_errs) if cast_errs else "")
+            " Dizi formülü sorunları: " + "; ".join(cast_errs) if cast_errs else "") + (" " + "; ".join(age_errs) if age_errs else "")
     return last
+
+
+def audience_errors(b):
+    """Replik uzunluğu ölçüsü izleyici yaşını ister; yönetmen yazmazsa finish_bible'ın varsayılanı sessizce kullanılmasın."""
+    ok = any(re.search(r"\d", str(b.get(k) or "")) for k in ("target_age", "audience_age", "age_band"))
+    return [] if ok else ["İzleyici yaş aralığını 'age_band' alanına sayıyla yaz (ör. 6-9)."]
 
 
 def voice_card_errors(b):
@@ -185,6 +192,9 @@ def finish_bible(raw, series_id):
          "continuity": {"episodes": [], "running_facts": []},
          "episode_defaults": {"min_seconds": 480, "max_cost_eur": 1.0},
          "owner_approval": {"identity": "PENDING", "episode_final": "PENDING"}}
+    for key in ("target_age", "audience_age"):
+        if raw.get(key):
+            b[key] = raw[key]                           # yönetmen yazdıysa kaybolmasın
     if raw.get("format_id"):
         b["format_id"] = raw["format_id"]               # dizi formülü: senaryo odası ve denetçi bununla çalışır
     b["production"] = {"senaryo_detayi": "tam"}         # üretim formülü: her vuruşta oyunculuk, kamera, ışık, ses, müzik, geçiş

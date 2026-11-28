@@ -126,9 +126,9 @@ def voice_balance(beats, lines):
 
 
 def audience_age(bible, fmt):
-    """İzleyici yaşının üst sınırı: formülün kitle_yasi ('6-10') ya da bible'ın target_age / audience_age alanı."""
+    """İzleyici yaşının üst sınırı: formülün kitle_yasi ('6-10') ya da bible'ın target_age / audience_age / age_band alanı."""
     for src in (fmt or {}, bible or {}):
-        for key in ("kitle_yasi", "target_age", "audience_age"):
+        for key in ("kitle_yasi", "target_age", "audience_age", "age_band"):
             nums = [int(x) for x in re.findall(r"\d+", str(src.get(key) or ""))]
             if nums:
                 return max(nums)
@@ -137,7 +137,7 @@ def audience_age(bible, fmt):
 
 def line_length(lines, age):
     if age is None:
-        return _na("OLCULEMEDI", "izleyici yaşı bible'da ya da formülde yok (target_age / kitle_yasi)")
+        return _na("OLCULEMEDI", "izleyici yaşı bible'da ya da formülde yok (age_band / target_age / kitle_yasi)")
     if len(lines) < 4:
         return _na("OLCULEMEDI", "yeterli replik yok")
     limit = next(w for a, w in LINE_WORDS_BY_AGE if age <= a)

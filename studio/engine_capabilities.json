@@ -107,7 +107,8 @@
     }
    ],
    "test": [
-    "tests/test_script_quality.py"
+    "tests/test_script_quality.py",
+    "tests/test_audience_age.py"
    ],
    "acik_gorev": [
     "P1b"
