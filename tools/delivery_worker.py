@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import sys
+import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -28,6 +29,9 @@ import shot_planner as sp            # noqa: E402
 from voice_worker import parse_dialogue   # noqa: E402
 
 SPAN_TOL_S = 0.5
+SUB_LINE_CHARS = 42      # bir altyazı satırı en çok bu kadar karakter
+SUB_LINES = 2            # ekranda en çok bu kadar satır
+SUB_CPS_WARN = 20.0      # saniyede bundan çok karakter hızlı okumadır: yalnız raporlanır (replik ve süre değiştirilmez)
 
 
 def _json(path):
@@ -122,8 +126,35 @@ def _stamp(t):
     return "%02d:%02d:%02d,%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
 
 
+def screens(rows):
+    """Uzun repliği en çok SUB_LINES satırlık ekranlara böler; replik süresi ekranlara karakter sayısıyla paylaştırılır.
+    Sözcükler değiştirilmez ve bölünmez."""
+    out = []
+    for a, z, text in rows:
+        lines = textwrap.wrap(text, SUB_LINE_CHARS, break_long_words=False, break_on_hyphens=False) or [text]
+        parts = [lines[i:i + SUB_LINES] for i in range(0, len(lines), SUB_LINES)]
+        whole = float(sum(len(" ".join(p)) for p in parts)) or 1.0
+        t = a
+        for i, p in enumerate(parts):
+            end = z if i == len(parts) - 1 else t + (z - a) * len(" ".join(p)) / whole
+            out.append((t, end, "\n".join(p)))
+            t = end
+    return out
+
+
+def reading_report(rows):
+    """Okunabilirlik ölçüsü (rapor, kapı değil): en uzun satır, sığmayan satırlar ve hızlı ekranlar."""
+    shown = screens(rows)
+    lines = [line for _a, _z, t in shown for line in t.split("\n")]
+    speed = [(len(t.replace("\n", " ")) / max(z - a, 0.001), a) for a, z, t in shown]
+    return {"screens": len(shown), "max_line_chars": max((len(x) for x in lines), default=0),
+            "long_lines": [x for x in lines if len(x) > SUB_LINE_CHARS],
+            "max_chars_per_s": round(max((c for c, _a in speed), default=0.0), 1),
+            "fast_screens": [{"at_s": round(a, 2), "chars_per_s": round(c, 1)} for c, a in speed if c > SUB_CPS_WARN]}
+
+
 def srt(rows):
-    return "".join("%d\n%s --> %s\n%s\n\n" % (i + 1, _stamp(a), _stamp(z), t) for i, (a, z, t) in enumerate(rows))
+    return "".join("%d\n%s --> %s\n%s\n\n" % (i + 1, _stamp(a), _stamp(z), t) for i, (a, z, t) in enumerate(screens(rows)))
 
 
 def languages(episode_dir, sheet, voice_items, chars):
@@ -153,6 +184,7 @@ def languages(episode_dir, sheet, voice_items, chars):
             else:
                 subs[code] = srt(rows)
                 row["subtitle"] = "altyazi_%s.srt" % code
+                row["reading"] = reading_report(rows)
         report.append(row)
     return report, subs
 
@@ -230,6 +262,7 @@ def run(episode_dir, bible, series_dir=None, qa=None, root=pf.ROOT):
         return finish("BLOCKED", ["KOPYA_BOZUK: paketteki filmin özeti render kaydıyla aynı değil"], languages=langs, stages=stages)
     licence = voice.get("licence_status")
     return finish("PASSED", [], files=files, seconds=total, video=video, languages=langs, stages=stages, source_language=source,
+                  source_reading=reading_report(rows),
                   voice_licence={"engine": voice.get("tts_engine"), "status": licence, "publish_cleared": licence == "cleared"})
 
 

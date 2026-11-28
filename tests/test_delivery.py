@@ -198,3 +198,40 @@ def test_a_real_render_record_is_accepted_as_a_fresh_master(tmp_path):
     assert not problems
     clip, bad = dw.master_problems(rec, str(ep), str(root))
     assert bad == [] and os.path.isfile(clip), bad
+
+
+LONG = {"tr": "Dün akşam bahçede gördüğümüz o kocaman turuncu uçurtma sabah olunca ağacın en üst dalına takılmış kalmış, hem de kuyruğu kopmuş.",
+        "en": "The enormous orange kite we saw in the garden yesterday evening is now stuck on the highest branch and its long tail is completely gone."}
+
+
+@pytest.mark.parametrize("code", sorted(LONG))
+def test_long_lines_become_two_line_screens_without_losing_or_retiming_the_dialogue(code):
+    rows = [(1.0, 9.0, LONG[code]), (10.0, 11.5, "Kısa.")]
+    shown = dw.screens(rows)
+    first = shown[:-1]
+    assert len(first) >= 2 and all(len(t.split("\n")) <= 2 and all(len(x) <= 42 for x in t.split("\n")) for _a, _z, t in first)
+    assert " ".join(t.replace("\n", " ") for _a, _z, t in first) == LONG[code]                    # sözcük eksilmez, değişmez
+    assert first[0][0] == 1.0 and first[-1][1] == 9.0                                              # replik süresi aynı
+    assert all(abs(p[1] - n[0]) < 1e-9 and p[1] > p[0] for p, n in zip(first, first[1:]))
+    assert shown[-1] == (10.0, 11.5, "Kısa.")
+    rep = dw.reading_report(rows)
+    assert rep["max_line_chars"] <= 42 and rep["long_lines"] == [] and rep["fast_screens"] == []
+
+
+def test_too_fast_or_unbreakable_subtitles_are_reported_not_rewritten():
+    word = "a" * 60
+    rep = dw.reading_report([(0.0, 1.0, LONG["en"]), (2.0, 8.0, word)])
+    assert rep["fast_screens"] and rep["max_chars_per_s"] > 20 and rep["long_lines"] == [word]
+
+
+def test_the_package_manifest_carries_the_reading_report(tmp_path, master):
+    series, ep, bible, other = project(tmp_path, master)
+    translate(ep, other)
+    man = dw.run(str(ep), bible, str(series), qa=good_qa)
+    assert man["source_reading"]["screens"] == 3 and man["languages"][0]["reading"]["screens"] == 3
+
+
+def test_unwrapped_subtitles_are_caught(monkeypatch):
+    """Bilerek bozma: satır bölme kapatılırsa ölçü uzun satırı bildirir."""
+    monkeypatch.setattr(dw.textwrap, "wrap", lambda text, *a, **k: [text])
+    assert dw.reading_report([(0.0, 20.0, LONG["tr"])])["long_lines"]
