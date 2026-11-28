@@ -96,11 +96,24 @@
    "isci": "validator",
    "skill": "studio-screenwriting",
    "yetenek": "Ayrı senaryo kalite değerlendirmesi (rubrik; üretenden bağımsız)",
-   "kanit": [],
-   "test": [],
+   "kanit": [
+    {
+     "modul": "tools/script_quality.py",
+     "sembol": "evaluate"
+    },
+    {
+     "modul": "tools/writers_room.py",
+     "sembol": "quality_check"
+    }
+   ],
+   "test": [
+    "tests/test_script_quality.py"
+   ],
    "acik_gorev": [
-    "P1"
-   ]
+    "P1b"
+   ],
+   "insan_onayi": true,
+   "not": "ölçülebilir yapı rubriği (tekrar, dağılım, replik boyu, geri dönüş, duygu eğrisi); mizah/anlam ölçülmez, eşikler sezgisel, yaratıcı onay sahipte"
   },
   {
    "id": "SEN-07",

@@ -18,6 +18,7 @@ import llm_guard  # noqa: E402
 import worker_events as we  # noqa: E402
 import series_formula as sfm  # noqa: E402
 import production_formula as pf  # noqa: E402
+import script_quality as squal  # noqa: E402
 
 ACT_SECONDS = 40
 PASS_SCORE = 80
@@ -139,6 +140,13 @@ def formula_check(errs, beats, bible, seconds):
     if SOURCE["text"]:
         return errs, ferr
     return errs + ferr, []
+
+
+def quality_check(beats, bible):
+    """Yazandan bağımsız ölçülebilir kalite rubriği (tools/script_quality.py). Döner: (rapor, onarım turuna girecek bulgular).
+    Sahibin senaryosunda bulgular yalnız rapordur; metin kalite ölçüsü için yeniden yazılmaz."""
+    report = squal.evaluate(beats, bible, formula_of(bible))
+    return report, [] if SOURCE["text"] else squal.findings(report)
 
 
 def bible_summary(bible):
@@ -440,6 +448,7 @@ def save(out_dir, outline, beats, seconds, bible, history, errs, total):
         json.dump(sheet, f, ensure_ascii=False, indent=2)
     with open(os.path.join(out_dir, "writers_room_report.json"), "w", encoding="utf-8") as f:
         json.dump({"history": history, "final_validator_errors": errs, "final_score": total,
+                   "independent_quality": squal.evaluate(beats, bible, formula_of(bible)),
                    "creative_approval": "OWNER_ONLY"}, f, ensure_ascii=False, indent=2)
     return sheet
 
@@ -460,7 +469,8 @@ def run(bible, idea, seconds, out_dir, rounds=2):
     for r in range(rounds + 1):
         errs, warns = validate({"beats": beats}, bible, seconds)
         errs, fwarn = formula_check(errs, beats, bible, seconds)
-        say(f"Tur {r}: doğrulayıcı hata {len(errs)}; eleştirmen puanlıyor...")
+        quality, qfind = quality_check(beats, bible)
+        say(f"Tur {r}: doğrulayıcı hata {len(errs)}, kalite rubriği {quality['verdict']}; eleştirmen puanlıyor...")
         try:
             total, crit = critique(beats, bible)
         except RuntimeError as e:           # eleştirmen cevap vermezse doğrulayıcıya güven
@@ -468,12 +478,13 @@ def run(bible, idea, seconds, out_dir, rounds=2):
         safety_ok = crit["scores"].get("guvenlik", 10) >= 10
         say(f"Tur {r}: puan {total}, hata {len(errs)}")
         history.append({"round": r, "validator_errors": errs, "score": total, "findings": crit.get("findings", []),
+                        "quality": {"verdict": quality["verdict"], "failed": quality["failed"], "unmeasured": quality["unmeasured"]},
                         **({"formula_warnings": fwarn} if fwarn else {})})
-        key = (len(errs), -total)
+        key = (len(errs), len(qfind), -total)
         if best is None or key < best[0]:
             best = (key, beats, errs, total)
             save(out_dir, outline, beats, seconds, bible, history, errs, total)   # kontrol noktası
-        if not errs and total >= PASS_SCORE and safety_ok:
+        if not errs and not qfind and total >= PASS_SCORE and safety_ok:
             break
         if r == rounds:
             break
@@ -484,6 +495,9 @@ def run(bible, idea, seconds, out_dir, rounds=2):
                 notes.setdefault(act, []).append(f)
         for e in errs[:20]:
             notes.setdefault(1, []).append({"issue": e})
+        for f in qfind:
+            act = min(n, int(float(beats[f["beat"]]["t_start"]) // step) + 1)
+            notes.setdefault(act, []).append(f)
         try:
             beats = build(bible, outline, seconds, notes or None)
         except RuntimeError as e:
