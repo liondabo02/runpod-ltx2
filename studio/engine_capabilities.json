@@ -1339,6 +1339,38 @@
    "not": "teknik zincir denetimi; yaratıcı kalite sahipte"
   },
   {
+   "id": "URE-07",
+   "motor": "uretim",
+   "isci": "distribution",
+   "skill": "studio-localisation-delivery",
+   "yetenek": "Teslim paketi: tam, güncel, denetlenmiş film + senkron altyazı + dosya özetleri; eksik ya da eski halkada paket çıkmaz",
+   "kanit": [
+    {
+     "modul": "tools/delivery_worker.py",
+     "sembol": "run"
+    },
+    {
+     "modul": "tools/delivery_worker.py",
+     "sembol": "subtitle_rows"
+    },
+    {
+     "modul": "tools/clip_cache.py",
+     "sembol": "content_state"
+    },
+    {
+     "modul": "tools/showrunner.py",
+     "desen": "dw\\.run\\("
+    }
+   ],
+   "test": [
+    "tests/test_delivery.py"
+   ],
+   "acik_gorev": [
+    "TES-1"
+   ],
+   "not": "teknik teslim hazırlığı; yayınlamaz. Dublaj sesi ayrı videoya karıştırılmaz; sahip onayı ve yayın hakkı sahipte"
+  },
+  {
    "id": "YAZ-01",
    "motor": "yazilim",
    "isci": "software",

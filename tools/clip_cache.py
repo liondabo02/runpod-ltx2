@@ -61,6 +61,18 @@ def fingerprint(episode_dir, bible, series_dir, t0, t1, fps, engine, samples):
     return h.hexdigest()
 
 
+def content_state(episode_dir, series_dir):
+    """Bitmiş videonun İÇERİĞİNİ belirleyen proje girdileri {etiket: özet}: senaryo, ses listesi ve ses dosyaları, mekân/eylem verisi,
+    varlıklar. Motor kaynağı ve bible (sonraki bölümlerde süreklilik notu eklenir) bu listeye girmez; teslim işçisi 'render'dan sonra
+    içerik değişti mi' sorusunu buradan yanıtlar."""
+    rows = [("episode:" + n, os.path.join(episode_dir, n)) for n in EPISODE_FILES]
+    rows += [("episode:" + r, os.path.join(episode_dir, r)) for r in _referenced(episode_dir)]
+    rows += [("series:" + n, os.path.join(series_dir, n)) for n in SERIES_FILES if n != "series-bible.json"]
+    assets = os.path.join(series_dir, "assets")
+    rows += [("asset:" + os.path.relpath(p, assets).replace(os.sep, "/"), p) for p in _tree(assets)]
+    return {label: file_sha(p) if os.path.isfile(p) else "-" for label, p in rows}
+
+
 def record_path(clip):
     return clip + ".inputs.json"
 

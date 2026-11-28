@@ -184,12 +184,18 @@
    "ad": "Teslim paketi",
    "isci": "distribution",
    "skill": "studio-localisation-delivery",
-   "arac": null,
-   "girdi": [],
-   "cikti": [],
+   "arac": "tools/delivery_worker.py:run",
+   "girdi": [
+    "render/episode_manifest.json",
+    "voice_manifest.json"
+   ],
+   "cikti": [
+    "delivery/manifest.json"
+   ],
    "kok": "bolum",
-   "kapi": "henüz bağlı değil",
-   "zorunlu": false
+   "kapi": "tam, güncel, taslak olmayan film; video denetimi PASS; zorunlu aşamalar VAR; senkron sorunu 0; altyazı film zamanında; yayınlama kararı sahipte",
+   "zorunlu": false,
+   "durum_alani": "status"
   }
  ],
  "senaryo_detayi": {

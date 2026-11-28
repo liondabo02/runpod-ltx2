@@ -43,4 +43,5 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 
 - YER-01 Çeviri ve dil dizini (süre bütçesiyle) [VAR]: `tools/localisation_worker.py`
 - YER-02 Her hedef dil için lisansı uygun yerel ses motoru [VAR, insan onayı]: `tools/localisation_worker.py`
+- URE-07 Teslim paketi: tam, güncel, denetlenmiş film + senkron altyazı + dosya özetleri; eksik ya da eski halkada paket çıkmaz [KISMI]: `tools/clip_cache.py`, `tools/delivery_worker.py`, `tools/showrunner.py` — açık: TES-1
 <!-- MOTORLAR:BITIS -->

@@ -66,6 +66,8 @@ import worker_events  # noqa: E402
 def run(episode_dir, bible, t0, t1, series_dir, engine="2d", samples=16, runner=subprocess.run):
     episode_dir = os.path.abspath(episode_dir)
     assets = os.path.join(series_dir, "assets")
+    import clip_cache
+    content = clip_cache.content_state(episode_dir, series_dir)       # üretimden ÖNCE: üretim sırasında değişen girdi teslimde yakalanır
     sheet = json.load(open(os.path.join(episode_dir, "beat_sheet.json"), encoding="utf-8"))
     rdir = os.path.join(episode_dir, "render"); os.makedirs(rdir, exist_ok=True)
     import episode_length                                # süre kapısı: dizinin istediği en az süreden kısa plan TAM BÖLÜM olarak render edilmez
@@ -269,7 +271,8 @@ def run(episode_dir, bible, t0, t1, series_dir, engine="2d", samples=16, runner=
         st = json.load(open(sp_))
     spf = st.get("sec_per_frame")
     est = round(spf * 480 * 12 / 3600, 1) if spf else None
-    man = {"status": "PASSED", "clip": out, "frames": len(pngs), "sec_per_frame": spf, "engine": st.get("engine"),
+    man = {"status": "PASSED", "clip": out, "t0": t0, "t1": t1, "clip_sha256": clip_cache.file_sha(out) if os.path.isfile(out) else None,
+           "content": content, "frames": len(pngs), "sec_per_frame": spf, "engine": st.get("engine"),
            "estimate_hours_for_480s": est, "cost_eur": 0, "problems": problems,
            "voice": _dlg["voice"], "draft": _dlg["voice"] == "estimated",           # tahmini süreli sesle çizilen klip taslaktır, teslim değildir
            "untraced_beats": _trace["untraced_beats"],       # eylem metni hiçbir veriyle denetlenmeyen vuruşlar ('geçti' değil, 'denetlenmedi')
@@ -302,6 +305,10 @@ def run_chunked(episode_dir, bible, t0, t1, series_dir, chunk_s=30.0, engine="2d
         edges.append((a, min(t1, a + chunk_s))); a += chunk_s
     parts = []; log = []; draft = False
     import clip_cache
+    content = clip_cache.content_state(episode_dir, series_dir)
+    whole = os.path.join(rdir, "episode_manifest.json")
+    if os.path.exists(whole):                                           # yarıda kalan yeniden üretim eski birleşik kaydı 'hazır' bırakmasın
+        os.remove(whole)
     for (a, b) in edges:
         clip = os.path.join(rdir, f"clip_{int(a)}_{int(b)}.mp4")
         inputs = clip_cache.fingerprint(episode_dir, bible, series_dir, a, b, fps, engine, samples)      # üretimden ÖNCE: üretim sırasında değişen girdi sonraki koşuda yakalanır
@@ -337,7 +344,10 @@ def run_chunked(episode_dir, bible, t0, t1, series_dir, chunk_s=30.0, engine="2d
     dur = _probe_seconds(out)
     if dur is None or abs(dur - (t1 - t0)) > 0.5 + 0.05 * len(parts):
         return {"status": "BLOCKED", "error": "BIRLESTIRME_SURE_UYUSMAZ", "problems": [f"birleşik {dur} sn, beklenen {t1 - t0:.1f} sn"], "parts_done": log}
-    return {"status": "PASSED", "clip": out, "seconds": dur, "chunks": log, "purge_mode": purge, "draft": draft, "cost_eur": 0}
+    man = {"status": "PASSED", "clip": out, "t0": t0, "t1": t1, "clip_sha256": clip_cache.file_sha(out), "content": content,
+           "seconds": dur, "chunks": log, "purge_mode": purge, "draft": draft, "cost_eur": 0}
+    json.dump(man, open(whole, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    return man
 
 
 def main():

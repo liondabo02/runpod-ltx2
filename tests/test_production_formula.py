@@ -18,7 +18,7 @@ def test_gercek_depoda_baglanti_ve_okunmayan_alan_yazilim_isine_baglidir():
     st = {s["id"]: s["durum"] for s in w["asamalar"]}
     for sid in ("dizi_kurulumu", "senaryo", "senaryo_denetimi", "ses_dudak", "animatik", "karakter", "muzik_efekt", "render", "video_denetimi"):
         assert st[sid] == "BAGLI", sid
-    assert st["teslim"] == "BAGLI_DEGIL"   # dürüst: bağlı olmayan aşama gizlenmez
+    assert st["teslim"] == "BAGLI"
     rep = engine_gaps.check(REPO)
     by = {r["id"]: r for r in rep["yetenekler"]}
     for f in w["alanlar"]:
@@ -106,7 +106,7 @@ def test_asama_durumu(tmp_path):
     st = {s["id"]: s for s in P.stage_status(str(ep), root=REPO)}
     assert st["senaryo"]["durum"] == "VAR" and st["ses_dudak"]["durum"] == "VAR" and st["muzik_efekt"]["durum"] == "VAR"
     assert st["dizi_kurulumu"]["durum"] == "VAR"            # dizi kökünden
-    assert st["render"]["durum"] == "YOK" and st["animatik"]["durum"] == "YOK" and st["teslim"]["durum"] == "BAGLI_DEGIL"
+    assert st["render"]["durum"] == "YOK" and st["animatik"]["durum"] == "YOK" and st["teslim"]["durum"] == "YOK"
     vm = json.loads((ep / "voice_manifest.json").read_text(encoding="utf-8")); vm["status"] = "NEEDS_REVISION"
     _w(ep / "voice_manifest.json", vm)
     assert {s["id"]: s for s in P.stage_status(str(ep), root=REPO)}["ses_dudak"]["durum"] == "HATALI"

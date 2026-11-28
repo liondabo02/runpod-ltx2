@@ -25,6 +25,7 @@ import series_memory as sm  # noqa: E402
 import script_fidelity as sf  # noqa: E402
 import series_formula as sfm  # noqa: E402
 import production_formula as pf  # noqa: E402
+import delivery_worker as dw  # noqa: E402
 import worker_events as we  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
@@ -44,7 +45,7 @@ PIPELINE = [
     ("security",       "studio-rights-licence",          "telif/lisans geçidi",              False),
     ("finance",        "studio-budget-control",          "maliyet denetimi",                 False),
     ("qa",             "studio-independent-qa",          "bağımsız kalite denetimi",         True),
-    ("distribution",   "studio-localisation-delivery",   "dil sürümleri ve teslim",          False),
+    ("distribution",   "studio-localisation-delivery",   "teslim paketi (film + altyazı + özet kaydı; yayınlamaz)", True),
 ]
 
 
@@ -393,6 +394,21 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
         except Exception as e:
             led.add("render", "BLOCKED", f"{type(e).__name__}: {str(e)[:200]}")
             report["steps"].append({"worker": "render", "status": "BLOCKED", "error": str(e)[:200]})
+
+    # 5e) Teslim paketi: yalnız bütün zincir hazırsa çıkar; engel nedeni olduğu gibi yazılır
+    if sheet and render_seconds:
+        try:
+            with we.working("distribution", "teslim paketini hazırlıyor") as act:
+                dm = dw.run(out, bible, os.path.join(base, sid))
+                (act.done if dm["status"] == "PASSED" else act.failed)(
+                    "teslim paketi hazır (sahip onayı bekliyor)" if dm["status"] == "PASSED" else "engellendi: " + "; ".join(dm["problems"][:2]))
+            dstatus = "DONE_DRAFT" if dm["status"] == "PASSED" else "BLOCKED"
+            led.add("distribution", dstatus, "; ".join(dm["problems"][:3]) or "paket hazır; yayınlama kararı sahipte",
+                    os.path.join(out, "delivery", "manifest.json"))
+            report["steps"].append({"worker": "distribution", "status": dstatus, "problems": dm["problems"][:10]})
+        except Exception as e:
+            led.add("distribution", "BLOCKED", f"{type(e).__name__}: {str(e)[:200]}")
+            report["steps"].append({"worker": "distribution", "status": "BLOCKED", "error": str(e)[:200]})
 
     # 6) Kalan aşamalar: dürüst durum
     for wid, skill, what, connected in PIPELINE:
