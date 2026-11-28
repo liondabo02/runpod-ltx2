@@ -13,6 +13,7 @@ import object_state  # noqa: E402
 import action_staging  # noqa: E402
 import pointing  # noqa: E402
 import listener_reaction  # noqa: E402
+import acting_notes  # noqa: E402
 import continuity  # noqa: E402
 import pose_blend  # noqa: E402
 import shot_cuts  # noqa: E402
@@ -1017,11 +1018,12 @@ def _base_pose(plan, designs, beat, cid, t, px):
     m, kind_e, lte, dur_e, seg_d = (st_[k] for k in ("m", "kind", "lte", "dur", "seg_d"))
     args = (kind_e, 0, dur_e, m["seed"], m["x0"], m["x1"], Hm, Hm * 0.45)
     spk = (cid == speaker)
-    p = sm.pose_at(args[0], lte, *args[2:], speaking=spk)
+    en_ = acting_notes.energy(beat, cid)                       # senaryonun tempo notu: jest genliği
+    p = sm.pose_at(args[0], lte, *args[2:], speaking=spk, acting=en_)
     ground_feet(p, beat["motion"][cid], st_, lt, beat["t_end"] - beat["t_start"], Hm)
     # takip (follow-through): kollar gövdeden, kafa da biraz geriden gelir
-    pa = sm.pose_at(args[0], max(0.0, lte - 0.11), *args[2:], speaking=spk)
-    ph_ = sm.pose_at(args[0], max(0.0, lte - 0.05), *args[2:], speaking=spk)
+    pa = sm.pose_at(args[0], max(0.0, lte - 0.11), *args[2:], speaking=spk, acting=en_)
+    ph_ = sm.pose_at(args[0], max(0.0, lte - 0.05), *args[2:], speaking=spk, acting=en_)
     p["aL"], p["aR"], p["head"] = list(pa["aL"]), list(pa["aR"]), list(ph_["head"])
     ci = st_["carry"]
     if ci:                                                     # taşıma: ağırlık + taşıma biçimi (yük önde/yanda/omuzda) -> denge, kol pozu
@@ -1049,14 +1051,23 @@ def _base_pose(plan, designs, beat, cid, t, px):
                     pp.arm_toward(d, p, ci["hand"], tx_, chest_hold_height(d, p, tx_, shh_, ci["prop"], ci["scale"]))
     look = 0.0
     gz = ((beat.get("choreo") or {}).get("gaze") or {}).get(cid)       # yönetmen bakışı: konuşulan kişiye/nesneye
+    act_ = acting_notes.state(beat, cid, lt)                   # senaryonun oyunculuk notu (duruş + bakış)
+    noted = act_["gaze"] if act_ else None
+    if gz not in px and noted in px:                           # yönetmenin açık bakış verisi önce gelir
+        gz = noted
     if gz in px and gz != cid:
         look = 1.0 if px[gz] > px[cid] else -1.0
         p["head"][2] += 0.8 * look
+    elif noted in ("camera", "away"):
+        other = next((c for c in px if c != cid and (speaker is None or c == speaker)), None) or next((c for c in px if c != cid), None)
+        if noted == "away" and other is not None:
+            look = -1.0 if px[other] > px[cid] else 1.0
+            p["head"][2] += 0.7 * look
     elif speaker and cid != speaker and speaker in px:            # dinleyen konuşana bakar
         look = 1.0 if px[speaker] > px[cid] else -1.0
         p["head"][2] += 0.7 * look
     hear = None if spk else listener_reaction.performance(beat, cid, t)
-    if hear and hear["speaker"] in px:                           # dinleyici oyunculuğu: replik bitince de konuşandan kopmaz, baş hareketiyle karşılık verir
+    if hear and hear["speaker"] in px and noted not in ("camera", "away"):                           # dinleyici oyunculuğu: replik bitince de konuşandan kopmaz, baş hareketiyle karşılık verir
         if not (gz in px and gz != cid) and speaker is None:
             look = 1.0 if px[hear["speaker"]] > px[cid] else -1.0
             p["head"][2] += listener_reaction.TURN * look * hear["weight"]
@@ -1064,7 +1075,8 @@ def _base_pose(plan, designs, beat, cid, t, px):
     if spk:                                                      # vurgulu hecede baş, kaş, el
         p["head"][0] += 0.14 * E
         p["z"] += 0.012 * Hm * E
-        p["aR"][1] = (p["aR"][1] if p["aR"][1] else -0.2) - 0.5 * E
+        p["aR"][1] = (p["aR"][1] if p["aR"][1] else -0.2) - 0.5 * E * min(1.0, en_)
+    acting_notes.apply_body(p, act_)
     return p, m, look, E if spk else 0.0
 
 
@@ -1331,10 +1343,16 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
             brow_ = max(e, hear["brow"])
             if m["kind"] not in EMO:                                   # kendi eylem duygusu (gülme, şaşırma...) varsa o korunur
                 emo = hear["emotion"]
+        act_ = acting_notes.state(beat, cid, lt)
+        if act_ and act_["face"] and m["kind"] not in EMO:             # senaryoda yazılı yüz, tahmin edilen duygudan önce gelir
+            emo = act_["face"]
         slot = int(t / 1.6 + m["seed"])
         dart = (_hash(slot, m["seed"], 3) - 0.5) * 1.4
         gaze_ = look * 0.9 + (0 if look else dart)
-        if hear and hear["speaker"] in px and hear["emotion"]:          # dinleyen göz gezdirmez: konuşana bakar
+        noted = act_["gaze"] if act_ else None
+        if noted and not look:                                          # kameraya bakış: göz ortada
+            gaze_ = 0.0
+        if hear and hear["speaker"] in px and hear["emotion"] and not noted:          # dinleyen göz gezdirmez: konuşana bakar
             gaze_ = 0.9 if px[hear["speaker"]] > p["x"] else -0.9
         watch = action_look(beat, lt)
         if watch:                                                      # eylem sürerken herkes hedefe / eli işleyen ortağa bakar
@@ -1346,6 +1364,8 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
             if tx_ is not None and abs(tx_ - p["x"]) > 0.05:
                 gaze_ = 0.9 if tx_ > p["x"] else -0.9
         blink_, open_ = eyes_state(emo, lt, m["seed"], blink_at(t, m["seed"]), bool(watch) or startled(beat, cid, lt) or bool(hear and cid == reaction_target(beat, t)))     # tepki planındaki ve yeni şaşıran yüz gözü kapalı yakalanmaz
+        if act_ and act_["eyes"] == "closed":
+            blink_, open_ = 1, False
         st = {"mouth": letters.get(cid, "X"), "blink": blink_, "emotion": emo, "eyes_open": open_,
               "gaze": gaze_, "brow": brow_, "pulse": e}
         if states is not None:
@@ -1417,7 +1437,7 @@ def grade(im, light, t):
 _G = {}
 ENGINE_FILES = ("render2d.py", "puppet2d.py", "scenes2d.py", "setpieces2d.py", "props2d.py", "fx_layer.py", "bg_art.py", "shot_motion.py", "puppet_side.py", "object_state.py", "pose_blend.py",
                 "shot_planner.py", "style_profile.py", "mood_engine.py", "action_staging.py", "staging.py", "continuity.py", "listener_reaction.py", "shot_cuts.py",
-                "pointing.py")
+                "pointing.py", "acting_notes.py")
 
 
 def available_mem_mb():

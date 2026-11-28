@@ -162,7 +162,7 @@ def sway_envelope(t, dur):
     return smooth(t / SWAY_IN_S) * smooth((dur - t) / SWAY_IN_S)
 
 
-def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False):
+def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False, acting=1.0):
     prof = _stp.current() if _stp else {"gait": True, "speak_acting": True, "energy": 1.0}
     carry = (kind == "carry")                          # nesne taşıyarak yürüme: yürüyüş + kollar önde, daha ağır adım
     if carry:
@@ -179,7 +179,7 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False):
     p["yaw"] = 0.12 * math.sin(W * 0.2 * t + s)
     p["lean"] = 0.03 * math.sin(W * 0.45 * t + s)
     for side, sg in (("L", 1), ("R", -1)):
-        arm_fwd(p, side, 0.25 * (0.5 + 0.5 * math.sin(W * 0.7 * t + s + sg)))
+        arm_fwd(p, side, 0.25 * (0.5 + 0.5 * math.sin(W * 0.7 * t + s + sg)) * min(1.0, acting))
 
     if kind in ("walk", "run"):
         f = SPEED[kind]; amp = 0.5 if kind == "walk" else 0.95
@@ -328,10 +328,10 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False):
     # konuşurken doğal el/baş hareketi (yalnız sakin türlerde)
     if speaking and kind in ("idle", "look", "wave", "sit"):
         g = 0.5 + 0.5 * math.sin(W * 1.7 * t + s)
-        p["head"][0] += 0.07 * math.sin(W * 3 * t)
+        p["head"][0] += 0.07 * math.sin(W * 3 * t) * acting
         if kind != "wave":
-            arm_fwd(p, "R", 0.9 * g); arm_out(p, "R", 0.35 + 0.5 * g)
-        p["z"] += 0.02 * H * max(0.0, math.sin(W * 2.3 * t))
+            arm_fwd(p, "R", 0.9 * g * acting); arm_out(p, "R", 0.10 + (0.25 + 0.5 * g) * acting)
+        p["z"] += 0.02 * H * max(0.0, math.sin(W * 2.3 * t)) * acting
     # konuşma oyunculuğu: nefes alma, vurgu jesti (baş onayı + el), tepki
     if speaking and prof.get("speak_acting", True) and kind not in ("walk", "run", "jump", "dance", "laugh", "surprise", "reach"):
         if t < 0.18:                                     # konuşmadan önce küçük nefes: hafif geriye + yukarı
@@ -342,14 +342,15 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False):
         if h2 > 0.45 and loc < 0.5:                      # vurgu: baş vurur, bir el yukarı-öne açılır
             e = math.sin(math.pi * loc / 0.5)
             side = "R" if h2 > 0.72 else "L"
-            en = prof.get("energy", 1.0)
+            en = prof.get("energy", 1.0) * acting          # acting: senaryodaki tempo notu (0 hareketsiz, <1 sakin, >1 coşkulu)
             w_ = smooth(min(loc, 0.5 - loc) / ACCENT_BLEND)       # vurgu pozu o anki koldan açılır ve ona döner (tek karede atlamaz)
+            w_ *= min(1.0, acting)
             blend_arm(p, side, 0.4 + 0.9 * e * en, 0.6 * e * en, w_)
             if e > 0.55:                                  # vurgu tepesinde jest eli: işaret / yumruk / başparmak (kişiliğe göre)
                 g_ = (None, "fist", "thumb")[int(h2 * 7) % 3]      # işaret parmağı rastgele seçilmez: gösterme hedefi olan veridir (pointing)
                 if g_:
                     p["hand"], p["hand_side"] = g_, side
-            p["head"][0] += 0.16 * e; p["lean"] += 0.04 * e; p["sq"] = p.get("sq", 1.0) + 0.01 * e
+            p["head"][0] += 0.16 * e * acting; p["lean"] += 0.04 * e * acting; p["sq"] = p.get("sq", 1.0) + 0.01 * e * acting
     # canlılık katmanı: bekleyen karakter de yaşar (ağırlık kaydırma, ara sıra jest, merak)
     if kind in ("idle", "look", "sit"):
         slot = int(t // 3.2); loc = (t % 3.2) / 3.2
@@ -359,10 +360,10 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False):
             p["x"] += IDLE_SHIFT_K * H * math.sin(W * 0.11 * t + s) * sway_envelope(t, dur)   # ağırlık kaydırma (işaretten açılır, işarete döner)
         if h > 0.55:                                  # boşta kıpırtı: kol hafifçe açılır; yataya yakın kalkmaz (hedefsiz 'gösterme' gibi okunuyordu)
             side = "R" if h > 0.78 else "L"
-            blend_arm(p, side, IDLE_ARM_BASE + IDLE_ARM_LIFT * bump, 0.4 * bump, smooth(bump / IDLE_ARM_BLEND))
-            p["head"][2] += 0.3 * bump * (1 if h > 0.78 else -1)
+            blend_arm(p, side, IDLE_ARM_BASE + IDLE_ARM_LIFT * bump * acting, 0.4 * bump * acting, smooth(bump / IDLE_ARM_BLEND) * min(1.0, acting))
+            p["head"][2] += 0.3 * bump * acting * (1 if h > 0.78 else -1)
         elif h < 0.2:                                 # kafa eğ, düşün
-            p["head"][2] += 0.35 * bump; p["lean"] += 0.05 * bump
+            p["head"][2] += 0.35 * bump * acting; p["lean"] += 0.05 * bump * acting
         p["z"] += 0.01 * H * max(0.0, math.sin(W * 1.3 * t + s))
     return p
 

@@ -234,10 +234,10 @@
     "alan": "acting",
     "kural": "en_az_kelime",
     "deger": 4,
-    "anlam": "oyunculuk notu: beden dili, yüz ifadesi, bakış, tempo",
+    "anlam": "oyunculuk notu, karakter ADIYLA (büyük harf): yüz (gülümser, üzgün, şaşkın, korkmuş, kızgın, meraklı, sinsi), duruş (öne eğilir, geri çekilir, omuzları düşer, dikleşir, başını eğer / kaldırır, gözlerini kapatır), bakış (Ad'a bakar, kameraya bakar, gözlerini kaçırır), tempo (sakin, heyecanlı, kıpırdamadan); evre için 'sonra'",
     "okuyan": [
-     "tools/render2d.py",
-     "tools/shot_motion.py"
+     "tools/shot_planner.py",
+     "tools/acting_notes.py"
     ],
     "yetenek": "ANI-14"
    },

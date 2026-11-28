@@ -541,9 +541,33 @@
    "isci": "render",
    "skill": "studio-animation-acting",
    "yetenek": "Senaryodaki oyunculuk notunu (acting: beden dili, yüz, bakış, tempo) animasyona uygulama",
-   "kanit": [],
-   "test": [],
-   "not": "üretim formülü: 'acting' alanını hiçbir motor okumuyor; senaryodaki oyunculuk filme yansımıyor"
+   "kanit": [
+    {
+     "modul": "tools/acting_notes.py",
+     "sembol": "parse"
+    },
+    {
+     "modul": "tools/acting_notes.py",
+     "sembol": "apply_body"
+    },
+    {
+     "modul": "tools/shot_planner.py",
+     "desen": "acting_notes\\.parse"
+    },
+    {
+     "modul": "tools/render2d.py",
+     "desen": "acting_notes\\.state"
+    }
+   ],
+   "test": [
+    "tests/test_acting_notes.py"
+   ],
+   "not": "senaryodaki 'acting' notu: yüz, duruş (öne eğilme, geri çekilme, omuz düşmesi, dikleşme, baş eğme/kaldırma), göz kapatma, bakış, tempo; kalıp eşleştirici (anlam çözümü değil), anlaşılmayan parça render/acting_report.json'da; baş yana eğme çizilemiyor; ön görünüşte öne eğilme baş alçalması olarak okunuyor; oyunculuk görünümü sahibin onayında",
+   "acik_gorev": [
+    "ANI-14b",
+    "ANI-14c"
+   ],
+   "insan_onayi": true
   },
   {
    "id": "SES-01",

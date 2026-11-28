@@ -3,6 +3,7 @@ import json, os, re
 import shot_motion as sm
 import props2d
 import staging
+import acting_notes
 import setpieces2d
 import continuity
 import action_staging
@@ -180,6 +181,9 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
                              "first_of_scene": bi == 0 or sheet["beats"][bi - 1].get("scene_id") != b.get("scene_id"),
                              "props": ([] if ch_ else props2d.extract(str(b.get("action", "")) + " " + str(b.get("camera", "")))),
                              "fx": props2d.fx_kinds([m_["kind"] for m_ in mot.values()])})
+        if str(b.get("acting") or "").strip():                        # senaryonun oyunculuk notu: yüz, duruş, bakış, tempo (acting_notes)
+            act_ = acting_notes.parse(b.get("acting"), cast, names)
+            out["beats"][-1].update(acting=act_["actors"], acting_unmatched=act_["unmatched"])
         if out["beats"][-1]["props"] and not lines and bi % 3 == 2 and preset != "close":  # nesne ara planı (kesme)
             out["beats"][-1]["camera"] = "insert"
         shot_cuts.link(prev_beat_, out["beats"][-1])                  # kurgu sürekliliği pencere öncesi vuruşlardan da taşınır
