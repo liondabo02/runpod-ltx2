@@ -195,9 +195,24 @@
    "isci": "character",
    "skill": "studio-character-design",
    "yetenek": "Siluet testi (gölge halinde bile tanınma)",
-   "kanit": [],
-   "test": [],
-   "not": "2D standardı §2.3; ölçü yok"
+   "kanit": [
+    {
+     "modul": "tools/silhouette_test.py",
+     "sembol": "pairs"
+    },
+    {
+     "modul": "tools/silhouette_test.py",
+     "sembol": "check"
+    }
+   ],
+   "test": [
+    "tests/test_silhouette.py"
+   ],
+   "not": "2D standardı §2.3; ön görünüş raporu (render kapısı değil); eşik sezgisel, tasarım onayı insanda",
+   "acik_gorev": [
+    "KAR-03b"
+   ],
+   "insan_onayi": true
   },
   {
    "id": "KAR-04",

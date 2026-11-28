@@ -45,6 +45,6 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 
 - KAR-01 Karakter yüzleri birbirinden ayrışır (özellik mesafesi ölçüsü) [KISMI]: `tools/studio_standards_check.py` — açık: Q3
 - KAR-02 Yaş/boy oranlı tasarım tek kaynaktan [VAR]: `tools/puppet2d.py`
-- KAR-03 Siluet testi (gölge halinde bile tanınma) [YOK]: araç yok
+- KAR-03 Siluet testi (gölge halinde bile tanınma) [KISMI, insan onayı]: `tools/silhouette_test.py` — açık: KAR-03b
 - KAR-05 Yüz okunurluğu (ten, gözlük, yaş) ölçü ve kapısı [VAR, insan onayı]: `tools/face_visibility.py`
 <!-- MOTORLAR:BITIS -->

@@ -825,7 +825,8 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     nod = pose["head"][0]
     sway = math.sin(t * 2.2 + des["age"]) * Hh * 0.004
 
-    ground_shadow(cv, fx, fy, Hh, jump)
+    if "shadow" not in st.get("hide", ()):          # yalnız ölçüm: siluet testi gölgesiz çizer (silhouette_test.py)
+        ground_shadow(cv, fx, fy, Hh, jump)
 
     cr = crouch_of(des, pose) * ppm      # çömelme: kalça ve üst gövde alçalır, ayaklar yerinde kalır
     hip_y = by - leg_h + cr
