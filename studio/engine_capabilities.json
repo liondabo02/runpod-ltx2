@@ -419,16 +419,20 @@
     {
      "modul": "tools/puppet2d.py",
      "sembol": "eyes_inside_head"
+    },
+    {
+     "modul": "tools/puppet2d.py",
+     "sembol": "cheek_inside_head"
     }
    ],
    "test": [
     "tests/test_side_view.py",
     "tests/test_pose_jumps.py",
-    "tests/test_far_eye_inside_head.py"
+    "tests/test_far_eye_inside_head.py",
+    "tests/test_cheek_inside_head.py"
    ],
    "acik_gorev": [
     "C2b",
-    "H30",
     "H18"
    ]
   },

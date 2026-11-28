@@ -284,6 +284,20 @@ def eyes_inside_head(eyes, eye_y, ry, head, ow):
     return out
 
 
+CHEEK_MARGIN_OW = 0.5     # yanak allığı baş dış çizgisinin yarı kalınlığı kadar içeride biter
+
+
+def cheek_inside_head(cx, cy, rx, ry, head, margin):
+    """Dönük yüzde dış çizgiyi aşan allık yatayda içeri alınır; taşmayan allık yerinde kalır (düzeltme dönüş miktarında süreklidir)."""
+    side = 1.0 if cx >= head[0] else -1.0
+    for _ in range(4):
+        need = eye_overhang(cx, cy, rx, ry, head, margin)
+        if need <= 0.05:
+            break
+        cx -= side * need
+    return cx
+
+
 def view_of(pose):
     """Görünüş sınıfı: 'front' | 'three_quarter' | 'side'. Gövde dönüşü = yaw*1.25."""
     if pose.get("view") in ("front", "three_quarter", "side"):
@@ -1018,7 +1032,9 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     # yanak
     for sg in (-1, 1):
         bl_ = des.get("blush", 1.0); cc_ = tuple(int(skin[i_] + ((255, 150, 150)[i_] - skin[i_]) * bl_) for i_ in range(3))
-        cv.ellipse(hx + sg * head_w * 0.33 + face * head_w * 0.1, head_cy + head_h * 0.20, head_w * 0.07, head_h * 0.045, cc_, None, 0)
+        brx, bry, bcy = head_w * 0.07, head_h * 0.045, head_cy + head_h * 0.20
+        bcx = cheek_inside_head(hx + sg * head_w * 0.33 + face * head_w * 0.1, bcy, brx, bry, outline, ow * CHEEK_MARGIN_OW)
+        cv.ellipse(bcx, bcy, brx, bry, cc_, None, 0)
     for k_ in range(des.get("freckles", 0)):       # çiller: sol yanak (izleyiciye göre sağ)
         cv.ellipse(hx - head_w * (0.30 - 0.05 * k_) + face * head_w * 0.1, head_cy + head_h * (0.12 + 0.025 * (k_ % 2)) + head_h * 0.02, head_w * 0.018, head_w * 0.018, shade(skin, 0.68), None, 0)
     if des.get("earrings"):
