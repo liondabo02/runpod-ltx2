@@ -1,0 +1,339 @@
+{
+ "surum": 1,
+ "ad": "AHOS çizgi film üretim formülü",
+ "aciklama": "Konudan teslime bir çizgi film stüdyosunun çalışma düzeni. Tür formülü (studio/formats) İSTEĞE BAĞLIDIR: sahip açıkça istemedikçe senaryo kendi hikâyesine göre kurulur. Bu dosya aşamaları, sahiplerini, araçlarını, kabul kapılarını, senaryonun ayrıntı sözleşmesini ve aşamaları aynı zaman çizgisinde tutan senkron kurallarını tanımlar. Denetçi: tools/production_formula.py (bağlantıları ve bölüm dosyalarını kanıttan denetler).",
+ "asamalar": [
+  {
+   "id": "konu",
+   "ad": "Konu ve istek",
+   "isci": "showrunner",
+   "skill": "studio-longform-production",
+   "arac": null,
+   "girdi": [],
+   "cikti": [],
+   "kok": "bolum",
+   "kapi": "sahibin komutu ya da senaryosu",
+   "zorunlu": true
+  },
+  {
+   "id": "dizi_kurulumu",
+   "ad": "Dizi kurulumu (karakter, mekân, ses kartı)",
+   "isci": "director",
+   "skill": "studio-screenwriting",
+   "arac": "tools/showrunner.py:director_make_bible",
+   "girdi": [],
+   "cikti": [
+    "series-bible.json"
+   ],
+   "kok": "dizi",
+   "kapi": "check_bible hatasız; kimlik onayı sahipte",
+   "zorunlu": true
+  },
+  {
+   "id": "senaryo",
+   "ad": "Ayrıntılı senaryo (vuruş vuruş)",
+   "isci": "writers_room",
+   "skill": "studio-screenwriting",
+   "arac": "tools/writers_room.py:run",
+   "girdi": [
+    "series-bible.json"
+   ],
+   "cikti": [
+    "beat_sheet.json"
+   ],
+   "kok": "bolum",
+   "kapi": "doğrulayıcı + senaryo ayrıntı sözleşmesi + (varsa) tür formülü hatasız; yaratıcı onay sahipte",
+   "zorunlu": true
+  },
+  {
+   "id": "senaryo_denetimi",
+   "ad": "Senaryo denetimi",
+   "isci": "validator",
+   "skill": "studio-independent-qa",
+   "arac": "tools/validate_beat_sheet.py:validate",
+   "girdi": [
+    "beat_sheet.json"
+   ],
+   "cikti": [
+    "quality_report.json"
+   ],
+   "kok": "bolum",
+   "kapi": "hata yok",
+   "zorunlu": true
+  },
+  {
+   "id": "ses_dudak",
+   "ad": "Seslendirme ve dudak zamanları",
+   "isci": "voice",
+   "skill": "studio-voice-lipsync",
+   "arac": "tools/voice_worker.py:run",
+   "girdi": [
+    "beat_sheet.json"
+   ],
+   "cikti": [
+    "voice_manifest.json"
+   ],
+   "kok": "bolum",
+   "kapi": "her replik seslendirildi, sessizlik/kesik yok, her satırda ağız şekli; insan dinlemesi sahipte",
+   "zorunlu": true,
+   "durum_alani": "status"
+  },
+  {
+   "id": "animatik",
+   "ad": "Animatik (ön izleme)",
+   "isci": "animatic",
+   "skill": "studio-editing-sound",
+   "arac": "tools/animatic_worker.py:run",
+   "girdi": [
+    "beat_sheet.json",
+    "voice_manifest.json"
+   ],
+   "cikti": [
+    "animatic.mp4",
+    "animatic_manifest.json"
+   ],
+   "kok": "bolum",
+   "kapi": "süre senaryoya eşit, sesli satırlar yerinde",
+   "zorunlu": true,
+   "durum_alani": "status"
+  },
+  {
+   "id": "karakter",
+   "ad": "Karakter tasarımı ve kimlik kilidi",
+   "isci": "character",
+   "skill": "studio-character-design",
+   "arac": "tools/character_worker.py:run",
+   "girdi": [
+    "series-bible.json"
+   ],
+   "cikti": [
+    "assets/character_plan.json"
+   ],
+   "kok": "dizi",
+   "kapi": "her karakter tasarlandı; yüz ayrışması ve siluet testi",
+   "zorunlu": true
+  },
+  {
+   "id": "muzik_efekt",
+   "ad": "Müzik ve efekt",
+   "isci": "music_sfx",
+   "skill": "studio-editing-sound",
+   "arac": "tools/music_worker.py:run",
+   "girdi": [
+    "beat_sheet.json",
+    "voice_manifest.json"
+   ],
+   "cikti": [
+    "audio/bed.wav",
+    "audio/music_manifest.json",
+    "audio/sfx_cues.json"
+   ],
+   "kok": "bolum",
+   "kapi": "müzik senaryonun GÜNCEL sürümünden, diyalogda kısılır; efektler olay anında",
+   "zorunlu": true,
+   "durum_alani": "status"
+  },
+  {
+   "id": "render",
+   "ad": "Çizim ve montaj (render)",
+   "isci": "render",
+   "skill": "studio-render",
+   "arac": "tools/render_worker.py:run",
+   "girdi": [
+    "beat_sheet.json",
+    "voice_manifest.json"
+   ],
+   "cikti": [
+    "render/frames"
+   ],
+   "kok": "bolum",
+   "kapi": "render kapıları (süreklilik, poz/ayak/nesne sıçraması, okunabilirlik, kadraj) temiz",
+   "zorunlu": true
+  },
+  {
+   "id": "video_denetimi",
+   "ad": "Video teknik denetimi",
+   "isci": "video_qa",
+   "skill": "studio-media-qa",
+   "arac": "tools/video_qa.py:check",
+   "girdi": [],
+   "cikti": [
+    "video_quality_report.json"
+   ],
+   "kok": "bolum",
+   "kapi": "verdict PASS; yaratıcı kalite sahipte",
+   "zorunlu": true,
+   "durum_alani": "verdict"
+  },
+  {
+   "id": "dublaj",
+   "ad": "Dil sürümleri (dublaj)",
+   "isci": "localisation",
+   "skill": "studio-localisation-delivery",
+   "arac": "tools/localisation_worker.py:run",
+   "girdi": [
+    "voice_manifest.json"
+   ],
+   "cikti": [],
+   "kok": "bolum",
+   "kapi": "motoru olan dil teslim edilir; olmayan 'destekleniyor' sayılmaz",
+   "zorunlu": false
+  },
+  {
+   "id": "teslim",
+   "ad": "Teslim paketi",
+   "isci": "distribution",
+   "skill": "studio-localisation-delivery",
+   "arac": null,
+   "girdi": [],
+   "cikti": [],
+   "kok": "bolum",
+   "kapi": "henüz bağlı değil",
+   "zorunlu": false
+  }
+ ],
+ "senaryo_detayi": {
+  "aciklama": "Senaryo 'tam' ayrıntıyla yazıldığında her vuruşta bulunması gereken alanlar ve bu alanı OKUYAN motorlar. Okuyanı olmayan ayrıntı filme yansımaz.",
+  "alanlar": [
+   {
+    "alan": "location",
+    "kural": "dolu",
+    "anlam": "bible'daki mekân kimliği",
+    "okuyan": [
+     "tools/shot_planner.py"
+    ]
+   },
+   {
+    "alan": "light_time",
+    "kural": "dolu",
+    "anlam": "gün saati ve ışık (sabah, gün batımı, gece lambası...)",
+    "okuyan": [
+     "tools/shot_planner.py",
+     "tools/scenes2d.py"
+    ]
+   },
+   {
+    "alan": "characters",
+    "kural": "liste_dolu",
+    "anlam": "sahnedeki karakterler (bible kimlikleri)",
+    "okuyan": [
+     "tools/render2d.py"
+    ]
+   },
+   {
+    "alan": "action",
+    "kural": "en_az_kelime",
+    "deger": 10,
+    "anlam": "kamerada görünen somut eylem: kim, neyi, nasıl yapıyor; nesneler adıyla",
+    "okuyan": [
+     "tools/render2d.py",
+     "tools/shot_planner.py"
+    ]
+   },
+   {
+    "alan": "acting",
+    "kural": "en_az_kelime",
+    "deger": 4,
+    "anlam": "oyunculuk notu: beden dili, yüz ifadesi, bakış, tempo",
+    "okuyan": [
+     "tools/render2d.py",
+     "tools/shot_motion.py"
+    ],
+    "yetenek": "ANI-14"
+   },
+   {
+    "alan": "dialogue",
+    "kural": "bicim",
+    "anlam": "'karakter_id: cümle' (birden çok konuşan ' | ' ile); sessiz vuruşta boş",
+    "okuyan": [
+     "tools/voice_worker.py"
+    ]
+   },
+   {
+    "alan": "emotion",
+    "kural": "duygu",
+    "anlam": "valence/arousal/intensity 0-1 sayıları",
+    "okuyan": [
+     "tools/score_engine.py",
+     "tools/render2d.py"
+    ]
+   },
+   {
+    "alan": "camera",
+    "kural": "en_az_kelime",
+    "deger": 2,
+    "anlam": "plan türü ve hareket (geniş plan, yakın plan, takip, yukarıdan...)",
+    "okuyan": [
+     "tools/shot_planner.py"
+    ]
+   },
+   {
+    "alan": "sound",
+    "kural": "efekt",
+    "anlam": "somut ses efektleri ve ortam sesi; '(varsayılan)' sayılmaz",
+    "okuyan": [
+     "tools/sfx_events.py",
+     "tools/music_worker.py"
+    ],
+    "yetenek": "SES-09"
+   },
+   {
+    "alan": "music",
+    "kural": "en_az_kelime",
+    "deger": 2,
+    "anlam": "müzik ipucu: tema, yoğunluk, giriş/çıkış, vurgu anı",
+    "okuyan": [
+     "tools/score_engine.py",
+     "tools/music_worker.py"
+    ],
+    "yetenek": "MUZ-04"
+   },
+   {
+    "alan": "transition",
+    "kural": "dolu",
+    "anlam": "sonraki vuruşa geçiş (kesme, çapraz geçiş, iris...)",
+    "okuyan": [
+     "tools/shot_planner.py"
+    ]
+   }
+  ]
+ },
+ "senkron": [
+  {
+   "id": "SES_VURUSA_SIGMIYOR",
+   "anlam": "bir vuruşun toplam konuşması vuruş süresini aşamaz"
+  },
+  {
+   "id": "SES_VURUSU_YOK",
+   "anlam": "ses satırı olmayan bir vuruşa ait olamaz"
+  },
+  {
+   "id": "DIYALOG_SESSIZ",
+   "anlam": "diyaloğu olan her vuruşun sesi olmalı"
+  },
+  {
+   "id": "SES_METNI_ESKI",
+   "anlam": "seslendirilen metin senaryodaki güncel replikle aynı olmalı"
+  },
+  {
+   "id": "DUDAK_YOK",
+   "anlam": "her ses satırında ağız şekli (viseme) olmalı"
+  },
+  {
+   "id": "MUZIK_ESKI",
+   "anlam": "müzik senaryonun güncel sürümünden üretilmiş olmalı"
+  },
+  {
+   "id": "MUZIK_SURESI",
+   "anlam": "müzik süresi bölüm süresine eşit olmalı (±1 sn)"
+  },
+  {
+   "id": "EFEKT_ZAMANI",
+   "anlam": "efekt zamanları bölümün içinde ve bir vuruşa bağlı olmalı"
+  },
+  {
+   "id": "SENARYO_ZAMANI",
+   "anlam": "vuruşlar boşluksuz ve üst üste binmeden ardışık olmalı"
+  }
+ ]
+}

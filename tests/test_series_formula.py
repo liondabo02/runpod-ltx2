@@ -139,11 +139,14 @@ def test_koy_toplulugu_ozellik_ve_isbirligi():
 
 
 def test_secim_ve_yonergeler():
-    assert F.detect("Scooby-Doo gibi bir gizem dizisi") == "gizem_komedi_ekibi"
-    assert F.detect("kedi ile fare kovalamaca, sessiz komedi") == "sessiz_kovalamaca"
-    assert F.detect("küçük bir köyde yaşayan topluluk") == "koy_toplulugu"
-    assert F.detect("format: koy_toplulugu ama gizem olsun") == "koy_toplulugu"
+    # sahip açıkça istemedikçe tür formülü dayatılmaz: senaryo kendi hikâyesine göre kurulur
+    assert F.detect("Scooby-Doo gibi bir gizem dizisi") is None
+    assert F.detect("kedi ile fare kovalamaca, sessiz komedi") is None
+    assert F.detect("küçük bir köyde yaşayan topluluk") is None
     assert F.detect("parkta oynayan iki kardeş") is None
+    assert F.detect("format: koy_toplulugu ama gizem olsun") == "koy_toplulugu"
+    assert F.detect("tür: sessiz_kovalamaca") == "sessiz_kovalamaca"
+    assert F.detect("Gizem-Komedi Ekibi formatında bir dizi") == "gizem_komedi_ekibi"
     for fid in F.format_ids():
         fmt = F.load(fid)
         w = F.writer_block(fmt, 480, 0, 160)
@@ -200,6 +203,14 @@ def _slot_at(sk, t):
     return sk[-1]["slot"]
 
 
+ACTORS = ["Ece merdivende", "Bora kapının önünde", "Deniz pencere kenarında", "Pofuduk masanın altında"]
+VERBS = ["fenerini kaldırıp dikkatle inceliyor", "korkuyla geri sıçrayıp düşürüyor", "parmak uçlarında yaklaşıp kokluyor",
+         "hızla koşup arkasına saklanıyor", "şaşkınca gösterip arkadaşına uzatıyor", "yavaşça eğilip yerden alıyor",
+         "gülerek havaya atıp yakalıyor"]
+OBJECTS = ["tozlu ayak izlerini ve eski halatı", "kırık pusulayı ve ıslak şapkayı", "parlak anahtarı ve yırtık haritayı",
+           "boş kurabiye kutusunu ve mumu", "çamurlu çizmeyi ve küçük çanı"]
+
+
 class FormulaFake:
     """Senaryo odasının formül yönergesini okuyup ona uyan vuruşlar döndüren sahte model."""
     def __init__(self, fmt, seconds, bible):
@@ -229,9 +240,12 @@ class FormulaFake:
             if slot == "kovalamaca" and self.n % 4 == 0:
                 slot = "imza_an"
             out.append({"t_start": t, "t_end": e, "scene_id": "s", "location": "fener", "characters": chars,
-                        "action": "eylem %d yeni olay %d" % (t, self.n),
+                        "action": "%s %s %s %d" % (ACTORS[self.n % 4], VERBS[self.n % 7], OBJECTS[self.n % 5], self.n),
+                        "acting": "omuzlar gergin, kaşlar çatık, gözler izde",
+                        "camera": "yakın plan, yavaş yaklaşma", "light_time": "gece, fener ışığı",
+                        "music": "gerilim teması alçak sesle", "transition": "kesme",
                         "dialogue": "" if self.n % 5 == 0 else "ece: merhaba %d arkadaş nasılsın" % self.n,
-                        "emotion": {"valence": .5, "arousal": .5, "intensity": .5}, "camera": "orta", "sound": "müzik",
+                        "emotion": {"valence": .5, "arousal": .5, "intensity": .5}, "sound": "rüzgâr uğultusu, gıcırdayan basamak",
                         "formula_slot": slot})
             t = e
         return json.dumps({"beats": out}, ensure_ascii=False)
@@ -255,7 +269,7 @@ def test_uctan_uca_gizem_formulu_yonetmenden_denetciye():
     fmt = F.load("gizem_komedi_ekibi")
     with _Stubs(), tempfile.TemporaryDirectory() as d:
         fake = FormulaFake(fmt, 480, FORM_BIBLE_RAW); wr.llm_call = fake
-        rep = sr.run("Scooby-Doo gibi bir gizem dizisi: fenerde hayalet ışığı", None, 480, d)
+        rep = sr.run("format: gizem_komedi_ekibi — fenerde hayalet ışığı", None, 480, d)
         sid = rep["series_id"]
         bible = json.load(open(os.path.join(d, sid, "series-bible.json"), encoding="utf-8"))
         assert bible["format_id"] == "gizem_komedi_ekibi"
@@ -290,3 +304,28 @@ def test_formul_ihlali_senaryo_odasinda_hata_olur_ve_sessiz_turde_diyalog_kurali
             assert errs == [] and warns
         finally:
             wr.set_source(None)
+
+
+def test_yeni_dizi_tam_ayrintili_senaryo_ister_ve_ayrintisiz_taslak_onaya_cikmaz():
+    import production_formula as pf
+    with _Stubs(), tempfile.TemporaryDirectory() as d:
+        from test_writers_room import Fake
+        class Mgr(Fake):
+            def __call__(self, system, user, temperature=0.7):
+                if "yaratıcı direktör" in system:
+                    raw = dict(FORM_BIBLE_RAW); raw["characters"] = [dict(c) for c in raw["characters"]]
+                    for c in raw["characters"]:
+                        c.pop("formula_role", None)
+                    return json.dumps(raw, ensure_ascii=False)
+                return Fake.__call__(self, system, user, temperature)
+        m = Mgr(); wr.llm_call = m
+        rep = sr.run("fenerde kaybolan kedi", None, 480, d)        # tür formülü yok: senaryo kendi hikâyesine göre
+        sid = rep["series_id"]
+        bible = json.load(open(os.path.join(d, sid, "series-bible.json"), encoding="utf-8"))
+        assert "format_id" not in bible and bible["production"]["senaryo_detayi"] == "tam"
+        wr_step = [s for s in rep["steps"] if s["worker"] == "writers_room"][0]
+        assert wr_step["status"] == "NEEDS_REVISION"                 # ayrıntısız (oyunculuk/müzik/geçiş yok) taslak geçmez
+        st = json.load(open(os.path.join(d, sid, "episodes", "e001", "production_status.json"), encoding="utf-8"))
+        assert any(e.startswith("DETAY_ACTING") for e in st["senaryo_detayi"])
+        assert {s["id"]: s["durum"] for s in st["asamalar"]}["senaryo"] == "VAR"
+        assert rep["production"]["detay_sorunu"] >= 1

@@ -38,4 +38,5 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 - URE-01 Bölüm en az 8 dakika kapısı [VAR]: `tools/episode_length.py`
 - URE-02 İş defteri: mükerrer iş ve yarış engeli [VAR]: `tools/job_ledger.py`
 - URE-05 İki farklı projeyle kaynak değişmeden uçtan uca üretim [YOK]: araç yok — açık: U1
+- URE-06 Üretim formülü: aşama zinciri, senaryo ayrıntı sözleşmesi, ses-dudak-müzik-efekt-senaryo senkron denetimi [KISMI]: `tools/production_formula.py`, `tools/writers_room.py` — açık: ANI-14, SES-09, MUZ-04
 <!-- MOTORLAR:BITIS -->

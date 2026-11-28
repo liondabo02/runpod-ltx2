@@ -24,6 +24,7 @@ import video_qa as vqa  # noqa: E402
 import series_memory as sm  # noqa: E402
 import script_fidelity as sf  # noqa: E402
 import series_formula as sfm  # noqa: E402
+import production_formula as pf  # noqa: E402
 import worker_events as we  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
@@ -185,6 +186,7 @@ def finish_bible(raw, series_id):
          "owner_approval": {"identity": "PENDING", "episode_final": "PENDING"}}
     if raw.get("format_id"):
         b["format_id"] = raw["format_id"]               # dizi formülü: senaryo odası ve denetçi bununla çalışır
+    b["production"] = {"senaryo_detayi": "tam"}         # üretim formülü: her vuruşta oyunculuk, kamera, ışık, ses, müzik, geçiş
     for c in raw.get("characters", []):
         c = dict(c)
         c["identity_lock"] = {"reference_png": "", "sha256": "", "model_hash": "", "rig_hash": ""}
@@ -398,6 +400,15 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
             continue
         led.add(wid, "NOT_CONNECTED", f"{what}: bu dizi için işçi bağlantısı henüz yok")
     report["not_connected"] = [w for w, _, _, c in PIPELINE if not c]
+    try:                                               # üretim formülü: aşama zinciri + senkron + senaryo ayrıntısı (dürüst durum)
+        prod = pf.episode_report(out, os.path.join(base, sid))
+        write_json(os.path.join(out, "production_status.json"), prod)
+        report["production"] = {"asamalar": {s["id"]: s["durum"] for s in prod["asamalar"]},
+                                "senkron_sorunu": len(prod["senkron"]), "detay_sorunu": len(prod["senaryo_detayi"])}
+        led.add("production", "REPORTED", "senkron sorunu %d, senaryo ayrıntı sorunu %d" % (len(prod["senkron"]), len(prod["senaryo_detayi"])),
+                os.path.join(out, "production_status.json"))
+    except Exception as e:                             # denetim raporu üretimi durdurmaz
+        report["production"] = {"error": "%s: %s" % (type(e).__name__, str(e)[:200])}
     write_json(os.path.join(out, "manager_report.json"), report)
     return report
 

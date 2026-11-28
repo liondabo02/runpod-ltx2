@@ -518,6 +518,16 @@
    ]
   },
   {
+   "id": "ANI-14",
+   "motor": "animasyon",
+   "isci": "render",
+   "skill": "studio-animation-acting",
+   "yetenek": "Senaryodaki oyunculuk notunu (acting: beden dili, yüz, bakış, tempo) animasyona uygulama",
+   "kanit": [],
+   "test": [],
+   "not": "üretim formülü: 'acting' alanını hiçbir motor okumuyor; senaryodaki oyunculuk filme yansımıyor"
+  },
+  {
    "id": "SES-01",
    "motor": "ses",
    "isci": "voice",
@@ -648,6 +658,16 @@
    "not": "teknik ölçü doğallığı kanıtlamaz; insan dinlemesi gerekir"
   },
   {
+   "id": "SES-09",
+   "motor": "ses",
+   "isci": "music_sfx",
+   "skill": "studio-editing-sound",
+   "yetenek": "Senaryodaki ses notlarından (sound: adım, kapı, rüzgâr...) efekt ve ortam sesi üretme",
+   "kanit": [],
+   "test": [],
+   "not": "üretim formülü: 'sound' alanını efekt/müzik motoru okumuyor (yalnız animatik yazı olarak gösteriyor); efektler yalnız nesne olaylarından"
+  },
+  {
    "id": "MUZ-01",
    "motor": "muzik",
    "isci": "score_engine",
@@ -695,6 +715,16 @@
    ],
    "test": [],
    "not": "testi yok"
+  },
+  {
+   "id": "MUZ-04",
+   "motor": "muzik",
+   "isci": "score_engine",
+   "skill": "studio-editing-sound",
+   "yetenek": "Senaryodaki müzik ipucunu (music: tema, yoğunluk, giriş/çıkış, vurgu) besteye uygulama",
+   "kanit": [],
+   "test": [],
+   "not": "üretim formülü: 'music' alanını hiçbir motor okumuyor; müzik yalnız duygu sayılarından"
   },
   {
    "id": "MEK-01",
@@ -1208,6 +1238,40 @@
    "acik_gorev": [
     "U1"
    ]
+  },
+  {
+   "id": "URE-06",
+   "motor": "uretim",
+   "isci": "showrunner",
+   "skill": "studio-longform-production",
+   "yetenek": "Üretim formülü: aşama zinciri, senaryo ayrıntı sözleşmesi, ses-dudak-müzik-efekt-senaryo senkron denetimi",
+   "kanit": [
+    {
+     "modul": "tools/production_formula.py",
+     "sembol": "sync_errors"
+    },
+    {
+     "modul": "tools/production_formula.py",
+     "sembol": "detail_errors"
+    },
+    {
+     "modul": "tools/production_formula.py",
+     "sembol": "wiring"
+    },
+    {
+     "modul": "tools/writers_room.py",
+     "sembol": "detail_on"
+    }
+   ],
+   "test": [
+    "tests/test_production_formula.py"
+   ],
+   "acik_gorev": [
+    "ANI-14",
+    "SES-09",
+    "MUZ-04"
+   ],
+   "not": "teknik zincir denetimi; yaratıcı kalite sahipte"
   },
   {
    "id": "YAZ-01",

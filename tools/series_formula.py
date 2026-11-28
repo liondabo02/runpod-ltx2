@@ -53,18 +53,19 @@ def of_bible(bible, root=ROOT):
 
 
 def detect(command, root=ROOT):
-    """Komuttan format seçer: açık 'format: <id>' ya da anahtar kelime sayısı en yüksek format (en az 1). Yoksa None."""
+    """Tür formülü YALNIZ sahip açıkça isterse seçilir: 'format: <id>', 'tür: <id>' ya da formülün adı geçerse
+    (ör. "Gizem-Komedi Ekibi formatında"). Konu içindeki sıradan kelimeler (gizem, köy...) formül seçtirmez:
+    senaryo kendi hikâyesine göre kurulur. Yoksa None."""
     text = _fold(command)
-    m = re.search(r"format\s*[:=]\s*([a-z0-9_]+)", text)
     ids = format_ids(root)
+    m = re.search(r"(?:format|tur|formul)\s*[:=]\s*([a-z0-9_]+)", text)
     if m and m.group(1) in ids:
         return m.group(1)
-    best, score = None, 0
     for fid in ids:
-        n = sum(1 for k in load(fid, root).get("anahtar_kelimeler", []) if re.search(r"\b%s" % re.escape(_fold(k)), text))
-        if n > score:
-            best, score = fid, n
-    return best
+        ad = _fold(load(fid, root)["ad"]).replace("-", " ")
+        if re.search(r"\b%s\b" % re.escape(ad), text.replace("-", " ")):
+            return fid
+    return None
 
 
 def _slots(fmt):

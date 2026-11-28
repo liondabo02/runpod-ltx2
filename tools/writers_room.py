@@ -17,6 +17,7 @@ import lessons  # noqa: E402
 import llm_guard  # noqa: E402
 import worker_events as we  # noqa: E402
 import series_formula as sfm  # noqa: E402
+import production_formula as pf  # noqa: E402
 
 ACT_SECONDS = 40
 PASS_SCORE = 80
@@ -118,9 +119,17 @@ def _quiet(fmt):
     return bool(fmt) and any(r["tur"] == "diyalog_orani" and r["max"] <= 0.3 for r in fmt.get("kurallar", []))
 
 
+def detail_on(bible):
+    """Senaryo 'tam' ayrıntıyla mı yazılacak (üretim formülü: oyunculuk, kamera, ışık, ses, müzik, geçiş her vuruşta)."""
+    return ((bible or {}).get("production") or {}).get("senaryo_detayi") == "tam"
+
+
 def formula_check(errs, beats, bible, seconds):
-    """Doğrulayıcı hatalarına formül denetimini ekler. Döner: (hatalar, formül uyarıları).
-    Sahibin senaryosu varsa formül yalnız UYARI verir (replik/süre/karakter değiştirilmez)."""
+    """Doğrulayıcı hatalarına üretim formülünün ayrıntı sözleşmesini ve (varsa) tür formülünü ekler.
+    Döner: (hatalar, formül uyarıları). Ayrıntı eksiği her zaman hatadır (sahibin senaryosunda da: replik değişmez,
+    yalnız kamera/oyunculuk/ses/müzik notu eklenir). Sahibin senaryosunda tür formülü yalnız UYARI verir."""
+    if detail_on(bible):
+        errs = errs + ["DETAY " + e for e in pf.detail_errors(beats, bible=bible)]
     fmt = formula_of(bible)
     if not fmt:
         return errs, []
@@ -242,8 +251,10 @@ def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
     talk = ("diyalog oranı aşağıdaki formüle uysun (anlatım görsel, müzik ve ses efektiyle)" if _quiet(fmt)
             else "her vuruşta en az bir diyalog satırı olsun")
     extra = ""
+    if detail_on(bible):
+        extra += pf.detail_prompt() + " Ayrıntı repliği değiştirmez; görüntüyü, oyunculuğu ve sesi tarif eder.\n"
     if fmt:
-        extra = sfm.writer_block(fmt, total, t0, t1) + " Formül kuralları genel yazım kurallarından önce gelir.\n"
+        extra += sfm.writer_block(fmt, total, t0, t1) + " Formül kuralları genel yazım kurallarından önce gelir.\n"
     u = (f"Bible: {bible_summary(bible)}\nPerde {act_no}/{len(outline['acts'])}: {json.dumps(a, ensure_ascii=False)}\n"
          f"{('BU PERDENİN SENARYO METNİ (sadık kal):' + chr(10) + src + chr(10)) if src else ''}"
          f"Zaman aralığı: {t0}-{t1} sn. TAM OLARAK {need_beats(t0, t1)} vuruş yaz (vuruş başına 6-9 sn), aralıksız ve kesintisiz; {talk}.\n"
@@ -252,7 +263,8 @@ def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
          + (f"Düzeltilecek eleştiriler: {json.dumps(notes, ensure_ascii=False)}\n" if notes else "")
          + 'JSON: {"beats":[{"t_start":0,"t_end":6,"scene_id":"","location":"<bible id>","light_time":"",'
            '"characters":["<bible id>"],"action":"","dialogue":"","emotion":{"valence":0,"arousal":0,"intensity":0},'
-           '"camera":"","sound":"","safety_note":""' + (',"formula_slot":"","gag_motif":""' if fmt else "") + '}]}')
+           '"camera":"","sound":"","safety_note":""' + (',"acting":"","music":"","transition":""' if detail_on(bible) else "")
+           + (',"formula_slot":"","gag_motif":""' if fmt else "") + '}]}')
     return llm_json(WRITER_SYS + (" " + FAITHFUL if SOURCE["text"] else "") + lessons.prompt_block("writer"), u, need=["beats"])["beats"]
 
 
