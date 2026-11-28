@@ -635,17 +635,26 @@ def drawn_foot(des, pose, side):
     adım alanı varsa ondan, yoksa bacak salınımından; havadaki gövde (z>0) ayakları da kaldırır. Kalça açıklığı sabit pay olduğu için ölçüye girmez."""
     H = des["height"]
     air = max(0.0, float(pose.get("z", 0.0))) / H
-    if ("f" + side) in pose:
-        return pose["x"] / H + pose["f" + side], pose.get("h" + side, 0.0) + air
     leg = {"infant": 0.20, "toddler": 0.24, "child": 0.28, "adult": 0.38}[des["class"]]
     swing, sg = float(pose.get("l" + side, 0.0)), (-1 if side == "L" else 1)
-    return pose["x"] / H + swing * leg * 0.22 * sg * 0.3, max(0.0, swing) * leg * 0.28 + air
+    if ("f" + side) in pose:
+        x, lift = pose["f" + side], pose.get("h" + side, 0.0) + air
+    else:
+        x, lift = swing * leg * 0.22 * sg * 0.3, max(0.0, swing) * leg * 0.28 + air
+    w = pp.sit_weight(max(0.0, -float(pose.get("z", 0.0))), H)
+    if w > 0.0 and pp.view_of(pose) != "side":                      # oturuş: çizimdeki ile aynı karışım (puppet2d.leg_lines)
+        torso_w = H * {"infant": 0.30, "toddler": 0.28, "child": 0.25, "adult": 0.22}[des["class"]] * des.get("build", 1.0)
+        torso_w /= max(0.7, float(pose.get("sq", 1.0))) ** 0.5
+        seat = pose.get("f" + side, 0.0) + sg * pp.sit_spread(torso_w, H) / H
+        x += (seat - x) * w
+        lift += (max(0.0, swing) * leg * 0.28 - lift) * w
+    return pose["x"] / H + x, lift
 
 
 def foot_slides(plan, designs, cfg=DEFAULTS):
     """Yerde basılı ayağın dünyada sürüklenmesi: [{'t','t_end','shot','actor','foot','dist','speed'}] (boy oranı, boy/sn).
     Çizime giden pozdan (taban hareket + geçişler + temas katmanları). Kesintisiz vuruş sınırı da ölçülür; zaman atlaması / mekân
-    değişimi ölçülmez. Oturma (z<0) ayrı çizim yoludur, ölçülmez. Yalnız dist eşiğini geçen kesintisiz kaymalar yazılır."""
+    değişimi ölçülmez. Oturma (z<0) da ölçülür; profilde oturan oyuncu ayrı çizim yoludur, ölçülmez. Yalnız dist eşiğini geçen kesintisiz kaymalar yazılır."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     dt = 1.0 / cfg["slide_fps"]
     start = min((b["t_start"] for b in plan["beats"]), default=0.0)
@@ -662,7 +671,7 @@ def foot_slides(plan, designs, cfg=DEFAULTS):
         cur = {}
         if beat is not None:
             for it in r2.poses_at(plan, designs, t):
-                if float(it[2].get("z", 0.0)) < -1e-6:
+                if float(it[2].get("z", 0.0)) < -pp.SIT_BLEND_K * it[1]["height"] and pp.view_of(it[2]) == "side":
                     continue
                 for side in "LR":
                     cur[(it[0], side)] = drawn_foot(it[1], it[2], side)

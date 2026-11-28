@@ -247,15 +247,19 @@
     {
      "modul": "tools/readability.py",
      "sembol": "foot_slides"
+    },
+    {
+     "modul": "tools/puppet2d.py",
+     "sembol": "sit_weight"
     }
    ],
    "test": [
     "tests/test_foot_slide.py",
-    "tests/test_planted_feet.py"
+    "tests/test_planted_feet.py",
+    "tests/test_sit_feet.py"
    ],
    "acik_gorev": [
     "H6b",
-    "H27",
     "H28"
    ]
   },

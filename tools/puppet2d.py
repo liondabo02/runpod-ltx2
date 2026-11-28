@@ -747,22 +747,39 @@ def ground_shadow(cv, fx, fy, Hh, jump):
 HIP_HALF_K = 0.24            # ön / üç-çeyrek görünüşte kalçanın gövde ortasından yarı açıklığı (gövde genişliğinin katı)
 
 
+SIT_BLEND_K = 0.10        # gövde boyun bu katı kadar alçalınca bacak çizimi tam oturuştadır
+SIT_SPREAD_K = 0.025      # oturan ayağın basış noktasından dışa açılması en çok boyun bu katı (ayak kayması eşiğinin altında)
+
+
+def sit_weight(sit, Hh):
+    """Gövdenin alçalma miktarından (sit, Hh ile aynı birim) oturuş ağırlığı 0..1; küçük esneme (gülme, nefes) ayakları oynatmaz."""
+    u = max(0.0, min(1.0, sit / (SIT_BLEND_K * Hh)))
+    return u * u * (3.0 - 2.0 * u)
+
+
+def sit_spread(torso_w, Hh):
+    return min(torso_w * 0.15, SIT_SPREAD_K * Hh)
+
+
 def leg_lines(pose, fx, fy, Hh, leg_h, torso_h, torso_w, torso_bot, jump, sit):
     """Ön / üç-çeyrek bacakların çizim noktaları: {'L'|'R': (kalça, ayak)} (ekran px).
     Ayakların ekran sırası kalçalarınkine ters dönmek üzereyken (yana yürüyüşte öne geçen ayak öbür kalçanın ayağını geçer) kalçalar
     gövde ortasında birleşir: bacaklar ters V olur, birbirinin içinden geçip X çizmez. Ayak noktaları değişmez (basılı ayak kaymaz)."""
     feet = {}
+    w = sit_weight(sit, Hh)                                                  # oturma ağırlığı: ayak ve kalça ayakta <-> oturuş arasında sürekli
     for side, sg in (("L", -1), ("R", 1)):
         swing = pose["lL"] if side == "L" else pose["lR"]
         lift = max(0.0, swing) * leg_h * 0.28
         x0 = fx + sg * torso_w * HIP_HALF_K
-        if sit > 1:
-            feet[side] = (x0 + sg * torso_w * 0.15, fy - Hh * 0.01 - lift)
-        elif ("f" + side) in pose:      # mesafeye bağlı adım: temas ayağı dünyada sabit
-            feet[side] = (x0 + pose["f" + side] * Hh, fy - Hh * 0.01 - pose["h" + side] * Hh - max(0, jump))
+        if ("f" + side) in pose:      # mesafeye bağlı adım: temas ayağı dünyada sabit
+            x, y = x0 + pose["f" + side] * Hh, fy - Hh * 0.01 - pose["h" + side] * Hh - max(0, jump)
         else:
-            feet[side] = (x0 + swing * leg_h * 0.22 * sg * 0.3, fy - Hh * 0.01 - lift - max(0, jump))
-    top_y = torso_bot if sit > 1 else torso_bot - torso_h * 0.04
+            x, y = x0 + swing * leg_h * 0.22 * sg * 0.3, fy - Hh * 0.01 - lift - max(0, jump)
+        if w > 0.0:                   # oturan ayak bastığı yerin az dışında durur (eski çizim 1 px'te oraya atlıyordu)
+            sx = x0 + pose.get("f" + side, 0.0) * Hh + sg * sit_spread(torso_w, Hh)
+            x, y = x + (sx - x) * w, y + (fy - Hh * 0.01 - lift - y) * w
+        feet[side] = (x, y)
+    top_y = torso_bot - torso_h * 0.04 * (1.0 - w)
     # ayakların sırası, iki bacak ortak tepeden çıksa kısa bacağın ayağı hizasında ölçülür: kalkık (kısa) bacak da hesaba girer.
     # Bu fark >= 0 ise kalçalar ne kadar açık olursa olsun bacaklar kesişmez; < 0 ise yalnız ortak tepe (open_k = 0) kesişmesizdir.
     low = min(feet["L"][1], feet["R"][1])
