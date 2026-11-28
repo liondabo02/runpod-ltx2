@@ -44,7 +44,7 @@ Bu skill diziden bağımsızdır; dizi bilgisi `series/<series_id>/series-bible.
 Bu işçinin kullandığı motorlar ve her yeteneğin kanıttan hesaplanan durumu.
 Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan aracı varmış gibi kullanma.
 
-- ANI-01 Yürüyüşte basılı ayak, ayak kayması ölçü ve kapısı [KISMI]: `tools/foot_slide.py`, `tools/puppet2d.py`, `tools/readability.py` — açık: H6b, H28
+- ANI-01 Yürüyüşte basılı ayak, ayak kayması ölçü ve kapısı [KISMI]: `tools/foot_slide.py`, `tools/puppet2d.py`, `tools/readability.py`, `tools/staging.py` — açık: H6b, H31
 - ANI-02 Poz geçişi sıçramasız (poz sıçraması kapısı) [VAR]: `tools/pose_blend.py`, `tools/readability.py`
 - ANI-03 Ezme-esneme (squash & stretch) [TESTSIZ]: `tools/puppet2d.py`
 - ANI-04 Hazırlık (anticipation) ve toparlanma ölçüsü [VAR]: `tools/motion_continuity.py`

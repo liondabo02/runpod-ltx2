@@ -266,16 +266,21 @@
     {
      "modul": "tools/puppet2d.py",
      "sembol": "sit_weight"
+    },
+    {
+     "modul": "tools/staging.py",
+     "sembol": "verify_halted"
     }
    ],
    "test": [
     "tests/test_foot_slide.py",
     "tests/test_planted_feet.py",
-    "tests/test_sit_feet.py"
+    "tests/test_sit_feet.py",
+    "tests/test_halt_contact.py"
    ],
    "acik_gorev": [
     "H6b",
-    "H28"
+    "H31"
    ]
   },
   {

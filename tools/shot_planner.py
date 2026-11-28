@@ -157,6 +157,7 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
                                  {n_["actor"] for n_ in stg_notes if n_.get("kind") == "conflict"})
             stg_notes = action_staging.merge(stg_notes, pt_, mot, world_x_, trans_)
         sm.mark_halt(mot, react_)                                       # çözücülerin yeniden kurduğu hareketlerde de aynı fren
+        stg_notes += staging.verify_halted(mot, objs_, heights_, reach_fn_, te - ts)
         for c_, m_ in mot.items():                                      # sonraki plana süreklilik: plan sonunda ÇİZİLEN konum
             m_["x_end"] = round(sm.exit_x(m_, te - ts, heights_[c_], react_.get(c_)), 4)
             world_x_[c_] = m_["x_end"]

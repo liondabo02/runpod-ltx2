@@ -32,6 +32,42 @@ def throw_range(h_holder, weight=0.5, kind="toss"):
     return lo, hi
 
 
+def _halted(m, cid, heights, dur):
+    """Oyuncunun yürüyüşü yönetmen tepkisiyle yarıda kesiliyor mu? (Frenden sonra koreografideki x1'e varmaz.)"""
+    return bool(dur) and cid in heights and sm.halt_info(m, dur, heights[cid]) is not None
+
+
+def _movable(motion, mover, anchor, locked, heights, dur):
+    """Yürütülecek taraf: yürüyüşü tepkiyle kesilen oyuncu yürütülemez (fren sonrası yeni yürüyüş çizilmez); öbürü serbestse o yürür."""
+    if _halted(motion[mover], mover, heights, dur) and anchor not in locked and not _halted(motion[anchor], anchor, heights, dur):
+        return anchor, mover
+    return mover, anchor
+
+
+def verify_halted(motion, objects, heights, reach_fn, dur):
+    """Son denetim (bütün çözücülerden sonra): tepkiyle yarıda duran bir oyuncunun el değiştirmesi ÇİZİLEN konumlarda yetişiyor mu?
+    Yetişmiyorsa 'conflict' notu: 'adjusted' denmiş yürüyüş çizilmiyor olabilir, sessiz erişim hatası kalmaz."""
+    notes = []
+    if reach_fn is None or not dur:
+        return notes
+    for ob in objects or []:
+        for e in object_state.events(ob.get("track") or []):
+            if e["type"] != "handoff" or not all(c in motion and c in heights for c in (e["by"], e["to"])):
+                continue
+            stopped = [c for c in (e["by"], e["to"]) if _halted(motion[c], c, heights, dur)
+                       and float(motion[c]["halt_t"]) < float(e["t"])]
+            if not stopped:
+                continue
+            xg, xr = (sm.motion_x(motion[c], e["t"], dur, heights[c]) for c in (e["by"], e["to"]))
+            ratio = reach_fn(e["by"], xg, e["to"], xr)
+            if ratio > 1.0:
+                notes.append({"rule": "handoff_after_reaction", "kind": "conflict", "actor": stopped[0], "why":
+                              f"{', '.join(stopped)} tepki yüzünden yürüyüşünü yarıda kesiyor; {e['t']:.2f} sn'deki el değiştirmede ({e['by']} -> {e['to']}) "
+                              f"kollar yetişmiyor (mesafe {abs(xr - xg):.2f} m, erişim oranı {ratio:.2f} > 1): tepki temastan sonraya alınmalı, "
+                              "temas ayrı plana taşınmalı ya da öbür oyuncu yanına yürüyecek süre almalı"})
+    return notes
+
+
 def _walk_to(motion, cid, new_x, heights, t_event, prev_x, notes, why, rule):
     m = motion[cid]; start = prev_x.get(cid, _x0(m)); dist = abs(new_x - start)
     vmax = VMAX * max(0.5, heights.get(cid, 1.7) / 1.7)
@@ -67,7 +103,10 @@ def resolve(motion, objects, heights, targets, prev_x=None, weights=None, reach_
                         notes.append({"rule": "handoff_separation", "kind": "ok", "actor": e["to"], "why": f"erişim oranı {r0:.2f} (<=1), mesafe {abs(xr - xg):.2f} m"})
                         locked.update((e["by"], e["to"])); continue
                     mover = e["to"] if e["to"] not in locked else e["by"]; anchor = e["by"] if mover == e["to"] else e["to"]
-                    ax_ = _at(anchor); sgn = 1.0 if _x1(motion[mover]) >= _x1(motion[anchor]) else -1.0
+                    mover, anchor = _movable(motion, mover, anchor, locked, heights, dur)
+                    ax_ = _at(anchor)
+                    held = _halted(motion[anchor], anchor, heights, dur)              # yarıda duran: taraf çizilen konumdan seçilir
+                    sgn = 1.0 if (_x1(motion[mover]) >= (ax_ if held else _x1(motion[anchor]))) else -1.0
                     ratio = lambda m_x: reach_fn(e["by"], m_x if mover == e["by"] else ax_, e["to"], m_x if mover == e["to"] else ax_)
                     cands = [round(0.05 * k, 2) for k in range(1, 40)]
                     feas = [c for c in cands if ratio(ax_ + sgn * c) <= RATIO_MAX]
