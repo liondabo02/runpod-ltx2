@@ -131,12 +131,20 @@ def resolve(motion, objects, heights, targets, prev_x=None, weights=None, reach_
             if e["type"] in ("dispose", "drop") and e["by"] in motion and e["by"] in heights:
                 for k in tr:
                     if isinstance(k.get("at"), str) and k["at"] in targets and k["t"] == e["t"]:
-                        tx = targets[k["at"]][0]; hx = _x1(motion[e["by"]]); dx = abs(tx - hx)
+                        tx = targets[k["at"]][0]
+                        held = (_halted(motion[e["by"]], e["by"], heights, dur)      # tepki yürüyüşü bırakmadan önce kestiyse atan x1'e varmaz
+                                and float(motion[e["by"]]["halt_t"]) < float(e["t_start"]))
+                        hx = sm.motion_x(motion[e["by"]], e["t_start"], dur, heights[e["by"]]) if held else _x1(motion[e["by"]])
+                        dx = abs(tx - hx)
                         lo, hi = throw_range(heights[e["by"]], weights.get(ob.get("prop"), object_state.weight_of(ob.get("prop", ""))), k.get("throw", "toss"))
                         if lo <= dx <= hi:
                             notes.append({"rule": "throw_distance", "kind": "ok", "actor": e["by"], "why": f"atış mesafesi {dx:.2f} m aralıkta [{lo:.2f}, {hi:.2f}]"}); continue
                         if e["by"] in locked:
                             notes.append({"rule": "throw_distance", "kind": "conflict", "actor": e["by"], "why": f"çelişki: atış mesafesi {dx:.2f} m [{lo:.2f}, {hi:.2f}] dışında; ama aynı planda el değiştirme konumu kilitli (fiziksel kısıt) — tercih feda edilir, kamera/plan bölünmeli"}); continue
+                        if held:                                                     # fren sonrası yeni yürüyüş çizilmez: 'adjusted' denemez
+                            notes.append({"rule": "throw_distance", "kind": "conflict", "actor": e["by"], "why":
+                                          f"{e['by']} tepki yüzünden yürüyüşünü yarıda kesiyor; bırakma anında atış mesafesi {dx:.2f} m, okunur aralık "
+                                          f"[{lo:.2f}, {hi:.2f}] dışında: tepki atıştan sonraya alınmalı ya da atış ayrı plana taşınmalı"}); continue
                         sgn = -1.0 if hx <= tx else 1.0; ideal = min(max(1.0 * heights[e["by"]] / 1.7 + 0.2, lo), hi)
                         clash = lambda xx: any(abs(v[0] - xx) < 0.6 for n_, v in targets.items() if n_ != k["at"])    # başka kutunun önüne durma
                         if clash(tx + sgn * ideal) and not clash(tx - sgn * ideal):
