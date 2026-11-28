@@ -48,11 +48,11 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 - SES-04 Foley (adım, kapı, kumaş) olaydan türetilir [KISMI]: `tools/sfx_events.py` — açık: C3f
 - SES-05 Ortam sesi (mekâna göre ambiyans katmanı) [YOK]: araç yok
 - SES-06 Diyalogda müziğin kısılması (ducking) ve ölçüsü [VAR]: `tools/audio_qa.py`
-- SES-09 Senaryodaki ses notlarından (sound: adım, kapı, rüzgâr...) efekt ve ortam sesi üretme [YOK]: araç yok
+- SES-09 Senaryodaki ses notlarından (sound: adım, kapı, rüzgâr...) efekt ve ortam sesi üretme [VAR, insan onayı]: `tools/music_worker.py`
 - MUZ-01 Dizinin ana teması her bölümde geri gelir [VAR, insan onayı]: `tools/score_engine.py`
 - MUZ-02 Sahne yoğunluğuna göre müzik [VAR, insan onayı]: `tools/score_engine.py`
 - MUZ-03 Sahne geçişinde müzik vurgusu [TESTSIZ]: `tools/score_engine.py`
-- MUZ-04 Senaryodaki müzik ipucunu (music: tema, yoğunluk, giriş/çıkış, vurgu) besteye uygulama [YOK]: araç yok
+- MUZ-04 Senaryodaki müzik ipucunu (music: tema, yoğunluk, giriş/çıkış, vurgu) besteye uygulama [VAR, insan onayı]: `tools/score_engine.py`
 - EFX-01 Duygu simgeleri (kalp, yıldız, ter) [VAR]: `tools/fx_layer.py`
 - EFX-02 Sahne geçişleri (iris, silme) [VAR]: `tools/fx_layer.py`
 - EFX-03 Hız çizgileri ve darbe efektleri [YOK]: araç yok

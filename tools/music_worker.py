@@ -18,6 +18,80 @@ SFX_RULES = [
     (("şaşır", "irkil", "hay aksi"), "whoop"), (("kapı", "tıkla", "çal"), "knock"), (("büyü", "ışılda", "parla", "yıldız"), "sparkle"),
     (("düş", "çarp", "patla"), "pop"), (("rüzgar", "rüzgâr", "uçur", "fırtına"), "whoosh"),
 ]
+# Senaryonun 'sound' alanı (SES-09): tek seferlik efektler + vuruş boyunca süren ortam sesleri.
+SOUND_ONESHOT = SFX_RULES + [(("gıcır", "gicir"), "creak"), (("zil", "çan", "can sesi", "çıngırak"), "bell")]
+AMBIENCE_RULES = [(("yağmur", "yagmur", "sağanak", "damla"), "rain"), (("kuş", "kus sesi", "cıvıl", "civil"), "birds"),
+                  (("cırcır", "circir", "ağustos böceği", "gece böcek"), "crickets"),
+                  (("dere", "şırıl", "siril", "dalga", "deniz", "çağlayan"), "water"), (("uğultu", "ugultu", "esinti"), "wind")]
+DEFAULT_SOUND = "(varsayılan)"
+
+
+def _lower_tr(t):
+    return str(t or "").replace("I", "ı").replace("İ", "i").lower()
+
+
+def script_sound_events(sheet):
+    """Senaryodaki her vuruşun 'sound' notundan ses olayları çıkarır (tek seferlik ve ortam). Sayılmayan notlar ayrıca döner.
+    Döner: (olaylar, eşleşmeyen [(vuruş, not)]). Olay: {id, beat, t, dur, kind, ambience, source}."""
+    events, unmatched = [], []
+    for bi, b in enumerate(sheet.get("beats", [])):
+        text = _lower_tr(b.get("sound"))
+        if not text.strip() or DEFAULT_SOUND in text:
+            continue
+        t0, t1 = float(b["t_start"]), float(b["t_end"]); key = b.get("id") or "b%d" % bi
+        found = False
+        for keys, kind in AMBIENCE_RULES:
+            if any(k in text for k in keys):
+                found = True
+                events.append({"beat": key, "t": round(t0, 3), "dur": round(t1 - t0, 3), "kind": kind, "ambience": True})
+        for keys, kind in SOUND_ONESHOT:
+            if any(k in text for k in keys):
+                found = True
+                step = 0.28 if kind == "run" else 0.5
+                times = [t0 + 0.5 + i * step for i in range(int(3.5 / step))] if kind in ("run", "step") else [t0 + 0.4]
+                for tt in times:
+                    if tt < t1:
+                        events.append({"beat": key, "t": round(tt, 3), "dur": 0.0, "kind": kind, "ambience": False})
+        if not found:
+            unmatched.append((bi, str(b.get("sound"))[:80]))
+    for e in events:
+        e["id"] = hashlib.sha1(("%s|%s|%s|%.3f" % (e["beat"], e["kind"], e["ambience"], e["t"])).encode()).hexdigest()[:12]
+        e["source"] = "script.sound"
+    return events, unmatched
+
+
+def ambience_wave(kind, dur, rnd):
+    """Vuruş boyu süren, kodla sentezlenmiş ortam sesi (numpy). Kenarları yumuşak."""
+    import numpy as np
+    n = max(1, int(SR * dur)); t = np.arange(n) / SR
+    g = np.random.default_rng(rnd.randrange(2 ** 31))
+    noise = g.uniform(-1, 1, n).astype(np.float32)
+    def lp(x, a):
+        y = np.empty_like(x); acc = 0.0
+        for i in range(0, len(x), 64):        # blok blok tek kutuplu süzgeç (hızlı yaklaşık)
+            seg = x[i:i + 64]; acc = acc + a * (float(seg.mean()) - acc); y[i:i + 64] = seg * (1 - a) + acc
+        return y
+    if kind == "rain":
+        w = noise * 0.25 + (g.random(n) < 0.002).astype(np.float32) * g.uniform(0.3, 0.8, n).astype(np.float32)
+    elif kind == "wind":
+        w = lp(noise, 0.02) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.15 * t)).astype(np.float32)
+    elif kind == "water":
+        w = lp(noise, 0.2) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * t)).astype(np.float32)
+    elif kind == "birds":
+        w = np.zeros(n, dtype=np.float32)
+        for s in np.arange(0.3, dur, 1.1):
+            i0 = int(s * SR); m = min(int(0.12 * SR), n - i0)
+            if m > 0:
+                k = np.arange(m) / SR; f = 3200 + 900 * np.sin(2 * np.pi * 18 * k)
+                w[i0:i0 + m] += (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-k * 25)).astype(np.float32)
+    elif kind == "crickets":
+        w = (np.sin(2 * np.pi * 4300 * t) * (np.sin(2 * np.pi * 30 * t) > 0.6) * (np.sin(2 * np.pi * 0.8 * t) > 0)).astype(np.float32)
+    else:
+        return np.zeros(n, dtype=np.float32)
+    f = min(n // 2, int(0.4 * SR))
+    if f > 0:
+        ramp = np.linspace(0, 1, f, dtype=np.float32); w[:f] *= ramp; w[-f:] *= ramp[::-1]
+    return (w / (np.max(np.abs(w)) + 1e-9) * 0.35).astype(np.float32)
 
 
 def seed_of(series_id):
@@ -94,6 +168,14 @@ def sfx_wave(kind, rnd):
             t = k / SR; a = 0.05 + 0.5 * math.sin(math.pi * t / 0.7)
             lp += a * ((rnd.random() * 2 - 1) - lp); out.append(lp * math.sin(math.pi * t / 0.7))
         return out
+    if kind == "creak":
+        n = int(SR * 0.45); ph = 0.0; out = []
+        for k in range(n):
+            t = k / SR; f = 180 + 60 * math.sin(2 * math.pi * 3 * t); ph += 2 * math.pi * f / SR
+            out.append((math.sin(ph) * 0.5 + (rnd.random() * 2 - 1) * 0.15) * (1 if (k // 300) % 3 else 0.4) * math.sin(math.pi * t / 0.45))
+        return out
+    if kind == "bell":
+        n = int(SR * 0.9); return [(math.sin(2 * math.pi * 1320 * k / SR) * 0.6 + math.sin(2 * math.pi * 1980 * k / SR) * 0.3) * math.exp(-k / (SR * 0.25)) for k in range(n)]
     if kind == "sparkle":
         out = []
         for j, m in enumerate((84, 88, 91, 96)):
@@ -176,6 +258,20 @@ def compose(sheet, series_id, speech=(), music_gain=0.55, sfx_gain=0.7):
                 if tt >= t1: break
                 i0 = int(tt * SR); n_ = min(len(w), len(sfx) - i0)
                 if n_ > 0: sfx[i0:i0 + n_] += w[:n_] * (0.5 if kind in ("run", "step") else 0.8)
+    ev, unmatched = script_sound_events(sheet)             # senaryonun 'sound' notu (SES-09)
+    act_kinds = [{k for keys, k in SFX_RULES if any(x in str(b.get("action", "")).lower() for x in keys)} for b in sheet["beats"]]
+    keys = [b.get("id") or "b%d" % i for i, b in enumerate(sheet["beats"])]
+    for e in ev:
+        bi = keys.index(e["beat"])
+        if not e["ambience"] and e["kind"] in act_kinds[bi]:
+            e["dup_of_action"] = True                      # eylem cümlesinden zaten çalındı: ikinci kez çalma
+            continue
+        i0 = int(e["t"] * SR)
+        w = ambience_wave(e["kind"], e["dur"], rnd) if e["ambience"] else np.array(sfx_wave(e["kind"], rnd), dtype=np.float32)
+        n_ = min(len(w), len(sfx) - i0)
+        if n_ > 0 and i0 >= 0:
+            sfx[i0:i0 + n_] += w[:n_] * (0.9 if e["ambience"] else (0.5 if e["kind"] in ("run", "step") else 0.8))
+    compose.last_script = {"events": [e for e in ev if not e.get("dup_of_action")], "unmatched": unmatched}
     try:                                                   # temas olayları (al/ver/bırak/imha): animasyonla AYNI olay kaynağından, her olay tek kez
         import sfx_events as _se
         _cues = _se.cues_from_beats(sheet, series_id)
@@ -222,14 +318,24 @@ def run(episode_dir, series_id):
     samples = compose(sheet, series_id, sp_iv)
     path = os.path.join(episode_dir, "audio", "bed.wav")
     write_wav(path, samples)
-    cues = getattr(compose, "last_cues", [])
+    cues = list(getattr(compose, "last_cues", []))
+    script = getattr(compose, "last_script", {"events": [], "unmatched": []})
+    cues += script["events"]                               # senaryonun ses notundan gelen olaylar da aynı cue dosyasında
     try:
         import sfx_events as _se
         _se.write_manifest(os.path.join(episode_dir, "audio", "sfx_cues.json"), cues)
     except ImportError:
         pass
+    music = {}
+    try:
+        import score_engine as _sc
+        music = getattr(_sc.compose, "last_directives", {})
+    except ImportError:
+        pass
     man = {"sheet_sha": _sheet_sha(episode_dir), "sfx_cues": len(cues), "status": "PASSED", "bed": path, "seconds": round(len(samples) / SR, 1), "theme": theme(series_id),
-           "licence": "kodla üretildi, telifsiz", "cost_eur": 0}
+           "licence": "kodla üretildi, telifsiz", "cost_eur": 0,
+           "script_sound": {"events": len(script["events"]), "unmatched": script["unmatched"]},
+           "script_music": {"applied": len(music.get("applied", [])), "unmatched": music.get("unmatched", [])}}
     json.dump(man, open(os.path.join(episode_dir, "audio", "music_manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     return man
 

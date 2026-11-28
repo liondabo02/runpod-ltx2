@@ -156,6 +156,41 @@ def _intensity(sheet, total):
     return sm(ar), sm(va), bounds
 
 
+# Senaryonun 'music' alanı (MUZ-04): sözcükten yönerge. Sıra önemli değil; bir notta birden çok yönerge olabilir.
+MUSIC_WORDS = [
+    (("sessiz", "müzik yok", "muzik yok", "susar", "kesilir", "durur"), "mute"),
+    (("alçak", "alcak", "hafif", "yumuşak", "yumusak", "fon", "uzaktan"), "soft"),
+    (("yüksek", "yuksek", "coşkulu", "coskulu", "güçlü", "guclu", "doruk", "kovalamaca", "hızlı", "hizli"), "loud"),
+    (("gerilim", "gizem", "korku", "ürkütücü", "urkutucu", "hüzün", "huzun", "üzgün", "uzgun"), "minor"),
+    (("neşeli", "neseli", "mutlu", "sevinç", "sevinc", "şen", "oyunbaz"), "major"),
+    (("tema", "ana motif", "jenerik"), "theme"),
+    (("vurgu", "darbe", "stinger", "ani giriş", "ani giris", "çarpıcı", "carpici"), "accent"),
+]
+
+
+def _lower_tr(t):
+    return str(t or "").replace("I", "ı").replace("İ", "i").lower()
+
+
+def music_directives(sheet):
+    """Her vuruşun 'music' notundan yönergeler. Döner: ({vuruş: set(yönerge)}, eşleşmeyen [(vuruş, not)])."""
+    out, unmatched = {}, []
+    for bi, b in enumerate(sheet.get("beats", [])):
+        text = _lower_tr(b.get("music"))
+        if not text.strip():
+            continue
+        d = {kind for keys, kind in MUSIC_WORDS if any(k in text for k in keys)}
+        if "mute" in d:
+            d = {"mute"} | (d & {"accent"})             # sessizlikte yalnız vurgu kalabilir
+        if "minor" in d and "major" in d:
+            d.discard("major")
+        if d:
+            out[bi] = d
+        else:
+            unmatched.append((bi, str(b.get("music"))[:80]))
+    return out, unmatched
+
+
 def _duck(total, speech, floor=0.42):
     n = int(total * SR) + SR
     env = np.ones(n, dtype=np.float32)
@@ -171,6 +206,21 @@ def compose(sheet, series_id, speech=(), music_gain=1.0):
     n = int(total * SR) + SR
     th = theme(series_id); rng = np.random.default_rng(_seed(series_id) % (2 ** 32))
     ar, va, bounds = _intensity(sheet, total)
+    dirs, unmatched = music_directives(sheet)
+    gain = np.ones(n, dtype=np.float32)
+    for bi, d in dirs.items():                           # senaryonun müzik notu duygu eğrisinin ÜSTÜNE yazılır
+        b = sheet["beats"][bi]; s, e = int(float(b["t_start"])), int(math.ceil(float(b["t_end"])))
+        if "loud" in d: ar[s:e] = np.maximum(ar[s:e], 0.72)
+        if "soft" in d: ar[s:e] = np.minimum(ar[s:e], 0.30)
+        if "minor" in d: va[s:e] = np.minimum(va[s:e], 0.30)
+        if "major" in d: va[s:e] = np.maximum(va[s:e], 0.60)
+        g = 0.0 if "mute" in d else (0.45 if "soft" in d else (1.4 if "loud" in d else 1.0))
+        if g != 1.0:
+            gain[int(float(b["t_start"]) * SR):int(float(b["t_end"]) * SR)] = g
+    k_ = int(0.3 * SR)                                   # yönerge sınırında ani sıçrama olmasın
+    c_ = np.cumsum(np.pad(gain, (k_, k_), mode="edge"), dtype=np.float64)
+    gain = ((c_[2 * k_:] - c_[:-2 * k_]) / (2 * k_))[:n].astype(np.float32)
+    compose.last_directives = {"applied": sorted([bi, sorted(d)] for bi, d in dirs.items()), "unmatched": unmatched}
     lvl = lambda t, thr, w=0.25: float(np.clip((ar[min(int(t), len(ar) - 1)] - thr) / w, 0.0, 1.0))
     root = th["root"]
     bus_tonal = np.zeros(n, dtype=np.float32)       # yankı alacak
@@ -232,6 +282,12 @@ def compose(sheet, series_id, speech=(), music_gain=1.0):
         _add(bus_tonal, tb - 0.05, glock(hz(root + 24 + MAJ[4])), 0.2)
         _add(bus_tonal, tb + 0.1, glock(hz(root + 36)), 0.12)
         _add(bus_dry, tb - 0.35, whoosh(rng), 0.10)
+    # senaryonun müzik notu: vuruş başında tema motifi ya da vurgu
+    for bi, d in dirs.items():
+        tb = float(sheet["beats"][bi]["t_start"])
+        if "theme" in d and "mute" not in d:
+            for (pos, degree, dur) in th["melody"][:4]:
+                _add(bus_tonal, tb + pos * BEAT * 0.5, marimba(hz(root + 12 + MAJ[degree % 7]), min(1.0, dur * BEAT)), 0.22)
     # açılış: ilk 3 sn glock motifi
     for i, st in enumerate((0, 4, 7, 12)):
         _add(bus_tonal, 0.2 + i * 0.35, glock(hz(root + 24 + st)), 0.22)
@@ -245,6 +301,12 @@ def compose(sheet, series_id, speech=(), music_gain=1.0):
     fade = int(1.5 * SR); mix[-fade:] *= np.linspace(1, 0, fade)
     peak = np.max(np.abs(mix)) + 1e-9
     mix = np.tanh(mix / peak * 1.4) * 0.72 * music_gain
+    mix = mix * gain[:len(mix)]                          # senaryo müzik notu: normalleştirmeden SONRA (yoksa tepe ayarı etkiyi siler)
+    for bi, d in dirs.items():                           # vurgu da normalleştirmeden sonra: darbe gerçekten öne çıkar
+        if "accent" in d:
+            tb = float(sheet["beats"][bi]["t_start"])
+            _add(mix, tb, kick(), 0.45); _add(mix, tb + 0.02, glock(hz(root + 24)), 0.3)
+    mix = np.clip(mix, -0.98, 0.98)
     return mix.astype(np.float32)
 
 

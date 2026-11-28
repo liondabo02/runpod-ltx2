@@ -272,7 +272,6 @@
     "kural": "efekt",
     "anlam": "somut ses efektleri ve ortam sesi; '(varsayılan)' sayılmaz",
     "okuyan": [
-     "tools/sfx_events.py",
      "tools/music_worker.py"
     ],
     "yetenek": "SES-09"
@@ -283,8 +282,7 @@
     "deger": 2,
     "anlam": "müzik ipucu: tema, yoğunluk, giriş/çıkış, vurgu anı",
     "okuyan": [
-     "tools/score_engine.py",
-     "tools/music_worker.py"
+     "tools/score_engine.py"
     ],
     "yetenek": "MUZ-04"
    },

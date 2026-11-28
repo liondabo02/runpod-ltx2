@@ -663,9 +663,21 @@
    "isci": "music_sfx",
    "skill": "studio-editing-sound",
    "yetenek": "Senaryodaki ses notlarından (sound: adım, kapı, rüzgâr...) efekt ve ortam sesi üretme",
-   "kanit": [],
-   "test": [],
-   "not": "üretim formülü: 'sound' alanını efekt/müzik motoru okumuyor (yalnız animatik yazı olarak gösteriyor); efektler yalnız nesne olaylarından"
+   "kanit": [
+    {
+     "modul": "tools/music_worker.py",
+     "sembol": "script_sound_events"
+    },
+    {
+     "modul": "tools/music_worker.py",
+     "sembol": "ambience_wave"
+    }
+   ],
+   "test": [
+    "tests/test_script_audio.py"
+   ],
+   "not": "ses notundaki adım/kapı/rüzgâr/yağmur/kuş/su/cırcır/zil/gıcırtı efekte ve ortam sesine dönüşür; karşılığı olmayan not music_manifest'te raporlanır; ses kalitesi insan dinlemesiyle onaylanır",
+   "insan_onayi": true
   },
   {
    "id": "MUZ-01",
@@ -722,9 +734,17 @@
    "isci": "score_engine",
    "skill": "studio-editing-sound",
    "yetenek": "Senaryodaki müzik ipucunu (music: tema, yoğunluk, giriş/çıkış, vurgu) besteye uygulama",
-   "kanit": [],
-   "test": [],
-   "not": "üretim formülü: 'music' alanını hiçbir motor okumuyor; müzik yalnız duygu sayılarından"
+   "kanit": [
+    {
+     "modul": "tools/score_engine.py",
+     "sembol": "music_directives"
+    }
+   ],
+   "test": [
+    "tests/test_script_audio.py"
+   ],
+   "not": "müzik notu: sessiz/alçak/coşkulu/gerilim-hüzün/neşeli/tema/vurgu; karşılığı olmayan not raporlanır",
+   "insan_onayi": true
   },
   {
    "id": "MEK-01",
@@ -1267,9 +1287,7 @@
     "tests/test_production_formula.py"
    ],
    "acik_gorev": [
-    "ANI-14",
-    "SES-09",
-    "MUZ-04"
+    "ANI-14"
    ],
    "not": "teknik zincir denetimi; yaratıcı kalite sahipte"
   },
