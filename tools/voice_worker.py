@@ -199,6 +199,64 @@ def visemes_real(wav, out_json):
 
 import worker_events  # noqa: E402
 
+IDENTITY_KEY = "voice_identity_chatterbox"
+
+
+def identity_enabled(env=None):
+    return (env or os.environ).get("AHOS_TTS", "edge").lower() == "identity"
+
+
+def identity_batch(jobs_in, bible, episode_dir, lang, env=None, runner=subprocess.run):
+    """Ses kimliği motoru (V12): bölümün TÜM replikleri tek süreçte üretilir (model bir kez yüklenir).
+    jobs_in: [(ad, karakter_id, metin)]. Dönüş: ({ad: ham_wav}, sorunlar). Kaynak ses / ayrı ortam yoksa SESSİZCE başka sese düşmez."""
+    env = env or os.environ
+    src = env.get("AHOS_VOICE_SOURCE") or os.path.join(os.path.expanduser("~"), ".ahos", "voice_source", "kaynak.wav")
+    py = env.get("AHOS_VOICE_PY") or os.path.join(os.path.expanduser("~"), ".ahos", "venv_ses", "Scripts" if os.name == "nt" else "bin",
+                                                  "python.exe" if os.name == "nt" else "python")
+    if not os.path.exists(src):
+        return {}, ["SES_KIMLIGI_KAYNAK_YOK: sahibin kaynak ses kaydı yok (%s)" % src]
+    if not os.path.exists(py):
+        return {}, ["SES_KIMLIGI_ORTAM_YOK: ses ortamı Python'u yok (%s)" % py]
+    import voice_licence, voice_identity as vi
+    ok, msg = voice_licence.check(IDENTITY_KEY)
+    if not ok:
+        return {}, [msg]
+    x, sr = _read_any(src)
+    f0 = vi.median_f0(x, sr) if x is not None else None
+    if not f0:
+        return {}, ["SES_KIMLIGI_KAYNAK_OLCULEMEDI: kaynak sesin perdesi ölçülemedi"]
+    scenes = sorted({tuple(sorted({c for _, c, _ in jobs_in}))})
+    ids = vi.identities(list(bible.get("characters", [])), f0, scenes=[list(s) for s in scenes])
+    problems = [p for p in ids["problems"] if any(("%s:" % c) in p or (" %s " % c) in p for _, c, _ in jobs_in)]
+    vi.write(episode_dir, ids, {"source_f0_hz": round(f0, 1), "source": "AHOS_VOICE_SOURCE (depoda değil)"})
+    raw_dir = os.path.join(episode_dir, "audio", "_kimlik_ham"); os.makedirs(raw_dir, exist_ok=True)
+    jobs, out = [], {}
+    for name, cid, text in jobs_in:
+        prm = ids["identities"].get(cid)
+        if not prm:
+            problems.append("SES_KIMLIGI_KART_EKSIK: %s" % cid); continue
+        raw = os.path.join(raw_dir, name + ".wav"); out[name] = raw
+        jobs.append({"text": text, "lang": lang, "params": prm, "out": raw})
+    jpath = os.path.join(raw_dir, "jobs.json"); rpath = os.path.join(raw_dir, "report.json")
+    json.dump(jobs, open(jpath, "w", encoding="utf-8"), ensure_ascii=False)
+    r = runner([py, os.path.join(HERE, "voice_backend.py"), "--jobs", jpath, "--ref", src, "--report", rpath], capture_output=True, text=True)
+    rep = json.load(open(rpath, encoding="utf-8")) if os.path.exists(rpath) else {}
+    if r.returncode not in (0, 3) or not rep:
+        problems.append("SES_KIMLIGI_MOTOR_HATASI: çıkış %s %s" % (r.returncode, (r.stderr or "")[-200:]))
+        return {}, problems
+    for it in rep.get("items", []):
+        if it.get("status") != "OK":
+            problems.append("SES_KIMLIGI_SATIR_HATASI: %s %s" % (os.path.basename(it.get("out", "")), it.get("error", "")))
+    return {k: v for k, v in out.items() if os.path.exists(v)}, problems
+
+
+def _read_any(path):
+    try:
+        import audio_qa
+        return audio_qa.read_wav(path)
+    except Exception:  # noqa: BLE001
+        return None, None
+
 
 def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang="tr", engine=None):
     sheet = json.load(open(os.path.join(episode_dir, "beat_sheet.json"), encoding="utf-8"))
@@ -206,6 +264,23 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
     adir = os.path.join(episode_dir, "audio"); vdir = os.path.join(episode_dir, "visemes")
     os.makedirs(adir, exist_ok=True); os.makedirs(vdir, exist_ok=True)
     items, problems = [], []
+    if identity_enabled() and tts is tts_real:            # ses kimliği motoru: önce bütün replikler tek seferde
+        plan = []
+        for bi, b in enumerate(sheet["beats"]):
+            for li, (cid, text) in enumerate(parse_dialogue(b.get("dialogue"), [c for c in b.get("characters", [])] or None, chars)):
+                if cid in chars:
+                    plan.append((f"b{bi:03d}_{li}_{cid}", cid, text))
+        made, iprob = identity_batch(plan, bible, episode_dir, lang)
+        problems += iprob
+        ff = shutil.which("ffmpeg") or "ffmpeg"
+        def tts(text, voice, rate, pitch, out_wav, _made=made):   # noqa: E306  üretilmiş ham sesi 16 kHz mono'ya çevirir
+            raw = _made.get(os.path.splitext(os.path.basename(out_wav))[0])
+            if not raw:
+                raise RuntimeError("ses kimliği bu repliği üretmedi")
+            subprocess.run([ff, "-y", "-loglevel", "error", "-i", raw, "-ar", "16000", "-ac", "1", out_wav], check=True)
+        import voice_licence
+        engine = engine or {"engine": "voice_identity (chatterbox-multilingual + WORLD)", "licence_status": "review_required",
+                            "licence_note": voice_licence.check(IDENTITY_KEY)[1] or "doğrulandı"}
     for bi, b in enumerate(sheet["beats"]):
         speakers = [c for c in b.get("characters", [])]
         lines = parse_dialogue(b.get("dialogue"), speakers or None, chars)
