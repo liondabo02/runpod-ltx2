@@ -12,6 +12,7 @@ Kurallar:
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -31,6 +32,47 @@ PROMPT_TEMPLATE = (
     "- En az 3 uygulanabilir öneri ekle.\n"
     "- Sonuna '## Özet' bölümü koy.\n"
 )
+
+
+def validate_deliverable(text: str, contract: dict | None = None) -> dict:
+    """Belge sözleşmesini ölçer: uzunluk, başlıklar, madde sayısı, istem yankısı.
+
+    Dönen sözlük her kuralın sayısal/sözel kanıtını ve ``ok`` kararını taşır.
+    Sözleşme yoksa yalnız eski 200 karakter kuralı uygulanır (``contract_missing``).
+    """
+    body = (text or "").strip()
+    words = [w for w in re.split(r"\s+", body) if w]
+    headings = re.findall(r"^#{1,3}\s+.+$", body, re.M)
+    bullets = re.findall(r"^\s*[-*]\s+\S+", body, re.M)
+    facts = {
+        "chars": len(body),
+        "words": len(words),
+        "headings": len(headings),
+        "bullets": len(bullets),
+        "contract_missing": contract is None,
+    }
+    if not contract:
+        facts["ok"] = len(body) >= 200
+        return facts
+
+    missing = [h for h in contract.get("required_headings", ())
+               if h.lower() not in body.lower()]
+    hits = [p for p in contract.get("forbidden_phrases", ()) if p.lower() in body.lower()]
+    facts.update({
+        "missing_headings": missing,
+        "forbidden_hits": hits,
+        "min_chars": contract.get("min_chars", 0),
+        "min_words": contract.get("min_words", 0),
+        "min_bullets": contract.get("min_bullets", 0),
+    })
+    facts["ok"] = (
+        len(body) >= int(contract.get("min_chars", 0))
+        and len(words) >= int(contract.get("min_words", 0))
+        and not missing
+        and not hits
+        and len(bullets) >= int(contract.get("min_bullets", 0))
+    )
+    return facts
 
 
 def make_document_executor(artifacts_root: str | Path, *, settings=None):
@@ -87,12 +129,19 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
             )
 
         text = (raw or "").strip()
-        if len(text) < 200:
+        try:
+            from .local_ollama import task_contract
+            contract = task_contract("doc.deliverable") or None
+        except Exception:  # noqa: BLE001 - sözleşme yoksa eski kural
+            contract = None
+        facts = validate_deliverable(text, contract)
+        if not facts["ok"]:
             return WorkerExecutionResult(
                 task_id=item.task_id,
                 worker_id=worker_id,
                 success=False,
-                summary=f"belge üretici: çıktı çok kısa ({len(text)} karakter)",
+                summary=("belge sözleşmesi geçmedi: "
+                         f"{json.dumps(facts, ensure_ascii=False)[:300]}"),
             )
 
         safe_task = re.sub(r"[^A-Za-z0-9._-]+", "_", item.task_id).strip("._") or "task"
@@ -111,7 +160,9 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
             worker_id=worker_id,
             success=True,
             summary=(
-                f"belge üretildi ({len(text)} karakter); çıktı: {path.name}"
+                f"belge üretildi ({len(text)} karakter); çıktı: {path.name}; "
+                f"sözleşme: {facts['words']} kelime, {facts['headings']} başlık, "
+                f"{facts['bullets']} madde"
             ),
             artifacts=(str(path),),
         )

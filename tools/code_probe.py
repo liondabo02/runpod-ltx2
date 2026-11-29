@@ -74,6 +74,12 @@ def main() -> int:
         report.update({"ok": ok, "detail": detail, "code": text[:300]})
     except ModelError as exc:
         report.update({"ok": False, "detail": str(exc)})
+        # Başarısızlıkta ham çıktıyı sakla: "neden def add üretmedi" sorusunun kanıtı.
+        try:
+            raw = lo.transport(SYSTEM, instruction, cfg(primary))
+            report["raw_output"] = raw[:600]
+        except Exception as raw_exc:  # noqa: BLE001
+            report["raw_error"] = f"{type(raw_exc).__name__}: {raw_exc}"
     report["seconds"] = round(time.time() - started, 1)
     path = ROOT / "artifacts" / "local-models" / "code-probe.json"
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

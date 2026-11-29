@@ -10,6 +10,22 @@
       "repair_instruction": "Yalnızca ham Python kodu yaz; fonksiyon adı tam olarak `add` olsun; markdown çiti ve açıklama yok.",
       "function": {"name": "add", "params": 2},
       "probe": {"args": [2, 3], "expect": 5}
+    },
+    "doc.deliverable": {
+      "task": "document",
+      "kind": "document",
+      "language": "tr",
+      "min_chars": 300,
+      "min_words": 120,
+      "required_headings": ["## Özet"],
+      "min_bullets": 3,
+      "forbidden_phrases": [
+        "Markdown başlıkları kullan",
+        "150-200 kelime yeter",
+        "En az 3 uygulanabilir öneri",
+        "Bu görev için kısa ve kullanılabilir bir teslim belgesi yaz"
+      ],
+      "note": "İstem yankısı (prompt echo) kalite hatasıdır; yalnız uzunluk yeterli değildir."
     }
   }
 }
