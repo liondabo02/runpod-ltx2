@@ -1,0 +1,238 @@
+{
+  "generated_at": "2026-11-29T19:10:25.209143+00:00",
+  "ollama_installed": {
+    "qwen35-64k:latest": {
+      "size_gb": 3.1,
+      "modified_at": "2026-11-29T10:13:23.1235585+01:00",
+      "family": "qwen35",
+      "params": "4.2B"
+    },
+    "qwen3.5:4b": {
+      "size_gb": 3.1,
+      "modified_at": "2026-11-29T10:01:36.1726322+01:00",
+      "family": "qwen35",
+      "params": "4.2B"
+    },
+    "qwen2.5-coder:1.5b": {
+      "size_gb": 0.92,
+      "modified_at": "2026-10-11T01:51:53.8378246+02:00",
+      "family": "qwen2",
+      "params": "1.5B"
+    },
+    "nomic-embed-text:latest": {
+      "size_gb": 0.26,
+      "modified_at": "2026-10-10T18:58:56.6069068+02:00",
+      "family": "nomic-bert",
+      "params": "137M"
+    },
+    "qwen2.5-coder:7b": {
+      "size_gb": 4.36,
+      "modified_at": "2026-10-07T21:28:14.9607209+02:00",
+      "family": "qwen2",
+      "params": "7.6B"
+    }
+  },
+  "ollama_loaded": [],
+  "catalog": [
+    {
+      "id": "qwen3.5:4b",
+      "provider": "ollama",
+      "transport": "ollama-http",
+      "tasks": [
+        "general",
+        "planning",
+        "script",
+        "tr_text",
+        "qa"
+      ],
+      "languages": [
+        "tr",
+        "en"
+      ],
+      "context": 32768,
+      "max_output": 1024,
+      "ram_mb": 4400,
+      "thinking": true,
+      "priority": 10,
+      "paid": false,
+      "license": "Apache-2.0 (Qwen)",
+      "license_status": "unverified",
+      "note": "Düşünen model: think kapatılmazsa content boş döner; local_ollama bunu otomatik yönetir."
+    },
+    {
+      "id": "qwen2.5-coder:7b",
+      "provider": "ollama",
+      "transport": "ollama-http",
+      "tasks": [
+        "code",
+        "code_review",
+        "json",
+        "debug"
+      ],
+      "languages": [
+        "en",
+        "tr"
+      ],
+      "context": 32768,
+      "max_output": 1024,
+      "ram_mb": 5400,
+      "thinking": false,
+      "priority": 20,
+      "paid": false,
+      "license": "Apache-2.0",
+      "license_status": "unverified",
+      "note": "Karmaşık kod/hata analizi; RAM yüksek."
+    },
+    {
+      "id": "qwen2.5-coder:1.5b",
+      "provider": "ollama",
+      "transport": "ollama-http",
+      "tasks": [
+        "code",
+        "json"
+      ],
+      "languages": [
+        "en",
+        "tr"
+      ],
+      "context": 32768,
+      "max_output": 1024,
+      "ram_mb": 1500,
+      "thinking": false,
+      "priority": 30,
+      "paid": false,
+      "license": "Apache-2.0",
+      "license_status": "unverified",
+      "note": "Küçük/kısa kod ve JSON görevleri; mevcut varsayılan yerel işçi modeli."
+    },
+    {
+      "id": "nomic-embed-text:latest",
+      "provider": "ollama",
+      "transport": "ollama-embed",
+      "tasks": [
+        "embedding",
+        "memory",
+        "search"
+      ],
+      "languages": [
+        "en",
+        "tr"
+      ],
+      "context": 8192,
+      "max_output": 0,
+      "ram_mb": 400,
+      "thinking": false,
+      "priority": 40,
+      "paid": false,
+      "license": "Apache-2.0",
+      "license_status": "unverified",
+      "note": "İşçi hafızası / semantik arama; metin üretmez."
+    },
+    {
+      "id": "kokoro-82m",
+      "provider": "local-file",
+      "transport": "tts",
+      "tasks": [
+        "tts"
+      ],
+      "languages": [
+        "en"
+      ],
+      "context": 0,
+      "max_output": 0,
+      "ram_mb": 1000,
+      "thinking": false,
+      "priority": 50,
+      "paid": false,
+      "license": "Apache-2.0",
+      "license_status": "unverified",
+      "note": "HF cache: hexgrad/Kokoro-82M. Türkçe desteği doğrulanmadı."
+    },
+    {
+      "id": "mms-tts-kmr-script_latin",
+      "provider": "local-file",
+      "transport": "tts",
+      "tasks": [
+        "tts"
+      ],
+      "languages": [
+        "ku"
+      ],
+      "context": 0,
+      "max_output": 0,
+      "ram_mb": 600,
+      "thinking": false,
+      "priority": 55,
+      "paid": false,
+      "license": "CC-BY-NC-4.0",
+      "license_status": "restricted",
+      "note": "Kürtçe (Kurmancî) TTS; NC lisans → ticari kullanım öncesi hukuk kontrolü."
+    },
+    {
+      "id": "faster-whisper-tiny",
+      "provider": "local-file",
+      "transport": "asr",
+      "tasks": [
+        "asr",
+        "transcription"
+      ],
+      "languages": [
+        "multi"
+      ],
+      "context": 0,
+      "max_output": 0,
+      "ram_mb": 500,
+      "thinking": false,
+      "priority": 60,
+      "paid": false,
+      "license": "MIT",
+      "license_status": "unverified",
+      "note": "Systran/faster-whisper-tiny; hızlı, düşük doğruluk."
+    },
+    {
+      "id": "Qwen/Qwen3-4B-Instruct-2507",
+      "provider": "local-file",
+      "transport": "transformers",
+      "tasks": [
+        "general",
+        "script"
+      ],
+      "languages": [
+        "tr",
+        "en"
+      ],
+      "context": 32768,
+      "max_output": 1024,
+      "ram_mb": 9000,
+      "thinking": false,
+      "priority": 90,
+      "paid": false,
+      "license": "Apache-2.0",
+      "license_status": "unverified",
+      "note": "Ağırlıklar EKSİK (3 shard); devre dışı — doğrulanmadan çağrılmaz."
+    }
+  ],
+  "catalog_ids_not_installed": [],
+  "hf_cache": [
+    {
+      "repo": "cerspense/zeroscope_v2_576w",
+      "size_mb": 1202.3
+    },
+    {
+      "repo": "facebook/mms-tts-kmr-script_latin",
+      "size_mb": 277.0
+    },
+    {
+      "repo": "hexgrad/Kokoro-82M",
+      "size_mb": 624.1
+    },
+    {
+      "repo": "Qwen/Qwen3-4B-Instruct-2507",
+      "size_mb": 220.4
+    },
+    {
+      "repo": "Systran/faster-whisper-tiny",
+      "size_mb": 149.2
+    }
+  ]
+}

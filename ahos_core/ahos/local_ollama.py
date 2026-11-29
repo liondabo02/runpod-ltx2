@@ -1,4 +1,9 @@
-"""Opt-in local 1.5B inference, sharing Foundry's OS lock; never downloads."""
+"""Opt-in local inference (Ollama), sharing Foundry's OS lock; never downloads.
+
+Model adları kodda sabit değildir: `studio/pipeline/local-models.json` kataloğundan
+çözülür. Düşünen (thinking) modellerde `think` kapatılır; içerik yine boş dönerse
+`/no_think` ile tek sınırlı yeniden deneme yapılır, sonra fail-closed hata verilir.
+"""
 import ctypes
 import json
 import os
@@ -7,9 +12,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from .llm_executor import ModelError
 
-MODEL = 'qwen2.5-coder:1.5b'
+MODEL = 'qwen2.5-coder:1.5b'   # yalnız katalog yoksa kullanılan geriye dönük varsayılan
 BASE = 'http://127.0.0.1:11434/v1'
 LOCK = Path(os.environ.get('USERPROFILE', 'C:/Users/esmak')) / 'Downloads/harun-ai-foundry/harun-ai-foundry/data/operations/local-inference.lock'
+CONTEXT_CHAR_LIMIT = 12000
+DEFAULT_RAM_MB = 2048
 
 
 def memory_available():
@@ -58,21 +65,75 @@ def request(endpoint, body=None, timeout=5):
     except Exception as exc:raise ModelError('Yerel model erişimi: '+type(exc).__name__) from exc
 
 
+def catalog_entry(model_id):
+    """Katalogdan model kaydı; katalog yoksa geriye dönük varsayılan kayıt."""
+    try:
+        from .model_registry import local_models
+    except Exception:  # noqa: BLE001 - katalog modülü yoksa eski davranış
+        local_models = None
+    rows = local_models() if local_models else []
+    for row in rows:
+        if row.id == model_id:
+            return row
+    if not rows and model_id == MODEL:
+        class _Fallback:
+            id = MODEL
+            transport = 'ollama-http'
+            context = 8192
+            max_output = 1024
+            ram_mb = DEFAULT_RAM_MB
+            thinking = False
+        return _Fallback()
+    return None
+
+
+def _answer(result):
+    """Yanıtı doğrular; boş/kesik çıktı başarı sayılmaz."""
+    answer = result.get('response')
+    if not isinstance(answer, str) or not answer.strip():
+        raise ModelError('MODEL_EMPTY_CONTENT: Yerel model boş içerik döndürdü')
+    if result.get('done') is not True:
+        raise ModelError('Yerel model yanıtı tamamlanmadı')
+    if result.get('done_reason') == 'length':
+        raise ModelError('Yerel model çıktısı tamamlanmadı (token sınırı)')
+    return answer
+
+
 def transport(system, prompt, settings):
-    if settings.base_url.rstrip('/') != BASE or settings.model != MODEL:
-        raise ModelError('Bu yerel işçi yalnız sabit localhost ve kurulu 1.5B modeli kullanır')
-    if len(system)+len(prompt)>12000:raise ModelError('Yerel bağlam sınırı; görev bölünmeli')
+    if settings.base_url.rstrip('/') != BASE:
+        raise ModelError('Bu yerel işçi yalnız sabit localhost Ollama ucunu kullanır')
+    spec = catalog_entry(settings.model)
+    if spec is None:
+        raise ModelError('Yerel model katalogda yok; seçim model_registry.choose_local ile yapılmalı')
+    if len(system) + len(prompt) > CONTEXT_CHAR_LIMIT:
+        raise ModelError('Yerel bağlam sınırı; görev bölünmeli')
     with inference_lock() as acquired:
-        if not acquired:raise ModelError('Yerel model başka görevde; tekrar denemek için bekle')
-        if memory_available()<2*1024**3:raise ModelError('En az 2 GiB kullanılabilir RAM gerekli')
-        tags=request('tags')
-        if not any(row.get('name')==MODEL for row in tags.get('models',[])):
+        if not acquired:
+            raise ModelError('Yerel model başka görevde; tekrar denemek için bekle')
+        required = max(int(spec.ram_mb), DEFAULT_RAM_MB) * 1024 * 1024
+        if memory_available() < required:
+            raise ModelError(f'Bu model için en az {required // 1024 ** 3} GiB kullanılabilir RAM gerekli')
+        tags = request('tags')
+        if not any(row.get('name') == spec.id for row in tags.get('models', [])):
             raise ModelError('Yerel model kurulu değil; otomatik indirme yapılmadı')
-        body=dict(model=MODEL,system=system,prompt=prompt,format='json',stream=False,keep_alive=0,
-                  options=dict(num_ctx=4096,num_predict=1024,temperature=0))
-        result=request('generate',body,timeout=min(settings.timeout_seconds,90))
-        if result.get('done') is not True or result.get('done_reason')=='length':
-            raise ModelError('Yerel model çıktısı tamamlanmadı')
-        answer=result.get('response')
-        if not isinstance(answer,str) or not answer.strip():raise ModelError('Yerel model boş yanıt verdi')
-        return answer
+        num_predict = int(spec.max_output or 1024)
+        body = dict(model=spec.id, system=system, prompt=prompt, format='json', stream=False,
+                    keep_alive=0, options=dict(num_ctx=4096, num_predict=num_predict, temperature=0))
+        if getattr(spec, 'thinking', False):
+            body['think'] = False
+        result = request('generate', body, timeout=min(settings.timeout_seconds, 180))
+        try:
+            return _answer(result)
+        except ModelError as first:
+            thinking = result.get('thinking') or ''
+            if not (thinking or getattr(spec, 'thinking', False)):
+                raise
+            # Düşünen model bütçeyi düşünmeye harcamış olabilir: tek sınırlı yeniden deneme.
+            body['prompt'] = prompt + ' /no_think'
+            body['options']['num_predict'] = min(num_predict * 2, 2048)
+            body['think'] = False
+            retry = request('generate', body, timeout=min(settings.timeout_seconds, 180))
+            try:
+                return _answer(retry)
+            except ModelError as second:
+                raise ModelError(f'{second} (thinking bütçeyi tüketti; /no_think denendi)') from first
