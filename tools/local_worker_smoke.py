@@ -35,7 +35,8 @@ def main() -> int:
         print("NO_MODEL:", routed)
         return 2
 
-    item = WorkItem(task_id="LOCAL-SMOKE-001", title="Yerel model işçi doğrulaması",
+    item = WorkItem(task_id=(sys.argv[1] if len(sys.argv) > 1 else "LOCAL-SMOKE-001"),
+                    title="Yerel model işçi doğrulaması",
                     department="studio", required_capabilities=frozenset({"document"}))
     executor = make_document_executor(out_root)
     started = time.time()

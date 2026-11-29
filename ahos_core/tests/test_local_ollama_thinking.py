@@ -151,3 +151,54 @@ def test_word_count_tolerance() -> None:
     ok, detail = local_ollama.validate_word_count("bir iki", 20)
     assert not ok and "2 kelime" in detail
 
+
+# --------------------------------------------------- onarım + yedek model zinciri
+def _settings_for(model: str) -> ModelSettings:
+    return ModelSettings(base_url=local_ollama.BASE, api_key="local-only", model=model,
+                         max_usd_per_run=0, input_usd_per_1k=0, output_usd_per_1k=0,
+                         timeout_seconds=30)
+
+
+def test_complete_text_repairs_once(monkeypatch) -> None:
+    seen: list[str] = []
+
+    def fake_transport(system, prompt, settings):
+        seen.append(prompt)
+        return "kısa" if len(seen) == 1 else "bir iki üç dört beş altı yedi sekiz dokuz on"
+
+    monkeypatch.setattr(local_ollama, "transport", fake_transport)
+    text = local_ollama.complete_text("s", "20 kelime yaz", _settings_for("qwen2.5-coder:1.5b"),
+                                      lambda t: local_ollama.validate_word_count(t, 10))
+    assert text.startswith("bir iki")
+    assert len(seen) == 2 and "kurala uymadı" in seen[1].lower()
+
+
+def test_complete_text_falls_back_to_second_model(monkeypatch) -> None:
+    models: list[str] = []
+
+    def fake_transport(system, prompt, settings):
+        models.append(settings.model)
+        if settings.model == "qwen2.5-coder:1.5b":
+            return "kısa"
+        return "bir iki üç dört beş"
+
+    monkeypatch.setattr(local_ollama, "transport", fake_transport)
+    text = local_ollama.complete_text(
+        "s", "5 kelime", _settings_for("qwen2.5-coder:1.5b"),
+        lambda t: local_ollama.validate_word_count(t, 5),
+        fallbacks=(_settings_for("qwen3.5:4b"),))
+    assert text == "bir iki üç dört beş"
+    assert models[-1] == "qwen3.5:4b"
+
+
+def test_complete_text_raises_when_all_fail(monkeypatch) -> None:
+    monkeypatch.setattr(local_ollama, "transport", lambda s, p, c: "yine kısa")
+    with pytest.raises(ModelError, match="VALIDATION_FAILED|Metin"):
+        local_ollama.complete_text("s", "5 kelime", _settings_for("qwen2.5-coder:1.5b"),
+                                   lambda t: local_ollama.validate_word_count(t, 5))
+
+
+def test_complete_text_without_validator_returns_text(monkeypatch) -> None:
+    monkeypatch.setattr(local_ollama, "transport", lambda s, p, c: "```\nserbest metin\n```")
+    assert local_ollama.complete_text("s", "p", _settings_for("qwen2.5-coder:1.5b")) == "serbest metin"
+

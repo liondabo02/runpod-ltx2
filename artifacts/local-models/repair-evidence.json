@@ -1,0 +1,19 @@
+{
+  "generated_at": "2026-11-29T20:14:54.252830+00:00",
+  "primary": "qwen2.5-coder:1.5b",
+  "free_ram_mb": 3258,
+  "word_limit": {
+    "case": "word_limit",
+    "ok": false,
+    "detail": "VALIDATION_FAILED[qwen2.5-coder:1.5b]: 26 kelime (hedef 20±2)",
+    "seconds": 11.2
+  },
+  "code_entry": {
+    "case": "code_entry",
+    "ok": true,
+    "detail": "add tanımlı",
+    "text": "{\n    \"code\": \"def add(a, b): return a + b\"\n}",
+    "seconds": 3.8
+  },
+  "passed": 1
+}

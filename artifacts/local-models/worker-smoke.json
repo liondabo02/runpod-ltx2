@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-29T19:28:14.763494+00:00",
-  "free_ram_mb": 3817,
+  "generated_at": "2026-11-29T20:15:19.279283+00:00",
+  "free_ram_mb": 3118,
   "routing": {
     "selected": true,
     "task": "code",
@@ -13,16 +13,9 @@
     "fallbacks": []
   },
   "result": {
-    "success": true,
-    "summary": "belge üretildi (1563 karakter); çıktı: deliverable.md",
-    "artifacts": [
-      "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-001\\deliverable.md"
-    ],
-    "seconds": 35.3
-  },
-  "artifact": {
-    "path": "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-001\\deliverable.md",
-    "chars": 1672,
-    "first_line": "# Yerel model işçi doğrulaması"
+    "success": false,
+    "summary": "belge üretici model hatası: Yerel model çıktısı tamamlanmadı (token sınırı)",
+    "artifacts": [],
+    "seconds": 57.9
   }
 }

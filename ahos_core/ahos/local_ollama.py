@@ -138,7 +138,9 @@ def transport(system, prompt, settings):
         tags = request('tags')
         if not any(row.get('name') == spec.id for row in tags.get('models', [])):
             raise ModelError('Yerel model kurulu değil; otomatik indirme yapılmadı')
-        num_predict = int(spec.max_output or 1024)
+        # Çağıranın token bütçesi katalog tavanıyla sınırlanır (belge işçisi 700 ister).
+        requested = int(getattr(settings, 'max_tokens', 0) or 0)
+        num_predict = min(requested, int(spec.max_output or 1024)) if requested > 0 else int(spec.max_output or 1024)
         body = dict(model=spec.id, system=system, prompt=prompt, stream=False,
                     keep_alive=0, options=dict(num_ctx=4096, num_predict=num_predict, temperature=0))
         # Şema işçileri JSON ister; belge/metin işçileri düz metin ister.
@@ -151,17 +153,23 @@ def transport(system, prompt, settings):
             return _answer(result)
         except ModelError as first:
             thinking = result.get('thinking') or ''
-            if not (thinking or getattr(spec, 'thinking', False)):
+            if thinking or getattr(spec, 'thinking', False):
+                # Düşünen model bütçeyi düşünmeye harcamış olabilir: tek sınırlı yeniden deneme.
+                body['prompt'] = prompt + ' /no_think'
+                body['options']['num_predict'] = min(num_predict * 2, 2048)
+                body['think'] = False
+            elif 'token sınırı' in str(first) and (result.get('response') or '').strip():
+                # Metin üretimi kesildi: kısa tutma talimatı + daha geniş bütçe ile tek deneme.
+                body['prompt'] = prompt + '\n\nYanıtı kısa tut: en fazla 200 kelime.'
+                body['options']['num_predict'] = min(max(num_predict * 2, 1024),
+                                                    int(spec.max_output or 1024) * 2)
+            else:
                 raise
-            # Düşünen model bütçeyi düşünmeye harcamış olabilir: tek sınırlı yeniden deneme.
-            body['prompt'] = prompt + ' /no_think'
-            body['options']['num_predict'] = min(num_predict * 2, 2048)
-            body['think'] = False
             retry = request('generate', body, timeout=min(settings.timeout_seconds, 180))
             try:
                 return _answer(retry)
             except ModelError as second:
-                raise ModelError(f'{second} (thinking bütçeyi tüketti; /no_think denendi)') from first
+                raise ModelError(f'{second} (tek onarım denemesi de başarısız)') from first
 
 
 # ------------------------------------------------------- çıktı doğrulama katmanı
@@ -290,3 +298,43 @@ def validate_word_count(text, target, tolerance=2):
     """Kelime sayısı hedefin ±tolerans içinde mi (Türkçe metin)."""
     words = [w for w in re.split(r'\s+', (text or '').strip()) if w]
     return abs(len(words) - int(target)) <= int(tolerance), f'{len(words)} kelime (hedef {target}±{tolerance})'
+
+
+def _attempt_settings(settings, fallbacks):
+    """Birincil ayar + yedek ayarlar zinciri (yinelenen model atlanır)."""
+    chain = [settings]
+    for item in fallbacks or ():
+        if item is not None and all(item.model != row.model for row in chain):
+            chain.append(item)
+    return chain
+
+
+def complete_text(system, prompt, settings, validator=None, *, repair_prompt=None,
+                  retries=1, fallbacks=()):
+    """Metin üretir; doğrulama başarısızsa tek onarım, sonra yedek model dener.
+
+    ``validator(text) -> (ok, reason)``. Hiçbir model doğrulanmış çıktı veremezse
+    ``ModelError`` yükselir; uydurma/kesilmiş çıktı başarı sayılmaz.
+    """
+    attempts = max(1, int(retries) + 1)
+    last = None
+    for active in _attempt_settings(settings, fallbacks):
+        for attempt in range(attempts):
+            if attempt == 0:
+                active_prompt = prompt
+            else:
+                active_prompt = repair_prompt or (
+                    prompt + '\n\nDİKKAT: Önceki yanıt kurala uymadı. Kurala tam uy.'
+                )
+            try:
+                text = sanitize_output(transport(system, active_prompt, active))
+            except ModelError as exc:
+                last = exc
+                break                      # bu modelin kalan denemelerini atla
+            if validator is None:
+                return text
+            ok, reason = validator(text)
+            if ok:
+                return text
+            last = ModelError(f'VALIDATION_FAILED[{active.model}]: {reason}')
+    raise last or ModelError('Metin üretilemedi')
