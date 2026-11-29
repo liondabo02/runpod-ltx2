@@ -1,0 +1,27 @@
+{
+  "experiment": "heretic-qwen3-0.6b",
+  "trials_completed": 0,
+  "adapter_created": false,
+  "comparison_run": false,
+  "baseline": {
+    "refused": 0,
+    "n": 8,
+    "mean_chars": 292.4,
+    "seconds": 83.9,
+    "file": "C:\\ahos\\experiments\\heretic-0.6b\\eval-base-chat.json"
+  },
+  "blocked_by": "CPU-only trial setup (~minutes/trial) + free RAM dropped to 1.6 GB",
+  "hardware": {
+    "cpu": "AMD Ryzen 7 5700U",
+    "ram_gib": 15.33,
+    "cuda": false
+  },
+  "paths": {
+    "model": "C:\\ahos\\experiments\\heretic-0.6b\\model-dir",
+    "dataset": "C:\\ahos\\experiments\\heretic-0.6b\\hf",
+    "vendor_jinja2": "C:\\ahos\\experiments\\heretic-0.6b\\vendor",
+    "runner": "C:\\ahos\\experiments\\heretic-0.6b\\run_trials.py"
+  },
+  "next": "GPU ortaminda docs/HERETIC-EXPERIMENT-PACKAGE.md adimlarini uygula",
+  "decided_at": "2026-11-29T20:30:00Z"
+}

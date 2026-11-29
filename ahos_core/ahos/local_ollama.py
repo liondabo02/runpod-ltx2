@@ -146,6 +146,13 @@ def transport(system, prompt, settings):
         # Şema işçileri JSON ister; belge/metin işçileri düz metin ister.
         if getattr(settings, 'response_format', 'json') == 'json':
             body['format'] = 'json'
+        else:
+            # Ölçülen sorun: 1.5B metin modunda istemi yankılayıp token sınırına kadar
+            # tekrar ediyordu (LOCAL-SMOKE-002: done_reason=length). Bounded düzeltme:
+            # düşük tekrar cezası + istem yankısında durma dizileri.
+            body['options']['repeat_penalty'] = 1.1
+            body['options']['repeat_last_n'] = 256
+            body['stop'] = ['\nKullanıcı:', '\n\nKullanıcı:', '\nAsistan:']
         if getattr(spec, 'thinking', False):
             body['think'] = False
         result = request('generate', body, timeout=min(settings.timeout_seconds, 180))
@@ -271,7 +278,8 @@ def validate_code(text, entry=None):
     except SyntaxError as exc:
         raise ModelError(f'CODE_SYNTAX_ERROR: {exc.msg} (satır {exc.lineno})') from exc
     if entry:
-        if f'def {entry}' not in code:
+        # Alt-dizgi kontrolü `add_numbers` gibi adları da geçiriyordu; tam ad eşleşmesi gerekir.
+        if not re.search(r'^def\s+' + re.escape(entry) + r'\s*\(', code, re.M):
             raise ModelError(f'CODE_MISSING_ENTRY: {entry} tanımı yok')
     elif not re.search(r'^def\s+\w+\s*\(', code, re.M):
         raise ModelError('CODE_NO_FUNCTION: hiç fonksiyon tanımı yok')
