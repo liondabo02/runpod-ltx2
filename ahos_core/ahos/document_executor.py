@@ -101,6 +101,58 @@ def validate_deliverable(text: str, contract: dict | None = None, prompt: str | 
     return facts
 
 
+def _section_check(text: str, spec: dict, prompt_text: str) -> tuple[bool, dict]:
+    """Bölüm çıktısını ölçer: boş/anlamsız içerik geçmez, yankı ve tekrar da elenir."""
+    body = (text or "").strip()
+    words = [w for w in re.split(r"\s+", body) if w]
+    facts = {"chars": len(body), "words": len(words),
+             "echo_ratio": echo_ratio(body, prompt_text),
+             "repetition_ratio": repetition_ratio(body)}
+    ok = (len(words) >= int(spec.get("min_words", 20))
+          and facts["echo_ratio"] < 0.35
+          and facts["repetition_ratio"] < 0.30)
+    facts["ok"] = ok
+    return ok, facts
+
+
+def generate_sections(call, active, item, contract):
+    """Bölümleri kısa ve ayrı üretir; başlıkları AHOS deterministik yerleştirir.
+
+    Her bölüm: sınırlı token bütçesi → kontrol → en fazla bir onarım.
+    Başarısız bölüm varsa ``(None, rapor)`` döner (fail-closed).
+    """
+    from dataclasses import replace as _replace
+
+    parts: list[tuple[str, str]] = []
+    report: list[dict] = []
+    for spec in contract.get("sections", ()):
+        prompt = (f"Görev: {item.title}\nDepartman: {item.department}\n"
+                  f"{spec.get('prompt', '')}\n"
+                  f"En az {spec.get('min_words', 20)} kelime yaz. Başlık ve istem tekrarı yok.")
+        facts: dict = {}
+        ok = False
+        text = ""
+        for attempt in range(2):
+            prompt_try = prompt if attempt == 0 else (
+                prompt + "\nÖnceki yanıt kurala uymadı: tekrar etme, istemi kopyalama, daha öz yaz.")
+            try:
+                text = (call(PROMPT_SYSTEM, prompt_try,
+                             _replace(active, max_tokens=int(spec.get("max_tokens", 320)))) or "").strip()
+            except Exception as exc:  # noqa: BLE001 - bölüm hatası işçiyi çökertmez
+                facts = {"chars": 0, "words": 0, "echo_ratio": 0.0, "repetition_ratio": 0.0,
+                         "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                continue
+            ok, facts = _section_check(text, spec, prompt)
+            if ok:
+                break
+        report.append({"id": spec.get("id"), "heading": spec.get("heading"),
+                       "attempts": attempt + 1, **facts})
+        if not ok:
+            return None, report
+        parts.append((str(spec.get("heading", "")), text))
+    return parts, report
+
+
 def make_document_executor(artifacts_root: str | Path, *, settings=None):
     """Return a WorkerExecutor that writes a real markdown deliverable."""
 
@@ -145,14 +197,22 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
             task_id=item.task_id,
         )
         try:
-            raw = http_transport(PROMPT_SYSTEM, prompt, active)
-        except ModelError as exc:
-            return WorkerExecutionResult(
-                task_id=item.task_id,
-                worker_id=worker_id,
-                success=False,
-                summary=f"belge üretici model hatası: {exc}",
-            )
+            from .local_ollama import task_contract
+            contract = task_contract("doc.deliverable") or None
+        except Exception:  # noqa: BLE001 - sözleşme yoksa tek parça yol
+            contract = None
+        use_sections = bool(contract and contract.get("sections"))
+        raw = ""
+        if not use_sections:
+            try:
+                raw = http_transport(PROMPT_SYSTEM, prompt, active)
+            except ModelError as exc:
+                return WorkerExecutionResult(
+                    task_id=item.task_id,
+                    worker_id=worker_id,
+                    success=False,
+                    summary=f"belge üretici model hatası: {exc}",
+                )
 
         text = (raw or "").strip()
         try:
@@ -160,14 +220,36 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
             contract = task_contract("doc.deliverable") or None
         except Exception:  # noqa: BLE001 - sözleşme yoksa eski kural
             contract = None
+
+        sections_report = []
+        if contract and contract.get("sections"):
+            parts, sections_report = generate_sections(http_transport, active, item, contract)
+            if parts is None:
+                return WorkerExecutionResult(
+                    task_id=item.task_id, worker_id=worker_id, success=False,
+                    summary=("belge bölümü doğrulanamadı: "
+                             f"{json.dumps(sections_report, ensure_ascii=False)[:300]}"),
+                )
+            body = "\n\n".join(f"{heading}\n\n{content}" for heading, content in parts)
+            text = body
+        else:
+            text = (raw or "").strip()
         facts = validate_deliverable(text, contract, prompt)
+        facts["sections"] = sections_report
         if facts["verdict"] != "APPROVED":
+            # Reddedilen içerik de kanıt olarak saklanır; aksi hâlde tekrar/yankı analizi yapılamaz.
+            safe_task = re.sub(r"[^A-Za-z0-9._-]+", "_", item.task_id).strip("._") or "task"
+            rejected_dir = root / safe_task
+            rejected_dir.mkdir(parents=True, exist_ok=True)
+            rejected_path = rejected_dir / "rejected.md"
+            rejected_path.write_text(text, encoding="utf-8")
+            facts["rejected_path"] = str(rejected_path)
             return WorkerExecutionResult(
                 task_id=item.task_id,
                 worker_id=worker_id,
                 success=False,
                 summary=(f"belge {facts['verdict']}: "
-                         f"{json.dumps(facts, ensure_ascii=False)[:300]}"),
+                         f"{json.dumps(facts, ensure_ascii=False)[:400]}"),
             )
 
         safe_task = re.sub(r"[^A-Za-z0-9._-]+", "_", item.task_id).strip("._") or "task"

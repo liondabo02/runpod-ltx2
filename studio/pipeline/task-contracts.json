@@ -21,6 +21,29 @@
       "min_bullets": 3,
       "max_echo_ratio": 0.35,
       "max_repetition_ratio": 0.30,
+      "sections": [
+        {
+          "id": "ozet",
+          "heading": "## Özet",
+          "min_words": 40,
+          "max_tokens": 320,
+          "prompt": "Bu teslim belgesinin 3-5 cümlelik özetini yaz. Yalnızca özet metnini yaz; başlık ekleme."
+        },
+        {
+          "id": "oneri",
+          "heading": "## Öneriler",
+          "min_words": 50,
+          "max_tokens": 420,
+          "prompt": "En az 3 uygulanabilir öneri yaz. Her öneriyi '- ' ile başlat. Başlık ekleme, açıklama yapma."
+        },
+        {
+          "id": "risk",
+          "heading": "## Riskler",
+          "min_words": 30,
+          "max_tokens": 360,
+          "prompt": "2-3 risk ve her biri için bir azaltma adımı yaz. Her satırı '- ' ile başlat. Başlık ekleme."
+        }
+      ],
       "forbidden_phrases": [
         "Markdown başlıkları kullan",
         "150-200 kelime yeter",
