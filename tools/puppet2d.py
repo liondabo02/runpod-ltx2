@@ -30,8 +30,13 @@ class Cv:
         self.ss = ss
         self.img = Image.new("RGB", (w * ss, h * ss), (255, 255, 255))
         self.d = ImageDraw.Draw(self.img)
+        self.spin = None                       # (eksen x, eksen y, açı): baş yana eğilirken baş grubunun bütün çizimleri birlikte döner
 
     def P(self, pts):
+        if self.spin:
+            px, py, a = self.spin
+            c, s = math.cos(a), math.sin(a)
+            pts = [(px + (x - px) * c - (y - py) * s, py + (x - px) * s + (y - py) * c) for x, y in pts]
         return [(x * self.ss, y * self.ss) for x, y in pts]
 
     def poly(self, pts, fill, ol=None, ow=3.0):
@@ -416,6 +421,17 @@ def bow_head_drop(des):
     return BOW_HEAD_DROP * min(1.0, BOW_DROP_REF * TORSO_K[des["class"]] / head_share(des))
 
 
+# Başı yana eğme ('roll'): yalnız başın elipsi değil saç, kulak, göz, kaş, burun, ağız ve başlık TEK parça olarak çene ekseninde döner
+# (yüz öğeleri dönmezse eğim okunmuyordu: ANI-14b). 'head[1]' (küçük salınım payı) bundan ayrıdır ve eskisi gibi çalışır.
+HEAD_ROLL_MAX = 0.24        # radyan (~14 derece): roll=1 için ekrandaki açı; artı değer ekranda saat yönü
+HEAD_PIVOT_K = 0.42         # dönme ekseni baş merkezinin bu kadar (baş boyunun katı) altında: boyun üstü / çene
+
+
+def head_roll(pose):
+    """Ön / üç-çeyrek görünüşte başın ekrandaki eğim açısı (radyan). Profilde yana eğme izleyiciye doğrudur, çizilmez: 0."""
+    return 0.0 if view_of(pose) == "side" else HEAD_ROLL_MAX * max(-1.0, min(1.0, float(pose.get("roll", 0.0))))
+
+
 def face_ellipse(des, pose):
     """Ön / üç-çeyrek görünüşte çizilen baş elipsi, ayağa göre metre: (merkez dx, merkez yüksekliği, yatay yarıçap, dikey yarıçap).
     Çizimle aynı geometri (salınım ve baş sallama payı hariç)."""
@@ -427,7 +443,12 @@ def face_ellipse(des, pose):
     face = max(-1.0, min(1.0, pose.get("head", [0.0, 0.0, 0.0])[2] * 0.7 + pose.get("yaw", 0.0) * 0.55))
     sq_ = float(pose.get("sq", 1.0)); jump = max(0.0, pose.get("z", 0.0))
     torso_top_h = jump + LEG_K[cls] * Hh + TORSO_K[cls] * Hh * (1.0 + jump / (Hh * 3.0)) * sq_ * (1.0 - BOW_FORESHORTEN * bow) - body_drop(des, pose)
-    return (face * 0.07 * head_w, torso_top_h + head_h * (0.40 - bow_head_drop(des) * bow), head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52)
+    cx, cy = face * 0.07 * head_w, torso_top_h + head_h * (0.40 - bow_head_drop(des) * bow)
+    roll = head_roll(pose)
+    if roll:                                                       # eğilen baş eksenin çevresinde döner: merkez yana ve biraz aşağı gelir
+        arm = HEAD_PIVOT_K * head_h
+        cx, cy = cx + arm * math.sin(roll), cy - arm * (1.0 - math.cos(roll))
+    return (cx, cy, head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52)
 
 
 def bow_sink(des, pose):
@@ -897,8 +918,11 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     head_cy = torso_top - head_h * (0.40 - bow_head_drop(des) * bow) + nod * head_h * 0.06
     hx = fx + sway + face * 0.10 * head_w
 
+    roll = head_roll(pose)
+    spin = (hx, head_cy + HEAD_PIVOT_K * head_h, roll) if roll else None
     # ---- arka saç / kirpi dikenleri / at kuyruğu
     style, species = des["hair_style"], des["species"]
+    cv.spin = spin
     if species == "hedgehog":
         rnd = random.Random(7)
         for i in range(15):
@@ -908,9 +932,11 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
             tip = (hx + math.cos(a) * r1, head_cy + math.sin(a) * head_h * 0.70)
             perp = (-math.sin(a) * head_w * 0.11, math.cos(a) * head_w * 0.11)
             cv.poly([(c0[0] + perp[0], c0[1] + perp[1]), tip, (c0[0] - perp[0], c0[1] - perp[1])], hair, INK, ow * 0.8)
-        for i in range(7):    # sırt dikenleri
+        cv.spin = None
+        for i in range(7):    # sırt dikenleri (gövdede: başla dönmez)
             sx = fx - torso_w * 0.62 + i * (torso_w * 1.24 / 6)
             cv.poly([(sx - torso_w * 0.12, torso_top + torso_h * 0.5), (sx, torso_top - torso_h * 0.05 + (i % 2) * 8), (sx + torso_w * 0.12, torso_top + torso_h * 0.5)], hair, INK, ow * 0.8)
+        cv.spin = spin
     if style == "ponytail":
         px = hx + head_w * 0.55 + math.sin(t * 3 + 1) * head_w * 0.04
         cv.ellipse(px, head_cy + head_h * 0.18, head_w * 0.17, head_h * 0.34, hair, INK, ow, rot=-0.3)
@@ -935,6 +961,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         cv.ellipse(hx, head_cy + head_h * 0.50, head_w * 0.66, head_h * 0.34, shade(sc_, 0.88), INK, ow)
         cv.ellipse(hx, head_cy + head_h * 0.06, head_w * 0.64, head_h * 0.66, sc_, INK, ow)
 
+    cv.spin = None
     # ---- kollar (uzak kol gövdeden ÖNCE, yani arkada; yakın kol gövdeden sonra, yani önde)
     arm_len = Hh * 0.27
 
@@ -1014,6 +1041,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     # ---- boyun + kafa
     cv.capsule((fx, torso_top + 2), (fx, torso_top - head_h * 0.1), Hh * 0.03, Hh * 0.03, skin, INK, ow)
     head_pts_c = (hx, head_cy)
+    cv.spin = spin                                               # buradan sonuna kadar baş grubu
     if species == "hedgehog":
         cv.ellipse(hx - face * head_w * 0.02, head_cy, head_w * 0.52, head_h * 0.50, skin, INK, ow, rot=tilt * 0.3)
         cv.ellipse(hx - head_w * 0.42, head_cy - head_h * 0.38, head_w * 0.12, head_h * 0.12, skin, INK, ow)
@@ -1229,3 +1257,4 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         cv.ellipse(hx - head_w * 0.22, top + head_h * 0.1, head_w * 0.12, head_w * 0.08, des["accent"], INK, ow)
     for pts_, col_, bw_, over_ in brows:                    # saç, şapka ve gözlükten sonra: kaş her tasarımda okunur
         cv.line(pts_, brow_colour(col_, cover_colours(des), skin, over_), bw_)
+    cv.spin = None

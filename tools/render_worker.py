@@ -134,7 +134,7 @@ def run(episode_dir, bible, t0, t1, series_dir, engine="2d", samples=16, runner=
     import scene_contract as sc                          # sahne sözleşmesi kapısı: tutarsız süreklilik/yerleşim render'a girmez, sorumlu motor adıyla geri döner
     _plan = sp.plan(episode_dir, bible, assets, t0, t1)
     import acting_notes                                  # oyunculuk notu raporu (kapı değil): hangi not uygulandı, hangi parça anlaşılmadı
-    json.dump(acting_notes.report(_plan), open(os.path.join(rdir, "acting_report.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump(acting_notes.report(_plan, r2.hidden_acting(_plan, pp2.designs_for(bible, assets))), open(os.path.join(rdir, "acting_report.json"), "w", encoding="utf-8"), ensure_ascii=False)
     _c = sc.from_beat_sheet(sheet, _plan, project_id=bible.get("id", "series"), episode_id=os.path.basename(episode_dir), window=(t0, t1),
                             characters={c["id"]: c for c in bible.get("characters", [])})
     _blk, _warn = sc.gate(_c)

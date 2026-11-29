@@ -57,5 +57,5 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 - ANI-11 Önden/üç-çeyrekten profile yumuşak dönüş [KISMI]: `tools/puppet2d.py`, `tools/puppet_side.py`, `tools/render2d.py` — açık: C2b, H18
 - ANI-12 Duygu ifadesi (kaş, ağız, göz) [KISMI, insan onayı]: `tools/puppet2d.py` — açık: H24
 - ANI-13 Nesne tutma, devir, atış, bırakma [KISMI]: `tools/continuity.py`, `tools/puppet2d.py`, `tools/readability.py` — açık: C3a, C3b, C3c, C3d, C3e, C3f, C3g, C3h
-- ANI-14 Senaryodaki oyunculuk notunu (acting: beden dili, yüz, bakış, tempo) animasyona uygulama [KISMI, insan onayı]: `tools/acting_notes.py`, `tools/puppet2d.py`, `tools/render2d.py`, `tools/shot_planner.py`, `tools/writers_room.py` — açık: ANI-14b
+- ANI-14 Senaryodaki oyunculuk notunu (acting: beden dili, yüz, bakış, tempo) animasyona uygulama [VAR, insan onayı]: `tools/acting_notes.py`, `tools/puppet2d.py`, `tools/render2d.py`, `tools/shot_planner.py`, `tools/writers_room.py`
 <!-- MOTORLAR:BITIS -->

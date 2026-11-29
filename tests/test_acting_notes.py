@@ -75,11 +75,6 @@ def test_what_is_not_understood_or_has_no_owner_is_reported_never_guessed():
     assert an.parse("", *TRIO) == {"actors": {}, "applied": [], "unmatched": []}
 
 
-def test_a_cue_the_puppet_cannot_show_is_not_counted_as_applied():
-    got = an.parse("Su başını yana eğer.", *TRIO)
-    assert not got["actors"] and len(got["unmatched"]) == 1 and "ANI-14b" in got["unmatched"][0]["why"], got
-
-
 def test_shared_subjects_everyone_each_other_and_ordinary_words_that_look_like_names():
     got = an.parse("Su ve Ata gülümser.", *TRIO)
     assert sorted(got["actors"]) == ["ata", "su"]

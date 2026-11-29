@@ -36,6 +36,7 @@ BODIES = (
     ("recoil", r"geri çekil\w*|geriler|geriye (?:kaykıl|çekil)\w*|irkil\w*|leans back|recoils", {"lean": -0.30, "nod": -0.8, "sq": 1.03}),
     ("slump", r"omuzları\w* (?:\w+ )?(?:düş|çök)\w*|boynu\w* bük\w*|slumps?", {"lean": 0.08, "nod": 1.4, "sq": 0.92}),
     ("upright", r"dikleş\w*|dimdik|göğsünü kabart\w*|stands tall", {"lean": -0.08, "nod": -0.7, "sq": 1.05}),
+    ("head_tilt", r"(?:başını|kafasını) (?:hafifçe |yavaşça )?yana (?:eğ|yatır)\w*|tilts? (?:\w+ )?head", {"roll": 1.0}),
     ("head_down", r"(?:başını|kafasını) (?:hafifçe |yavaşça )?(?:öne )?(?:eğ|indir)\w*|(?:yere|önüne|ayaklarına) bak\w*|looks down",
      {"nod": 1.7}),
     ("head_up", r"(?:başını|kafasını) (?:hafifçe |yavaşça )?(?:yukarı )?kaldır\w*|(?:yukarı|yukarıya|göğe|gökyüzüne|tavana) bak\w*|looks up",
@@ -43,10 +44,8 @@ BODIES = (
     ("to_camera", r"(?:kameraya|seyirciye|izleyiciye) (?:doğru )?(?:bak|dön)\w*|looks at (?:the )?camera", {"gaze": "camera"}),
 )
 # anlaşılan ama çizim motorunun görünür biçimde oynayamadığı ipuçları: uygulanmış sayılmaz, gerekçesiyle raporlanır
-UNSUPPORTED = (
-    (r"(?:başını|kafasını) (?:hafifçe )?yana (?:eğ|yatır)\w*|tilts? (?:\w+ )?head",
-     "baş yana eğme çizimde seçilmiyor (yüz öğeleri başla dönmüyor; ANI-14b)"),
-)
+UNSUPPORTED = ()
+SIDE_HIDDEN = "profilde baş yana eğme görünmez (eğim izleyiciye doğru): bu vuruşta oyuncu hiç önden görünmüyor"
 # tempo: konuşma vurgusu ve boştaki kıpırtı genliğinin çarpanı
 TEMPOS = (
     (0.0, r"kıpırdamadan|kıpırtısız|hareketsiz|donakal|donup kal|taş kesil|freezes|motionless"),
@@ -207,7 +206,7 @@ def parse(note, cast, names=None):
     return {"actors": actors, "applied": applied, "unmatched": unmatched}
 
 
-BODY_CHANNELS = {"lean": 0.0, "nod": 0.0, "sq": 1.0, "bow": 0.0}
+BODY_CHANNELS = {"lean": 0.0, "nod": 0.0, "sq": 1.0, "bow": 0.0, "roll": 0.0}
 
 
 def _resolved(phases):
@@ -261,19 +260,23 @@ def apply_body(pose, st):
     pose["sq"] = pose.get("sq", 1.0) * st["sq"]
     if st.get("bow"):                      # yalnız eğilen pozda yazılır: notsuz pozlar aynı kalır
         pose["bow"] = st["bow"]
+    if st.get("roll"):
+        pose["roll"] = st["roll"]
     head = list(pose["head"])
     head[0] += st["nod"]
     pose["head"] = head
     return pose
 
 
-def report(plan):
-    """Render raporu: hangi notun hangi oyuncuya uygulandığı ve uygulanmayan parçalar."""
+def report(plan, hidden=()):
+    """Render raporu: hangi notun hangi oyuncuya uygulandığı ve uygulanmayan parçalar. hidden: çizimde görünmeyen kanallar
+    [(vuruş sırası, oyuncu, gerekçe)] (render2d.hidden_acting); bunlar 'uygulandı' sayılıp sessizce kaybolmaz."""
     rows = []
     for b in plan.get("beats", []):
         if b.get("acting") is None and not b.get("acting_unmatched"):
             continue
+        lost = [{"text": cid, "why": why} for i, cid, why in hidden if i == b.get("i")]
         rows.append({"beat": b.get("i"), "shot": b.get("shot_id"), "actors": sorted(b.get("acting") or {}),
-                     "unmatched": b.get("acting_unmatched") or []})
+                     "unmatched": (b.get("acting_unmatched") or []) + lost})
     return {"beats": rows, "with_note": len(rows), "applied_beats": sum(1 for r in rows if r["actors"]),
             "unmatched": sum(len(r["unmatched"]) for r in rows), "creative_approval": "OWNER_ONLY"}

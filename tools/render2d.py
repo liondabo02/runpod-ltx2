@@ -968,6 +968,20 @@ def actor_pose(plan, designs, beat, cid, t, px):
     return (p,) + now[1:]
 
 
+def hidden_acting(plan, designs, step=1.0 / 12):
+    """Senaryo notunda olup çizimde hiç görünmeyen kanallar: [(vuruş sırası, oyuncu, gerekçe)]. Şimdilik: baş yana eğme yazılmış ama
+    oyuncu eğimin sürdüğü bütün anlarda profil çiziliyor."""
+    out = []
+    for beat in plan.get("beats", []):
+        for cid in sorted(beat.get("acting") or {}):
+            dur = beat["t_end"] - beat["t_start"]
+            ts = [beat["t_start"] + k * step for k in range(int(dur / step) + 1) if k * step < dur - 1e-6]
+            rolled = [t for t in ts if (acting_notes.state(beat, cid, t - beat["t_start"]) or {}).get("roll", 0.0) > 0.5]
+            if rolled and all(side_view_at(plan, designs, beat, cid, t) for t in rolled):
+                out.append((beat.get("i"), cid, acting_notes.SIDE_HIDDEN))
+    return out
+
+
 def side_view_at(plan, designs, beat, cid, t):
     """t anında oyuncu profil mi çiziliyor? (None: kesintisiz geçmiş yok.) Görünüş yalnız hareket pozundan gelir (_base_pose'un
     sonraki katmanları yaw/view yazmaz; eşitlik testlidir), bu yüzden tam taban poz kurulmaz."""

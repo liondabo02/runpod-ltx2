@@ -566,17 +566,24 @@
     {
      "modul": "tools/puppet2d.py",
      "sembol": "bow_of"
+    },
+    {
+     "modul": "tools/puppet2d.py",
+     "sembol": "head_roll"
+    },
+    {
+     "modul": "tools/render2d.py",
+     "sembol": "hidden_acting"
     }
    ],
    "test": [
     "tests/test_acting_notes.py",
     "tests/test_acting_feedback.py",
-    "tests/test_bow_depth.py"
+    "tests/test_bow_depth.py",
+    "tests/test_head_tilt.py"
    ],
-   "not": "senaryodaki 'acting' notu: yüz, duruş (öne eğilme, geri çekilme, omuz düşmesi, dikleşme, baş eğme/kaldırma), göz kapatma, bakış, tempo; kalıp eşleştirici (anlam çözümü değil), anlaşılmayan parça render/acting_report.json'da; baş yana eğme çizilemiyor; ön görünüşte öne eğilme derinlik ipucuyla çizilir (gövde kısalır, omuz genişler, baş büyür; bebekte gövdenin çoğu başın arkasında kalır); oyunculuk görünümü sahibin onayında",
-   "acik_gorev": [
-    "ANI-14b"
-   ],
+   "not": "senaryodaki 'acting' notu: yüz, duruş (öne eğilme, geri çekilme, omuz düşmesi, dikleşme, baş eğme/kaldırma), göz kapatma, bakış, tempo; kalıp eşleştirici (anlam çözümü değil), anlaşılmayan parça render/acting_report.json'da; baş yana eğme: saç, yüz ve başlık tek parça döner (yalnız ön / üç-çeyrek; hiç önden görünmeyen oyuncuda render/acting_report.json 'görünmez' der); ön görünüşte öne eğilme derinlik ipucuyla çizilir (gövde kısalır, omuz genişler, baş büyür; bebekte gövdenin çoğu başın arkasında kalır); oyunculuk görünümü sahibin onayında",
+   "acik_gorev": [],
    "insan_onayi": true
   },
   {
