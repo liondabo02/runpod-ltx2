@@ -1,0 +1,29 @@
+{
+  "note": "TEST-PUPPET (gercek 16 karakter sprite'i depoda yok)",
+  "actions": {
+    "idle": {
+      "frames": 24,
+      "visible_motion": 0.0079,
+      "max_frame_diff": 0.0204,
+      "qa": "PASS"
+    },
+    "blink": {
+      "frames": 24,
+      "visible_motion": 0.0013,
+      "max_frame_diff": 0.0152,
+      "qa": "PASS"
+    },
+    "wave": {
+      "frames": 24,
+      "visible_motion": 0.005,
+      "max_frame_diff": 0.0104,
+      "qa": "PASS"
+    },
+    "walk": {
+      "frames": 24,
+      "visible_motion": 0.0146,
+      "max_frame_diff": 0.0374,
+      "qa": "PASS"
+    }
+  }
+}

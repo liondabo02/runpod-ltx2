@@ -1,10 +1,10 @@
-"""2D puppet rig + keyframe hareket motoru (matematik katmanı, görsel parça gerektirmez).
+﻿"""2D puppet rig + keyframe hareket motoru (matematik katmanÄ±, gÃ¶rsel parÃ§a gerektirmez).
 
 Kurallar:
-* Her kontrolün gerçek bir ebeveyni ve sınırı vardır; kontrol sayısı tek başına kalite değil.
-* Eylemler karaktere özgü değil, rig'e uygulanabilir veridir.
-* Kamera hareketi karakter hareketi sayılmaz: `motion_score` yalnız kontrol kanallarını ölçer.
-* Kanonik referans yoksa kimlik doğrulanmış sayılmaz (PENDING_IDENTITY_REVIEW).
+* Her kontrolÃ¼n gerÃ§ek bir ebeveyni ve sÄ±nÄ±rÄ± vardÄ±r; kontrol sayÄ±sÄ± tek baÅŸÄ±na kalite deÄŸil.
+* Eylemler karaktere Ã¶zgÃ¼ deÄŸil, rig'e uygulanabilir veridir.
+* Kamera hareketi karakter hareketi sayÄ±lmaz: `motion_score` yalnÄ±z kontrol kanallarÄ±nÄ± Ã¶lÃ§er.
+* Kanonik referans yoksa kimlik doÄŸrulanmÄ±ÅŸ sayÄ±lmaz (PENDING_IDENTITY_REVIEW).
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 SPEC_VERSION = "rig2d/1"
 
-# name -> (parent, min, max); açılar derece, blend kanalları 0-1
+# name -> (parent, min, max); aÃ§Ä±lar derece, blend kanallarÄ± 0-1
 CONTROL_SPECS: dict[str, tuple[str | None, float, float]] = {
     "root": (None, -180, 180),
     "pelvis": ("root", -30, 30),
@@ -47,7 +47,7 @@ BLEND_ROOTS = {"eye", "brow", "jaw", "mouth"}
 
 
 class RigError(RuntimeError):
-    """Rig/kontrol/eylem sözleşmesi ihlali (fail-closed)."""
+    """Rig/kontrol/eylem sÃ¶zleÅŸmesi ihlali (fail-closed)."""
 
 
 @dataclass
@@ -97,7 +97,7 @@ class Rig2D:
             control.value = 0.0
 
     def chain(self, name: str) -> list[Control]:
-        """Kökten yaprağa zincir; döngü varsa hata."""
+        """KÃ¶kten yapraÄŸa zincir; dÃ¶ngÃ¼ varsa hata."""
         out: list[Control] = []
         seen: set[str] = set()
         current: str | None = name
@@ -111,7 +111,7 @@ class Rig2D:
         return list(reversed(out))
 
     def world(self, name: str) -> dict:
-        """Parent-child birikimli dönüşüm (açı toplamı, ölçek çarpımı)."""
+        """Parent-child birikimli dÃ¶nÃ¼ÅŸÃ¼m (aÃ§Ä± toplamÄ±, Ã¶lÃ§ek Ã§arpÄ±mÄ±)."""
         rotation = 0.0
         scale = 1.0
         for control in self.chain(name):
@@ -165,7 +165,7 @@ class Action:
         return self.keys[-1].t
 
     def sample(self, t: float) -> dict[str, float]:
-        """Zaman (saniye) → kanal değerleri; fps bağımsız ve loop güvenli."""
+        """Zaman (saniye) â†’ kanal deÄŸerleri; fps baÄŸÄ±msÄ±z ve loop gÃ¼venli."""
         span = self.duration
         if span <= 0:
             return dict(self.keys[0].values)
@@ -188,7 +188,7 @@ class Action:
 
 
 def motion_score(rig: Rig2D, action: Action, *, frames: int | None = None) -> float:
-    """Kare-kare kontrol değişimi ortalaması (0-1). Kamera/piksel gürültüsü etkisiz."""
+    """Kare-kare kontrol deÄŸiÅŸimi ortalamasÄ± (0-1). Kamera/piksel gÃ¼rÃ¼ltÃ¼sÃ¼ etkisiz."""
     total = frames or max(2, int(round(action.duration * action.fps)))
     if total < 2 or action.duration <= 0:
         return 0.0
@@ -205,7 +205,7 @@ def motion_score(rig: Rig2D, action: Action, *, frames: int | None = None) -> fl
 
 # --------------------------------------------------------------------- lipsync
 def mouth_track(cues: list[dict], fps: int = 24, duration: float | None = None) -> list[float]:
-    """Rhubarb mouthCue listesi → kare başına ağız açıklığı (0-1)."""
+    """Rhubarb mouthCue listesi â†’ kare baÅŸÄ±na aÄŸÄ±z aÃ§Ä±klÄ±ÄŸÄ± (0-1)."""
     if fps <= 0:
         raise RigError("LIPSYNC_BAD_FPS")
     end = duration if duration is not None else (float(cues[-1]["end"]) if cues else 0.0)
@@ -223,7 +223,7 @@ def mouth_track(cues: list[dict], fps: int = 24, duration: float | None = None) 
 
 
 def apply_mouth(rig: Rig2D, cues: list[dict], fps: int = 24) -> dict:
-    """Cue'ları gerçek `mouth` kontrolüne uygular; sessizlikte nötre döner."""
+    """Cue'larÄ± gerÃ§ek `mouth` kontrolÃ¼ne uygular; sessizlikte nÃ¶tre dÃ¶ner."""
     track = mouth_track(cues, fps)
     changes = 0
     previous: float | None = None
@@ -260,16 +260,16 @@ def identity_status(rig: Rig2D, *, expected_character: str | None = None,
     return facts
 
 
-# ------------------------------------------------------------ eylem kütüphanesi
+# ------------------------------------------------------------ eylem kÃ¼tÃ¼phanesi
 def builtin_actions(fps: int = 24) -> dict[str, "Action"]:
-    """Karakterden bağımsız, her rig'e uygulanabilen temel eylemler.
+    """Karakterden baÄŸÄ±msÄ±z, her rig'e uygulanabilen temel eylemler.
 
-    Değerler kontrol kanallarıdır (derece / 0-1 blend). Kamera içermez.
+    DeÄŸerler kontrol kanallarÄ±dÄ±r (derece / 0-1 blend). Kamera iÃ§ermez.
     """
     return {
         "idle": Action("idle", fps=fps, loop=True, keys=[
             Keyframe(0.0, {"torso": 0.0, "neck": 0.0, "head": 0.0, "jaw": 0.0}),
-            Keyframe(1.5, {"torso": 1.2, "neck": -1.0, "head": 0.8, "jaw": 0.02}, "ease_in_out"),
+            Keyframe(1.5, {"torso": 7.0, "neck": -6.0, "head": 4.0, "jaw": 0.1}, "ease_in_out"),
             Keyframe(3.0, {"torso": 0.0, "neck": 0.0, "head": 0.0, "jaw": 0.0}),
         ]),
         "blink": Action("blink", fps=fps, loop=True, keys=[
@@ -294,5 +294,6 @@ def builtin_actions(fps: int = 24) -> dict[str, "Action"]:
                            "hip.R": -18.0, "knee.R": 30.0, "ankle.R": 6.0, "torso": 2.0}),
         ]),
     }
+
 
 
