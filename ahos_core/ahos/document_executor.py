@@ -34,44 +34,70 @@ PROMPT_TEMPLATE = (
 )
 
 
-def validate_deliverable(text: str, contract: dict | None = None) -> dict:
-    """Belge sözleşmesini ölçer: uzunluk, başlıklar, madde sayısı, istem yankısı.
+def _trigrams(text: str) -> set[tuple[str, ...]]:
+    words = re.findall(r"\w+", (text or "").lower())
+    return {tuple(words[i:i + 3]) for i in range(len(words) - 2)}
 
-    Dönen sözlük her kuralın sayısal/sözel kanıtını ve ``ok`` kararını taşır.
-    Sözleşme yoksa yalnız eski 200 karakter kuralı uygulanır (``contract_missing``).
+
+def echo_ratio(text: str, prompt: str) -> float:
+    """Çıktının istemle ortak 3'lü kelime öbeği oranı (istem yankısı ölçüsü)."""
+    out, src = _trigrams(text), _trigrams(prompt)
+    if not out or not src:
+        return 0.0
+    return round(len(out & src) / len(out), 3)
+
+
+def repetition_ratio(text: str, n: int = 6) -> float:
+    """Aynı n'li kelime öbeğinin tekrar oranı (döngü/tekrar ölçüsü)."""
+    words = re.findall(r"\w+", (text or "").lower())
+    grams = [tuple(words[i:i + n]) for i in range(max(0, len(words) - n + 1))]
+    if not grams:
+        return 0.0
+    return round(1 - len(set(grams)) / len(grams), 3)
+
+
+def validate_deliverable(text: str, contract: dict | None = None, prompt: str | None = None) -> dict:
+    """Belge sözleşmesini ölçer ve karar verir: APPROVED / NEEDS_REVIEW / REJECTED.
+
+    Sayısal eşikler + başlık/madde/istem-yankısı kuralları birlikte değerlendirilir.
+    Yankı veya tekrar şüphesi varsa APPROVED verilmez (en fazla NEEDS_REVIEW).
     """
     body = (text or "").strip()
     words = [w for w in re.split(r"\s+", body) if w]
     headings = re.findall(r"^#{1,3}\s+.+$", body, re.M)
     bullets = re.findall(r"^\s*[-*]\s+\S+", body, re.M)
-    facts = {
-        "chars": len(body),
-        "words": len(words),
-        "headings": len(headings),
-        "bullets": len(bullets),
-        "contract_missing": contract is None,
-    }
+    facts = {"chars": len(body), "words": len(words), "headings": len(headings),
+             "bullets": len(bullets), "contract_missing": contract is None}
+    if prompt:
+        facts["echo_ratio"] = echo_ratio(body, prompt)
+    facts["repetition_ratio"] = repetition_ratio(body)
+
     if not contract:
-        facts["ok"] = len(body) >= 200
+        facts["verdict"] = "NEEDS_REVIEW" if len(body) >= 200 else "REJECTED"
+        facts["ok"] = facts["verdict"] == "NEEDS_REVIEW"
         return facts
 
-    missing = [h for h in contract.get("required_headings", ())
-               if h.lower() not in body.lower()]
+    missing = [h for h in contract.get("required_headings", ()) if h.lower() not in body.lower()]
     hits = [p for p in contract.get("forbidden_phrases", ()) if p.lower() in body.lower()]
-    facts.update({
-        "missing_headings": missing,
-        "forbidden_hits": hits,
-        "min_chars": contract.get("min_chars", 0),
-        "min_words": contract.get("min_words", 0),
-        "min_bullets": contract.get("min_bullets", 0),
-    })
-    facts["ok"] = (
-        len(body) >= int(contract.get("min_chars", 0))
-        and len(words) >= int(contract.get("min_words", 0))
-        and not missing
-        and not hits
-        and len(bullets) >= int(contract.get("min_bullets", 0))
-    )
+    facts.update({"missing_headings": missing, "forbidden_hits": hits,
+                  "min_chars": contract.get("min_chars", 0),
+                  "min_words": contract.get("min_words", 0),
+                  "min_bullets": contract.get("min_bullets", 0)})
+    numbers_ok = (len(body) >= int(contract.get("min_chars", 0))
+                  and len(words) >= int(contract.get("min_words", 0))
+                  and len(bullets) >= int(contract.get("min_bullets", 0)))
+    content_ok = not missing and not hits
+    echo = facts.get("echo_ratio")
+    suspicious = (echo is not None and echo >= float(contract.get("max_echo_ratio", 0.35))) \
+        or facts["repetition_ratio"] >= float(contract.get("max_repetition_ratio", 0.30))
+
+    if not (numbers_ok and content_ok):
+        facts["verdict"] = "REJECTED"
+    elif suspicious:
+        facts["verdict"] = "NEEDS_REVIEW"
+    else:
+        facts["verdict"] = "APPROVED"
+    facts["ok"] = facts["verdict"] == "APPROVED"
     return facts
 
 
@@ -108,7 +134,7 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
 
         active = _replace(
             active,
-            max_tokens=700,
+            max_tokens=1024,          # 700 token 1.5B'de kesiliyordu (301/302 kanıtı)
             timeout_seconds=max(float(active.timeout_seconds), 300.0),
             response_format="text",   # belge işçisi düz metin ister, JSON şeması değil
         )
@@ -134,13 +160,13 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
             contract = task_contract("doc.deliverable") or None
         except Exception:  # noqa: BLE001 - sözleşme yoksa eski kural
             contract = None
-        facts = validate_deliverable(text, contract)
-        if not facts["ok"]:
+        facts = validate_deliverable(text, contract, prompt)
+        if facts["verdict"] != "APPROVED":
             return WorkerExecutionResult(
                 task_id=item.task_id,
                 worker_id=worker_id,
                 success=False,
-                summary=("belge sözleşmesi geçmedi: "
+                summary=(f"belge {facts['verdict']}: "
                          f"{json.dumps(facts, ensure_ascii=False)[:300]}"),
             )
 

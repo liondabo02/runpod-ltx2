@@ -19,6 +19,8 @@
       "min_words": 120,
       "required_headings": ["## Özet"],
       "min_bullets": 3,
+      "max_echo_ratio": 0.35,
+      "max_repetition_ratio": 0.30,
       "forbidden_phrases": [
         "Markdown başlıkları kullan",
         "150-200 kelime yeter",
