@@ -10,6 +10,7 @@ import pytest
 
 import test_pose_jumps as pj          # noqa: F401  (sys.path ayarı)
 import clip_cache
+import request_intake
 import delivery_worker as dw
 import render_worker as rw
 from test_chunked_render import _mk_clip, _runner_factory  # noqa: F401
@@ -55,7 +56,8 @@ def project(root, master, code="tr"):
     _w(series / "series-bible.json", bible)
     _w(series / "locations.json", {})
     _w(series / "assets" / "character_plan.json", {"characters": []})
-    _w(ep / "beat_sheet.json", {"total_seconds": 8.0, "beats": beats})
+    sheet = {"total_seconds": 8.0, "beats": beats}
+    request_intake.stamp(str(ep), sheet, request_intake.record(str(ep), "%s deneme bölümü" % code, 8.0, series_id=code))
     items = [{"beat": 0, "char": ids[0], "text": a, "duration_s": 1.5, "mouth_cues": 5},
              {"beat": 0, "char": ids[1], "text": b, "duration_s": 1.2, "mouth_cues": 4},
              {"beat": 1, "char": ids[0], "text": c, "duration_s": 1.4, "mouth_cues": 4}]
@@ -235,3 +237,17 @@ def test_unwrapped_subtitles_are_caught(monkeypatch):
     """Bilerek bozma: satır bölme kapatılırsa ölçü uzun satırı bildirir."""
     monkeypatch.setattr(dw.textwrap, "wrap", lambda text, *a, **k: [text])
     assert dw.reading_report([(0.0, 20.0, LONG["tr"])])["long_lines"]
+
+
+@pytest.mark.parametrize("code", sorted(PROJECTS))
+def test_a_film_whose_request_is_missing_or_not_the_scripts_own_is_not_delivered(tmp_path, master, code):
+    series, ep, bible, _other = project(tmp_path, master, code)
+    keep = (ep / "request.json").read_bytes()
+    (ep / "request.json").unlink()
+    man = dw.run(str(ep), bible, str(series), qa=good_qa)
+    assert man["status"] == "BLOCKED" and any(p.startswith("ASAMA_YOK") and "(konu)" in p for p in man["problems"]), man["problems"]
+    (ep / "request.json").write_bytes(keep)
+    assert dw.run(str(ep), bible, str(series), qa=good_qa)["status"] == "PASSED"
+    request_intake.record(str(ep), "bambaşka bir istek", 8.0, series_id=code)      # senaryo eski istekten kaldı
+    man = dw.run(str(ep), bible, str(series), qa=good_qa)
+    assert man["status"] == "BLOCKED" and any(p.startswith("KONU_ESKI") for p in man["problems"]), man["problems"]

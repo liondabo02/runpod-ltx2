@@ -26,6 +26,7 @@ import script_fidelity as sf  # noqa: E402
 import series_formula as sfm  # noqa: E402
 import production_formula as pf  # noqa: E402
 import delivery_worker as dw  # noqa: E402
+import request_intake as intake  # noqa: E402
 import worker_events as we  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
@@ -230,7 +231,8 @@ class StepLog(list):
 
 
 
-def run(command, series_id=None, seconds=480, base=None, render_seconds=12, script_text=None, beats_sheet=None):
+def run(command, series_id=None, seconds=480, base=None, render_seconds=12, script_text=None, beats_sheet=None, owner_sheet=None):
+    """owner_sheet: sahibin hazır vuruş listesinin zenginleştirmeden ÖNCEKİ hâli (verilmezse beats_sheet sahibindir)."""
     base = base or os.path.join(ROOT, "series")
     report = {"command": command, "steps": StepLog(), "series_id": None, "episode": None}
     # 1) Dizi var mı?
@@ -279,8 +281,10 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
     if ctx:
         idea += "\n" + ctx
     wr.set_source(script_text)                        # sahibin senaryosu varsa yazarlar metne sadık kalır
-    if script_text:
-        os.makedirs(out, exist_ok=True); open(os.path.join(out, "source_script.txt"), "w", encoding="utf-8").write(script_text)
+    # 2b) Konu aşaması: istek (ve sahibin metni / vuruşları) yazımdan ÖNCE kayda geçer; senaryo bu kayda bağlanır
+    request = intake.record(out, command, seconds, series_id=sid, format_id=bible.get("format_id"), script_text=script_text,
+                            owner_sheet=(owner_sheet or beats_sheet) if beats_sheet else None)
+    led.add("showrunner", "DONE", f"{eid}: istek kaydedildi ({request['source']})", os.path.join(out, intake.FILE))
     # 3) Yazarlar Odası
     try:
         if beats_sheet:                                   # sahibin senaryosundan deterministik vuruşlar (LLM yok)
@@ -293,6 +297,7 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
                 sheet, hist = wr.run(bible, idea, seconds, out)
                 _n = len(hist[-1]["validator_errors"])
                 (act.done if not _n else act.failed)("senaryo taslağı: %d sahne vuruşu, %d kural hatası" % (len(sheet.get("beats", [])), _n))
+        sheet = intake.stamp(out, sheet, request)          # ses, müzik ve render bu damgalı sürümden üretilir
         last = hist[-1]
         status = "DONE_DRAFT" if not last["validator_errors"] else "NEEDS_REVISION"
         led.add("writers_room", status, f"{eid}: skor {last['score']}, doğrulayıcı hata {len(last['validator_errors'])}",
@@ -466,7 +471,8 @@ def main():
         bs, _rep = se_.enrich(bs, _b, use_llm=not a.no_llm_enrich)
         se_.write_report(_rep, os.path.splitext(a.beats_file)[0] + "_ENRICHMENT.md")
     txt = open(a.script_file, encoding="utf-8").read() if a.script_file else None
-    print(tell(run(a.command, a.series_id, a.seconds, render_seconds=a.render_seconds, script_text=txt, beats_sheet=bs)))
+    owner = json.load(open(a.beats_file, encoding="utf-8")) if a.beats_file else None       # zenginleştirmeden önceki hâl
+    print(tell(run(a.command, a.series_id, a.seconds, render_seconds=a.render_seconds, script_text=txt, beats_sheet=bs, owner_sheet=owner)))
 
 
 if __name__ == "__main__":

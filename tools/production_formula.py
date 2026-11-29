@@ -15,6 +15,9 @@ Yalnız standart kütüphane; dosya yazmaz (bolum --yaz ile production_status.js
 import argparse, ast, hashlib, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import request_intake  # noqa: E402
 ROOT = os.path.dirname(HERE)
 FORMULA = os.path.join("studio", "production_formula.json")
 DEFAULT_SOUND = "(varsayılan)"
@@ -137,10 +140,10 @@ def _norm(t):
 
 def sync_errors(episode_dir):
     """Aşamalar aynı zaman çizgisinde mi? Yalnız var olan çıktılar denetlenir (olmayan aşama stage_status'ta görünür)."""
-    errs = []
     sheet = _json(os.path.join(episode_dir, "beat_sheet.json"))
     if not sheet:
         return ["SENARYO_YOK: beat_sheet.json okunamadı"]
+    errs = request_intake.check(episode_dir, sheet)           # senaryo hangi istekten çıktı; sahibin replik/süre/karakteri duruyor mu
     beats = sheet.get("beats", [])
     total = float(sheet.get("total_seconds") or (beats[-1].get("t_end", 0) if beats else 0))
     for i in range(1, len(beats)):
@@ -191,7 +194,7 @@ def stage_status(episode_dir, series_dir=None, formula=None, root=ROOT):
     out = []
     for s in f["asamalar"]:
         if not s.get("arac"):
-            out.append({"id": s["id"], "ad": s["ad"], "durum": "BAGLI_DEGIL" if s["id"] != "konu" else "VAR"}); continue
+            out.append({"id": s["id"], "ad": s["ad"], "durum": "BAGLI_DEGIL"}); continue
         base = series_dir if s.get("kok") == "dizi" else episode_dir
         files = [os.path.join(base, *c.split("/")) for c in s["cikti"]]
         if not files:

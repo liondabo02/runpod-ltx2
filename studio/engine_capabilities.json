@@ -80,15 +80,25 @@
     {
      "modul": "tools/action_trace.py",
      "sembol": "check"
+    },
+    {
+     "modul": "tools/request_intake.py",
+     "sembol": "check"
+    },
+    {
+     "modul": "tools/showrunner.py",
+     "desen": "intake\\.record"
     }
    ],
    "test": [
-    "tests/test_action_trace.py"
+    "tests/test_action_trace.py",
+    "tests/test_request_intake.py"
    ],
    "acik_gorev": [
     "P1",
     "P1a"
-   ]
+   ],
+   "not": "konu -> senaryo bağı (request.json + request_sha; sahibin vuruş listesinde replik/süre/karakter denetimi) ve metin eylemi -> üretim verisi kapısı var; storyboard/animatik izlenebilirliği ve senaryonun konuya anlamca uyumu denetlenmiyor"
   },
   {
    "id": "SEN-06",
@@ -1349,14 +1359,17 @@
     {
      "modul": "tools/writers_room.py",
      "sembol": "detail_on"
+    },
+    {
+     "modul": "tools/production_formula.py",
+     "desen": "request_intake\\.check"
     }
    ],
    "test": [
-    "tests/test_production_formula.py"
+    "tests/test_production_formula.py",
+    "tests/test_request_intake.py"
    ],
-   "acik_gorev": [
-    "ANI-14"
-   ],
+   "acik_gorev": [],
    "not": "teknik zincir denetimi; yaratıcı kalite sahipte"
   },
   {

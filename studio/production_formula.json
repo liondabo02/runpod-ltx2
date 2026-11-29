@@ -8,11 +8,11 @@
    "ad": "Konu ve istek",
    "isci": "showrunner",
    "skill": "studio-longform-production",
-   "arac": null,
+   "arac": "tools/request_intake.py:record",
    "girdi": [],
-   "cikti": [],
+   "cikti": ["request.json"],
    "kok": "bolum",
-   "kapi": "sahibin komutu ya da senaryosu",
+   "kapi": "sahibin komutu ya da senaryosu request.json'a yazılır; senaryo bu kayda bağlıdır; sahibin vuruş listesinde replik, süre ve karakter değişmez",
    "zorunlu": true
   },
   {
