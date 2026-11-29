@@ -1,0 +1,2 @@
+LOCAL-DOC-403: success=False exit=1 model=qwen2.5-coder:1.5b summary=belge bölümü doğrulanamadı: [{"id": "ozet", "heading": "## Özet", "attempts": 1,
+LOCAL-DOC-404: success=False exit=1 model=qwen2.5-coder:1.5b summary=belge bölümü doğrulanamadı: [{"id": "ozet", "heading": "## Özet", "attempts": 1,

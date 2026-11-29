@@ -1,9 +1,9 @@
 [
   {
-    "generated_at": "2026-11-29T20:53:39.341241+00:00",
-    "task_id": "LOCAL-DOC-311",
+    "generated_at": "2026-11-29T21:11:41.072326+00:00",
+    "task_id": "LOCAL-DOC-403",
     "department": "studio",
-    "free_ram_mb": 2409,
+    "free_ram_mb": 2856,
     "routing": {
       "selected": true,
       "task": "code",
@@ -17,15 +17,15 @@
     },
     "exit_code": 1,
     "success": false,
-    "summary": "belge NEEDS_REVIEW: {\"chars\": 1744, \"words\": 211, \"headings\": 4, \"bullets\": 9, \"contract_missing\": false, \"echo_ratio\": 0.042, \"repetition_ratio\": 0.307, \"missing_headings\": [], \"forbidden_hits\": [], \"min_chars\": 300, \"min_words\": 120, \"min_bullets\": 3, \"verdict\": \"NEEDS_REVIEW\", \"ok\": false}",
+    "summary": "belge bölümü doğrulanamadı: [{\"id\": \"ozet\", \"heading\": \"## Özet\", \"attempts\": 1, \"chars\": 792, \"words\": 120, \"echo_ratio\": 0.0, \"repetition_ratio\": 0.0, \"ok\": true}, {\"id\": \"oneri\", \"heading\": \"## Öneriler\", \"attempts\": 1, \"chars\": 1508, \"words\": 188, \"echo_ratio\": 0.0, \"repetition_ratio\": 0.086, \"ok\": true}, {\"id\": \"risk\", \"h",
     "artifacts": [],
-    "seconds": 33.7
+    "seconds": 239.8
   },
   {
-    "generated_at": "2026-11-29T20:54:12.996433+00:00",
-    "task_id": "LOCAL-DOC-312",
+    "generated_at": "2026-11-29T21:15:40.826820+00:00",
+    "task_id": "LOCAL-DOC-404",
     "department": "studio",
-    "free_ram_mb": 2405,
+    "free_ram_mb": 2211,
     "routing": {
       "selected": true,
       "task": "code",
@@ -39,8 +39,8 @@
     },
     "exit_code": 1,
     "success": false,
-    "summary": "belge REJECTED: {\"chars\": 1617, \"words\": 200, \"headings\": 8, \"bullets\": 8, \"contract_missing\": false, \"echo_ratio\": 0.029, \"repetition_ratio\": 0.167, \"missing_headings\": [\"## Özet\"], \"forbidden_hits\": [], \"min_chars\": 300, \"min_words\": 120, \"min_bullets\": 3, \"verdict\": \"REJECTED\", \"ok\": false}",
+    "summary": "belge bölümü doğrulanamadı: [{\"id\": \"ozet\", \"heading\": \"## Özet\", \"attempts\": 1, \"chars\": 792, \"words\": 120, \"echo_ratio\": 0.0, \"repetition_ratio\": 0.0, \"ok\": true}, {\"id\": \"oneri\", \"heading\": \"## Öneriler\", \"attempts\": 1, \"chars\": 1508, \"words\": 188, \"echo_ratio\": 0.0, \"repetition_ratio\": 0.086, \"ok\": true}, {\"id\": \"risk\", \"h",
     "artifacts": [],
-    "seconds": 38.0
+    "seconds": 195.0
   }
 ]
