@@ -47,8 +47,19 @@ def test_request_allows_only_known_endpoints() -> None:
 def test_low_memory_blocks_before_any_request(monkeypatch) -> None:
     calls: list[str] = []
     monkeypatch.setenv("AHOS_MIN_FREE_MB", "2048")
+    monkeypatch.setenv("AHOS_LOCAL_RAM_WAIT_S", "0")
     monkeypatch.setattr(local_ollama, "memory_available", lambda: 1024 ** 3)
     monkeypatch.setattr(local_ollama, "request", lambda *a, **k: calls.append("x"))
+
+    class Free:
+        def __enter__(self):
+            return True
+
+        def __exit__(self, *exc):
+            return False
+
+    # Gerçek OS kilidi başka süreçte tutulabilir; test kilide bağımlı olmamalı.
+    monkeypatch.setattr(local_ollama, "inference_lock", lambda: Free())
     with pytest.raises(ModelError, match="2 GiB"):
         local_ollama.transport("sys", "prompt", _settings())
     assert calls == [], "bellek yetersizken modele hiç gidilmemeli"

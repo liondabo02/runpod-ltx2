@@ -58,6 +58,7 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
             active,
             max_tokens=700,
             timeout_seconds=max(float(active.timeout_seconds), 300.0),
+            response_format="text",   # belge işçisi düz metin ister, JSON şeması değil
         )
 
         prompt = PROMPT_TEMPLATE.format(

@@ -46,6 +46,8 @@ class ModelSettings:
     browser_check: bool = True
     max_tokens: int = 2048
     fallback_models: tuple[str, ...] = ()
+    # Yerel model yanıt biçimi: "json" şema işçileri, "text" belge işçileri için.
+    response_format: str = "json"
 
     @property
     def chat_url(self) -> str:

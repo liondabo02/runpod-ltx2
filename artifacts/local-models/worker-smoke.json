@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-11-29T19:28:14.763494+00:00",
+  "free_ram_mb": 3817,
+  "routing": {
+    "selected": true,
+    "task": "code",
+    "language": "tr",
+    "model": "qwen2.5-coder:1.5b",
+    "ram_mb": 1500,
+    "thinking": false,
+    "license": "Apache-2.0",
+    "license_status": "unverified",
+    "fallbacks": []
+  },
+  "result": {
+    "success": true,
+    "summary": "belge üretildi (1563 karakter); çıktı: deliverable.md",
+    "artifacts": [
+      "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-001\\deliverable.md"
+    ],
+    "seconds": 35.3
+  },
+  "artifact": {
+    "path": "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-001\\deliverable.md",
+    "chars": 1672,
+    "first_line": "# Yerel model işçi doğrulaması"
+  }
+}

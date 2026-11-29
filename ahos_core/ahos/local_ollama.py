@@ -99,6 +99,28 @@ def _answer(result):
     return answer
 
 
+def _wait_for_ram(required_bytes, timeout_s=None, step_s=2):
+    """``keep_alive=0`` ile model boşalırken kısa süre bekler; olmazsa False.
+
+    Guard gevşetilmez: RAM yeterli hale gelmezse çağıran hata verir. Bekleme
+    süresi ``AHOS_LOCAL_RAM_WAIT_S`` ile ayarlanır (testlerde 0).
+    """
+    import time as _time
+
+    if timeout_s is None:
+        try:
+            timeout_s = float(os.environ.get('AHOS_LOCAL_RAM_WAIT_S', '30'))
+        except ValueError:
+            timeout_s = 30.0
+    deadline = _time.monotonic() + max(0.0, timeout_s)
+    while True:
+        if memory_available() >= required_bytes:
+            return True
+        if _time.monotonic() >= deadline:
+            return False
+        _time.sleep(step_s)
+
+
 def transport(system, prompt, settings):
     if settings.base_url.rstrip('/') != BASE:
         raise ModelError('Bu yerel işçi yalnız sabit localhost Ollama ucunu kullanır')
@@ -111,14 +133,17 @@ def transport(system, prompt, settings):
         if not acquired:
             raise ModelError('Yerel model başka görevde; tekrar denemek için bekle')
         required = max(int(spec.ram_mb), DEFAULT_RAM_MB) * 1024 * 1024
-        if memory_available() < required:
+        if memory_available() < required and not _wait_for_ram(required):
             raise ModelError(f'Bu model için en az {required // 1024 ** 3} GiB kullanılabilir RAM gerekli')
         tags = request('tags')
         if not any(row.get('name') == spec.id for row in tags.get('models', [])):
             raise ModelError('Yerel model kurulu değil; otomatik indirme yapılmadı')
         num_predict = int(spec.max_output or 1024)
-        body = dict(model=spec.id, system=system, prompt=prompt, format='json', stream=False,
+        body = dict(model=spec.id, system=system, prompt=prompt, stream=False,
                     keep_alive=0, options=dict(num_ctx=4096, num_predict=num_predict, temperature=0))
+        # Şema işçileri JSON ister; belge/metin işçileri düz metin ister.
+        if getattr(settings, 'response_format', 'json') == 'json':
+            body['format'] = 'json'
         if getattr(spec, 'thinking', False):
             body['think'] = False
         result = request('generate', body, timeout=min(settings.timeout_seconds, 180))
@@ -137,3 +162,131 @@ def transport(system, prompt, settings):
                 return _answer(retry)
             except ModelError as second:
                 raise ModelError(f'{second} (thinking bütçeyi tüketti; /no_think denendi)') from first
+
+
+# ------------------------------------------------------- çıktı doğrulama katmanı
+# Benchmark'ta kanıtlanan üç zayıflık (markdown çiti, JSON şeması, kelime sınırı)
+# burada ölçülür. Doğrulanmayan çıktı başarı sayılmaz; modelin kapasite eksiği
+# sahte başarıyla örtülmez — yeniden deneme sonrası yine olmuyorsa hata verilir.
+
+import re  # noqa: E402 - dosya başında değil, katmanla birlikte okunur
+
+FENCE = re.compile(r'^\s*```[A-Za-z0-9_+-]*\s*\n?(.*?)\n?\s*```\s*$', re.S)
+
+
+def sanitize_output(text):
+    """Markdown kod çitini ve baştaki/sondaki boşluğu temizler; içerik uydurmaz."""
+    value = (text or '').strip()
+    match = FENCE.match(value)
+    if match:
+        value = match.group(1).strip()
+    return value
+
+
+def first_json_object(text):
+    """Metindeki ilk dengeli ``{...}`` bloğunu döndürür (yoksa ``None``)."""
+    start = text.find('{')
+    if start < 0:
+        return None
+    depth = 0
+    in_string = False
+    escape = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escape:
+                escape = False
+            elif char == '\\':
+                escape = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1]
+    return None
+
+
+def parse_json_output(text):
+    """Çiti temizleyip JSON'u ayrıştırır; olmazsa ``None`` (uydurma yok)."""
+    cleaned = sanitize_output(text)
+    for candidate in (cleaned, first_json_object(cleaned)):
+        if not candidate:
+            continue
+        try:
+            return json.loads(candidate)
+        except ValueError:
+            continue
+    return None
+
+
+def complete_json(system, prompt, settings, validator=None, *, retries=1):
+    """JSON üretir, şemayı doğrular, gerekirse bir kez düzeltme ister.
+
+    ``validator(data) -> (ok: bool, reason: str)``. Doğrulanamazsa ``ModelError``;
+    boş yanıt veya uydurulmuş alan döndürülmez.
+    """
+    attempts = max(1, int(retries) + 1)
+    last = None
+    for attempt in range(attempts):
+        active_prompt = prompt if attempt == 0 else (
+            prompt + '\n\nÖNEMLİ: yalnızca geçerli JSON döndür. Açıklama ve markdown çiti yok.'
+        )
+        raw = transport(system, active_prompt, settings)
+        data = parse_json_output(raw)
+        if data is None:
+            last = ModelError('JSON_PARSE_FAILED: model geçerli JSON üretmedi')
+            continue
+        if validator is not None:
+            ok, reason = validator(data)
+            if not ok:
+                last = ModelError(f'SCHEMA_MISMATCH: {reason}')
+                continue
+        return data
+    raise last or ModelError('JSON üretilemedi')
+
+
+def validate_code(text, entry=None):
+    """Kod çitini temizleyip derler; ``entry`` verilmişse o fonksiyon aranır (çalıştırmaz).
+
+    ``entry=None`` iken yalnız derleme + en az bir fonksiyon tanımı doğrulanır;
+    anlamsal doğruluk (ör. ``add(2,3)==5``) çağıranın probe'u ile ölçülür.
+    """
+    code = sanitize_output(text)
+    try:
+        compile(code, '<model>', 'exec')
+    except SyntaxError as exc:
+        raise ModelError(f'CODE_SYNTAX_ERROR: {exc.msg} (satır {exc.lineno})') from exc
+    if entry:
+        if f'def {entry}' not in code:
+            raise ModelError(f'CODE_MISSING_ENTRY: {entry} tanımı yok')
+    elif not re.search(r'^def\s+\w+\s*\(', code, re.M):
+        raise ModelError('CODE_NO_FUNCTION: hiç fonksiyon tanımı yok')
+    return code
+
+
+def complete_code(system, prompt, settings, entry=None, *, retries=1):
+    """Kod üretir; çit temizlenir, derlenir, giriş fonksiyonu aranır. Olmazsa hata."""
+    attempts = max(1, int(retries) + 1)
+    last = None
+    for attempt in range(attempts):
+        active_prompt = prompt if attempt == 0 else (
+            prompt + '\n\nÖNEMLİ: yalnızca ham Python kodu yaz. Markdown çiti ve açıklama yok.'
+        )
+        raw = transport(system, active_prompt, settings)
+        try:
+            return validate_code(raw, entry)
+        except ModelError as exc:
+            last = exc
+    raise last or ModelError('Kod üretilemedi')
+
+
+def validate_word_count(text, target, tolerance=2):
+    """Kelime sayısı hedefin ±tolerans içinde mi (Türkçe metin)."""
+    words = [w for w in re.split(r'\s+', (text or '').strip()) if w]
+    return abs(len(words) - int(target)) <= int(tolerance), f'{len(words)} kelime (hedef {target}±{tolerance})'

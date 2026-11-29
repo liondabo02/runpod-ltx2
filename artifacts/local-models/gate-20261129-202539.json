@@ -1,0 +1,33 @@
+{
+  "generated_at": "2026-11-29T19:25:39.378058+00:00",
+  "model": "qwen2.5-coder:1.5b",
+  "thinking_model": "qwen3.5:4b",
+  "results": [
+    {
+      "case": "scene_schema",
+      "ok": true,
+      "detail": "3 sahne",
+      "latency_s": 9.1
+    },
+    {
+      "case": "code_fence",
+      "ok": false,
+      "detail": "CODE_MISSING_ENTRY: add tanımı yok",
+      "latency_s": 10.9
+    },
+    {
+      "case": "word_limit",
+      "ok": false,
+      "detail": "13 kelime (hedef 20±2)",
+      "latency_s": 7.7
+    },
+    {
+      "case": "thinking_qwen3.5:4b",
+      "ok": false,
+      "detail": "Bu model için en az 4 GiB kullanılabilir RAM gerekli",
+      "latency_s": 30.0
+    }
+  ],
+  "passed": 1,
+  "total": 4
+}

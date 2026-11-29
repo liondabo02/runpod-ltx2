@@ -88,3 +88,66 @@ def test_unknown_model_is_refused(monkeypatch) -> None:
     monkeypatch.setattr(local_ollama, "memory_available", lambda: 8 * 1024 ** 3)
     with pytest.raises(ModelError, match="katalogda yok"):
         local_ollama.transport("sys", "prompt", _thinking_settings(model="gpt-4o"))
+
+
+# ------------------------------------------------------- çıktı doğrulama katmanı
+def test_sanitize_strips_markdown_fence() -> None:
+    assert local_ollama.sanitize_output('```json\n{"a": 1}\n```') == '{"a": 1}'
+    assert local_ollama.sanitize_output("```python\ndef add(a,b):\n    return a+b\n```") == (
+        "def add(a,b):\n    return a+b")
+    assert local_ollama.sanitize_output("  düz metin  ") == "düz metin"
+
+
+def test_parse_json_output_handles_prose_and_fence() -> None:
+    assert local_ollama.parse_json_output('```json\n{"scenes": []}\n```') == {"scenes": []}
+    assert local_ollama.parse_json_output('İşte: {"a": {"b": 2}} umarım olur') == {"a": {"b": 2}}
+    assert local_ollama.parse_json_output("json yok") is None
+
+
+def test_complete_json_retries_once_then_fails(monkeypatch) -> None:
+    replies = iter(['{"scenes": [{"no": 1, "text": "tek sahne"}]}',
+                    '{"scenes": [{"no": 1, "text": "a"}, {"no": 2, "text": "b"}]}'])
+    monkeypatch.setattr(local_ollama, "transport", lambda s, p, c: next(replies))
+
+    def need_three(data):
+        scenes = data.get("scenes") or []
+        return len(scenes) >= 3, f"{len(scenes)} sahne"
+
+    with pytest.raises(ModelError, match="SCHEMA_MISMATCH"):
+        local_ollama.complete_json("s", "p", None, need_three, retries=1)
+
+
+def test_complete_json_returns_valid_first_try(monkeypatch) -> None:
+    monkeypatch.setattr(local_ollama, "transport",
+                        lambda s, p, c: '```json\n{"scenes": [1, 2, 3]}\n```')
+    data = local_ollama.complete_json("s", "p", None, lambda d: (len(d["scenes"]) >= 3, "ok"))
+    assert data == {"scenes": [1, 2, 3]}
+
+
+def test_validate_code_rejects_missing_entry() -> None:
+    with pytest.raises(ModelError, match="CODE_MISSING_ENTRY"):
+        local_ollama.validate_code("def topla(a, b):\n    return a + b", entry="add")
+
+
+def test_validate_code_requires_some_function_when_entry_unspecified() -> None:
+    with pytest.raises(ModelError, match="CODE_NO_FUNCTION"):
+        local_ollama.validate_code("print('merhaba')")
+
+
+def test_validate_code_accepts_fenced_function() -> None:
+    code = local_ollama.validate_code("```python\ndef add(a, b):\n    return a + b\n```")
+    assert code.startswith("def add")
+
+
+def test_complete_code_retries_then_succeeds(monkeypatch) -> None:
+    replies = iter(["bu kod değil", "def add(a, b):\n    return a + b"])
+    monkeypatch.setattr(local_ollama, "transport", lambda s, p, c: next(replies))
+    assert local_ollama.complete_code("s", "p", None).startswith("def add")
+
+
+def test_word_count_tolerance() -> None:
+    ok, detail = local_ollama.validate_word_count("bir iki üç dört beş", 5)
+    assert ok and "5 kelime" in detail
+    ok, detail = local_ollama.validate_word_count("bir iki", 20)
+    assert not ok and "2 kelime" in detail
+
