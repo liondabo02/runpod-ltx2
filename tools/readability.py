@@ -421,7 +421,7 @@ def face_change(design, pose, state, cam):
     chin = r2.head_chin_k(design)
     lift = max(0.0, pose.get("z", 0.0)) - pp.body_drop(design, pose)                  # baş kutusu çizilen başla birlikte iner / çıkar
     box = (max(0, int(cam.x(pose["x"] - 0.30 * Hh))), max(0, int(cam.y(Hh * r2.HEAD_TOP_K + lift))),
-           min(W, int(cam.x(pose["x"] + 0.30 * Hh)) + 1), min(H, int(cam.y(Hh * chin + lift)) + 1))
+           min(W, int(cam.x(pose["x"] + 0.30 * Hh)) + 1), min(H, int(cam.y(Hh * chin + lift - pp.bow_sink(design, pose))) + 1))
     if box[2] <= box[0] or box[3] <= box[1]:
         return 0.0
     r, g, b = ImageChops.difference(masks[0].crop(box), masks[1].crop(box)).split()

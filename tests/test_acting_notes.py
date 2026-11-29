@@ -46,7 +46,7 @@ def states_of(plan, des, t):
 
 def test_each_character_gets_only_their_own_cues_and_phases():
     got = an.parse("Su gülümser ve öne eğilir; Ata şaşkın şaşkın Su'ya bakar, sonra başını eğer.", *TRIO)
-    assert got["actors"]["su"]["phases"] == [{"face": "happy", "lean": 0.34, "nod": 0.7, "sq": 0.97}]
+    assert got["actors"]["su"]["phases"] == [{"face": "happy", "lean": 0.34, "nod": 0.7, "sq": 0.97, "bow": 1.0}]
     assert got["actors"]["ata"]["phases"] == [{"face": "surprise", "gaze": "su"}, {"nod": 1.7}]
     assert "nil" not in got["actors"] and not got["unmatched"]
 

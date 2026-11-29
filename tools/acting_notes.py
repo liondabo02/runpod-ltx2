@@ -32,7 +32,7 @@ BODIES = (
     ("eyes_wide", r"gözleri\w* (?:büyü|açıl|fal taşı)\w*", {"face": "surprise"}),
     ("eyes_closed", r"gözlerini (?:\w+ )?(?:kapat|kapar|kapıyor|yum)\w*|closes (?:\w+ )?eyes", {"eyes": "closed"}),
     ("gaze_away", r"(?:gözlerini|bakışlarını|bakışını) kaçır\w*|looks away", {"gaze": "away", "nod": 0.8}),
-    ("lean_in", r"öne (?:doğru )?(?:eğil|uzan)\w*|leans (?:in|forward)", {"lean": 0.34, "nod": 0.7, "sq": 0.97}),
+    ("lean_in", r"öne (?:doğru )?(?:eğil|uzan)\w*|leans (?:in|forward)", {"lean": 0.34, "nod": 0.7, "sq": 0.97, "bow": 1.0}),
     ("recoil", r"geri çekil\w*|geriler|geriye (?:kaykıl|çekil)\w*|irkil\w*|leans back|recoils", {"lean": -0.30, "nod": -0.8, "sq": 1.03}),
     ("slump", r"omuzları\w* (?:\w+ )?(?:düş|çök)\w*|boynu\w* bük\w*|slumps?", {"lean": 0.08, "nod": 1.4, "sq": 0.92}),
     ("upright", r"dikleş\w*|dimdik|göğsünü kabart\w*|stands tall", {"lean": -0.08, "nod": -0.7, "sq": 1.05}),
@@ -207,7 +207,7 @@ def parse(note, cast, names=None):
     return {"actors": actors, "applied": applied, "unmatched": unmatched}
 
 
-BODY_CHANNELS = {"lean": 0.0, "nod": 0.0, "sq": 1.0}
+BODY_CHANNELS = {"lean": 0.0, "nod": 0.0, "sq": 1.0, "bow": 0.0}
 
 
 def _resolved(phases):
@@ -259,6 +259,8 @@ def apply_body(pose, st):
         return pose
     pose["lean"] = pose.get("lean", 0.0) + st["lean"]
     pose["sq"] = pose.get("sq", 1.0) * st["sq"]
+    if st.get("bow"):                      # yalnız eğilen pozda yazılır: notsuz pozlar aynı kalır
+        pose["bow"] = st["bow"]
     head = list(pose["head"])
     head[0] += st["nod"]
     pose["head"] = head

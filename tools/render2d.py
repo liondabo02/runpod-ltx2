@@ -802,9 +802,10 @@ def run_phase(run, beat, lt):
 
 def shot_needs(plan, designs, cid, run):
     """cid yakın plandayken kadrajın bilmesi gerekenler, yalnız BU yakın çekim boyunca (4 fps + son an), çizimin gerçek pozlarından:
-    'held' elinde tuttuğu nesnelerin en alçak alt kenarı (m; tutmuyorsa None), 'rise' en yüksek zıplama (m), 'sink' en derin oturma (m).
+    'held' elinde tuttuğu nesnelerin en alçak alt kenarı (m; tutmuyorsa None), 'rise' en yüksek zıplama (m), 'sink' en derin oturma (m),
+    'chin' öne eğilirken çenenin indiği en alçak yükseklik (m; eğilmiyorsa None).
     Çekim boyunca tek değerdir (vuruş sınırını aşan çekimde de): kadraj kare kare ya da sınırda sıçramaz; çekimde olmayan tutuş/oturuş kadrajı açmaz."""
-    out = {"held": None, "rise": 0.0, "sink": 0.0}
+    out = {"held": None, "rise": 0.0, "sink": 0.0, "chin": None}
     for beat, a, b in run:
         view, memo = dict(plan, beats=[beat]), {}
 
@@ -818,6 +819,9 @@ def shot_needs(plan, designs, cid, run):
             for it in at(lt):
                 if it[0] == cid:
                     z = float(it[2].get("z", 0.0))
+                    if pp.bow_of(it[2]) > 0.0:                        # öne eğilen oyuncunun inen çenesi kadrajda kalmalı
+                        chin = pp.chin_height(it[1], it[2])
+                        out["chin"] = chin if out["chin"] is None else min(out["chin"], chin)
                     out["rise"], out["sink"] = max(out["rise"], z), max(out["sink"], pp.sit_drop(it[1], it[2]))
             for ob, _x, y, _st, own, _h in _objects_now(beat, at(lt), lt, at):
                 if own == cid:
@@ -836,7 +840,7 @@ def crop_safe_framing(cy, zoom, design, base_ppm, needs=None, ph=0.0, E=0.0):
     Eski kadraj bacaktan kesiyorsa üst bedene yaklaşılır; oyuncu oturuyorsa ya da tutulan nesne kalçadan aşağıdaysa tam boya açılır.
     needs: shot_needs çıktısı."""
     needs = needs or {}
-    held = needs.get("held")
+    held = min((v for v in (needs.get("held"), needs.get("chin")) if v is not None), default=None)    # alt kenarın üstünde kalacak en alçak şey
     Hh = design["height"]; top = Hh * HEAD_TOP_K + needs.get("rise", 0.0); hip = hip_height(design)
     sits = needs.get("sink", 0.0) > SIT_FULL_K * Hh
     s = base_ppm * zoom

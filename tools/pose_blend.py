@@ -9,7 +9,7 @@ SCAN_S = 1.0 / 48            # durum değişimi bu aralıkla aranır, sonra ikiy
 BEFORE_S = 1e-4              # değişimden hemen önceki an
 MAX_CHAIN = 4                # üst üste binen geçişlerde geriye en çok bu kadar değişim izlenir
 
-SCALARS = ("z", "sq", "lean", "yaw", "swL", "swR", "fL", "fR", "hL", "hR")     # konum (x) ve görünüş ('view', el biçimi) karışmaz
+SCALARS = ("z", "sq", "lean", "yaw", "swL", "swR", "fL", "fR", "hL", "hR", "bow")     # konum (x) ve görünüş ('view', el biçimi) karışmaz
 FEET = ("fL", "fR", "hL", "hR")
 DEFAULTS = {"sq": 1.0}
 ARM_K = 0.27                 # kol boyu / boy

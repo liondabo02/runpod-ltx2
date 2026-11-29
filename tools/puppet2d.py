@@ -396,16 +396,53 @@ def kneel_leg_shape(legs, knees, Hh):
 FACE_CLEAR_M = 0.05          # göğüste tutulan nesne ile yüz elipsi arasında kalan en az pay (m)
 
 
+# ---------------------------------------------------------------- öne eğilme derinliği (ANI-14c)
+# Önden bakışta öne eğilen gövde izleyiciye yaklaşır; yalnız baş alçaltılırsa "başını eğdi" okunur. Derinlik üç ipucuyla çizilir:
+# gövde kısalır (perspektif), omuzlar genişler, yakınlaşan baş büyür ve göğsün önüne iner. Kalça ve ayaklar yerinde kalır.
+BOW_FORESHORTEN = 0.18    # tam eğilmede gövde boyu ekranda bu oranda kısalır
+BOW_SHOULDER_WIDEN = 0.14  # omuz hattı bu oranda genişler (kalça genişlemez: basılı ayak kaymaz)
+BOW_HEAD_GROW = 0.12      # yaklaşan baş bu oranda büyür
+BOW_HEAD_DROP = 0.14      # ve boyun hizasına göre baş boyunun bu katı kadar daha aşağı, göğsün önüne iner
+BOW_DROP_REF = 1.2        # gövdesi başından çok kısa olan oyuncuda (bebek, küçük çocuk) iniş gövde/baş oranıyla azalır: gövde kaybolmaz
+
+
+def bow_of(pose):
+    """Pozdaki öne eğilme derinliği 0..1 (ön / üç-çeyrek geometrisi). Profilde eğilme zaten 'lean' ile yana görünür: 0."""
+    return 0.0 if view_of(pose) == "side" else max(0.0, min(1.0, float(pose.get("bow", 0.0))))
+
+
+def bow_head_drop(des):
+    """Tam eğilmede başın fazladan inişi (baş boyunun katı); büyük başlı küçük gövdede daha azdır."""
+    return BOW_HEAD_DROP * min(1.0, BOW_DROP_REF * TORSO_K[des["class"]] / head_share(des))
+
+
 def face_ellipse(des, pose):
     """Ön / üç-çeyrek görünüşte çizilen baş elipsi, ayağa göre metre: (merkez dx, merkez yüksekliği, yatay yarıçap, dikey yarıçap).
     Çizimle aynı geometri (salınım ve baş sallama payı hariç)."""
     Hh = des["height"]; cls = des["class"]
     head_h = Hh - LEG_K[cls] * Hh - TORSO_K[cls] * Hh + Hh * 0.05
+    bow = bow_of(pose)
+    head_h *= 1.0 + BOW_HEAD_GROW * bow
     head_w = head_h * 1.12 * des.get("face_w", 1.0)
     face = max(-1.0, min(1.0, pose.get("head", [0.0, 0.0, 0.0])[2] * 0.7 + pose.get("yaw", 0.0) * 0.55))
     sq_ = float(pose.get("sq", 1.0)); jump = max(0.0, pose.get("z", 0.0))
-    torso_top_h = jump + LEG_K[cls] * Hh + TORSO_K[cls] * Hh * (1.0 + jump / (Hh * 3.0)) * sq_ - body_drop(des, pose)
-    return (face * 0.07 * head_w, torso_top_h + head_h * 0.40, head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52)
+    torso_top_h = jump + LEG_K[cls] * Hh + TORSO_K[cls] * Hh * (1.0 + jump / (Hh * 3.0)) * sq_ * (1.0 - BOW_FORESHORTEN * bow) - body_drop(des, pose)
+    return (face * 0.07 * head_w, torso_top_h + head_h * (0.40 - bow_head_drop(des) * bow), head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52)
+
+
+def bow_sink(des, pose):
+    """Öne eğilmenin çeneyi ne kadar indirdiği (m): kadraj ve yüz ölçüsü çizilen başı okur."""
+    if bow_of(pose) <= 0.0:
+        return 0.0
+    flat = {k: v for k, v in pose.items() if k != "bow"}
+    low = lambda e: e[1] - e[3]
+    return max(0.0, low(face_ellipse(des, flat)) - low(face_ellipse(des, pose)))
+
+
+def chin_height(des, pose):
+    """Çizilen çenenin ayağa göre yüksekliği (m)."""
+    e = face_ellipse(des, pose)
+    return e[1] - e[3]
 
 
 def below_face(des, pose, x_lo, x_hi):
@@ -473,9 +510,10 @@ def shoulder_offset(des, pose, side):
     squash = (1.0 + jump / (Hh * 3.0)) * sq_
     torso_w /= max(0.7, sq_) ** 0.5
     bturn = max(-1.0, min(1.0, pose.get("yaw", 0.0) * 1.25)); torso_w *= 1.0 - 0.30 * abs(bturn)
-    torso_top = -jump - leg_h - torso_h * squash + body_drop(des, pose)
+    bow = bow_of(pose)
+    torso_top = -jump - leg_h - torso_h * squash * (1.0 - BOW_FORESHORTEN * bow) + body_drop(des, pose)
     sg = -1 if side == "L" else 1
-    return sg * torso_w * 0.52, -(torso_top + torso_h * 0.14)
+    return sg * torso_w * 0.52 * (1.0 + BOW_SHOULDER_WIDEN * bow), -(torso_top + torso_h * 0.14)
 
 
 INWARD_MAX = 0.5          # kol gövdenin önünden içeri en çok bu açıyla (radyan) uzanır; çizim de aynı sınırı uygular
@@ -619,7 +657,8 @@ def hand_offset(des, pose, side):
     squash = (1.0 + jump / (Hh * 3.0)) * sq_
     torso_w /= max(0.7, sq_) ** 0.5
     bturn = max(-1.0, min(1.0, pose.get("yaw", 0.0) * 1.25)); torso_w *= 1.0 - 0.30 * abs(bturn)
-    torso_top = -jump - leg_h - torso_h * squash + body_drop(des, pose)
+    bow = bow_of(pose)
+    torso_top = -jump - leg_h - torso_h * squash * (1.0 - BOW_FORESHORTEN * bow) + body_drop(des, pose)
     sg = -1 if side == "L" else 1
     fwd, out = pose["aL"] if side == "L" else pose["aR"]
     ang = abs(out) * 1.0 if out * (1 if side == "L" else -1) >= 0 else -abs(out) * 0.4
@@ -627,7 +666,7 @@ def hand_offset(des, pose, side):
     ln = Hh * 0.27 * (1.0 - 0.28 * min(1.0, abs(fwd) / 1.3))
     if ("d" + side) in pose:
         ln = min(Hh * 0.27, pose["d" + side])
-    shx, shy = sg * torso_w * 0.52, torso_top + torso_h * 0.14
+    shx, shy = sg * torso_w * 0.52 * (1.0 + BOW_SHOULDER_WIDEN * bow), torso_top + torso_h * 0.14
     return shx + sg * math.sin(ang) * ln, -(shy + math.cos(ang) * ln)
 
 
@@ -840,7 +879,9 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         squash *= 1.0 - 0.10 * pulse
         head_h *= 1.0 + 0.12 * pulse
         head_w = head_h * 1.12
-    head_w *= des.get("face_w", 1.0)
+    bow = bow_of(pose)
+    head_h *= 1.0 + BOW_HEAD_GROW * bow
+    head_w = head_h * 1.12 * des.get("face_w", 1.0)
     face = max(-1.0, min(1.0, pose["head"][2] * 0.7 + pose["yaw"] * 0.55))     # bakış/dönüş yönü
     tilt = pose["head"][1] * 0.9 + pose["lean"] * 0.4
     nod = pose["head"][0]
@@ -851,8 +892,9 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
 
     cr = body_drop(des, pose) * ppm      # oturma + çömelme: kalça ve üst gövde alçalır, ayaklar yerinde kalır
     torso_bot = by - leg_h + cr
-    torso_top = torso_bot - torso_h * squash
-    head_cy = torso_top - head_h * 0.40 + nod * head_h * 0.06
+    torso_top = torso_bot - torso_h * squash * (1.0 - BOW_FORESHORTEN * bow)
+    shoulder_k = 1.0 + BOW_SHOULDER_WIDEN * bow
+    head_cy = torso_top - head_h * (0.40 - bow_head_drop(des) * bow) + nod * head_h * 0.06
     hx = fx + sway + face * 0.10 * head_w
 
     # ---- arka saç / kirpi dikenleri / at kuyruğu
@@ -902,7 +944,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         ang = abs(out) * 1.0 if out * (1 if side == "L" else -1) >= 0 else -abs(out) * 0.4
         ang = max(-0.5, ang) + arm_swing(pose, side, sg)
         ln = arm_len * (1.0 - 0.28 * min(1.0, abs(fwd) / 1.3))
-        sh = (fx + sg * torso_w * 0.52, torso_top + torso_h * 0.14)
+        sh = (fx + sg * torso_w * 0.52 * shoulder_k, torso_top + torso_h * 0.14)
         bent = ("d" + side) in pose                                  # yönlü uzanma: gerçek dirsek bükülmesi (kısa menzilde kol kısalmaz, bükülür)
         if bent:
             ln = min(arm_len, pose["d" + side] * ppm)
@@ -952,8 +994,9 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
             cv.capsule(top, ((top[0] + foot[0]) / 2, (top[1] + foot[1]) / 2 - Hh * 0.01), Hh * 0.055, Hh * 0.05, shorts, INK, ow)
         cv.ellipse(foot[0] + sg * Hh * 0.025 * (1 - abs(bturn)) + bturn * Hh * 0.045, foot[1], Hh * 0.075 * (1 + 0.15 * abs(bturn)), Hh * 0.04, shade(des["accent"], 0.9), INK, ow)
     # ---- gövde
-    tpts = [(fx - torso_w * 0.5, torso_top + torso_h * 0.10), (fx - torso_w * 0.36, torso_top), (fx + torso_w * 0.36, torso_top),
-            (fx + torso_w * 0.5, torso_top + torso_h * 0.10), (fx + torso_w * 0.55, torso_bot), (fx - torso_w * 0.55, torso_bot)]
+    tpts = [(fx - torso_w * 0.5 * shoulder_k, torso_top + torso_h * 0.10), (fx - torso_w * 0.36 * shoulder_k, torso_top),
+            (fx + torso_w * 0.36 * shoulder_k, torso_top), (fx + torso_w * 0.5 * shoulder_k, torso_top + torso_h * 0.10),
+            (fx + torso_w * 0.55, torso_bot), (fx - torso_w * 0.55, torso_bot)]
     cv.poly_cel(tpts, shirt, INK, ow)
     if des.get("lowerwear") == "skirt":
         sk_top = torso_bot - torso_h * 0.10; ank = by - Hh * 0.05
