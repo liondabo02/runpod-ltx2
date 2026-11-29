@@ -266,22 +266,32 @@ def complete_json(system, prompt, settings, validator=None, *, retries=1):
     raise last or ModelError('JSON üretilemedi')
 
 
-def validate_code(text, entry=None):
-    """Kod çitini temizleyip derler; ``entry`` verilmişse o fonksiyon aranır (çalıştırmaz).
+def validate_code(text, entry=None, params=None):
+    """Kodu derler ve AST ile **tam** fonksiyon adı/imza eşleşmesi doğrular.
 
-    ``entry=None`` iken yalnız derleme + en az bir fonksiyon tanımı doğrulanır;
-    anlamsal doğruluk (ör. ``add(2,3)==5``) çağıranın probe'u ile ölçülür.
+    ``entry`` verilirse ad birebir eşleşmeli (``def add`` ≠ ``def add_numbers``),
+    ``params`` verilirse zorunlu parametre sayısı da eşleşmeli. Kod çalıştırılmaz.
     """
+    import ast
+
     code = sanitize_output(text)
     try:
         compile(code, '<model>', 'exec')
+        tree = ast.parse(code)
     except SyntaxError as exc:
         raise ModelError(f'CODE_SYNTAX_ERROR: {exc.msg} (satır {exc.lineno})') from exc
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
     if entry:
-        # Alt-dizgi kontrolü `add_numbers` gibi adları da geçiriyordu; tam ad eşleşmesi gerekir.
-        if not re.search(r'^def\s+' + re.escape(entry) + r'\s*\(', code, re.M):
-            raise ModelError(f'CODE_MISSING_ENTRY: {entry} tanımı yok')
-    elif not re.search(r'^def\s+\w+\s*\(', code, re.M):
+        node = functions.get(entry)
+        if node is None:
+            raise ModelError(f'CODE_MISSING_ENTRY: {entry} tanımı yok '
+                             f'(bulunan: {sorted(functions) or "yok"})')
+        if params is not None:
+            positional = len(node.args.args) + len(node.args.posonlyargs)
+            if positional < int(params):
+                raise ModelError(f'CODE_SIGNATURE_MISMATCH: {entry} en az {params} parametre almalı '
+                                 f'(gelen: {positional})')
+    elif not functions:
         raise ModelError('CODE_NO_FUNCTION: hiç fonksiyon tanımı yok')
     return code
 
@@ -300,6 +310,28 @@ def complete_code(system, prompt, settings, entry=None, *, retries=1):
         except ModelError as exc:
             last = exc
     raise last or ModelError('Kod üretilemedi')
+
+
+def task_contract(name: str, path=None) -> dict:
+    """`studio/pipeline/task-contracts.json` içinden görev sözleşmesi okur.
+
+    Sözleşme; görev türü, istem/onarım metni, fonksiyon adı-imzası ve probe
+    beklentisini taşır. Dosya yoksa boş sözlük döner (uydurma sözleşme yok).
+    """
+    if path or os.environ.get("AHOS_TASK_CONTRACTS_JSON"):
+        target = Path(path or os.environ["AHOS_TASK_CONTRACTS_JSON"])
+    else:
+        try:
+            from .model_registry import DEFAULT_LOCAL_MODELS as _catalog
+            target = _catalog.parent / "task-contracts.json"
+        except Exception:  # noqa: BLE001 - katalog modülü yoksa yol çözülemez
+            return {}
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    contract = (raw.get("contracts") or {}).get(name)
+    return dict(contract) if isinstance(contract, dict) else {}
 
 
 def validate_word_count(text, target, tolerance=2):

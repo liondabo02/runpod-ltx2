@@ -43,13 +43,23 @@ def make_document_executor(artifacts_root: str | Path, *, settings=None):
         from .worker_runtime import WorkerExecutionResult
 
         active = settings or load_settings()
+        routed = {"selected": True, "reason": "çağıran ayarı verdi"}
         if active is None:
-            return WorkerExecutionResult(
-                task_id=item.task_id,
-                worker_id=worker_id,
-                success=False,
-                summary="belge üretici: model yapılandırılmadı",
-            )
+            # Görev türüne göre model seçimi: önce düzyazı (`document`), yoksa küçük model.
+            from . import model_registry as registry
+            for task in ("document", "general", "code"):
+                routed = registry.apply_local(task, language="tr")
+                if routed.get("selected"):
+                    active = load_settings()
+                    break
+            if active is None:
+                return WorkerExecutionResult(
+                    task_id=item.task_id,
+                    worker_id=worker_id,
+                    success=False,
+                    summary=("belge üretici: BLOCKED — uygun yerel model yok ya da RAM yetersiz "
+                             f"({routed.get('reason', 'seçim yapılamadı')})"),
+                )
 
         # Uzun yanıt tünelde zaman aşımına düşüyordu: 700 token + 300 sn sınır.
         from dataclasses import replace as _replace

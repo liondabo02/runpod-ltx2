@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "note": "Yapılandırılmış görev sözleşmeleri: kod görevleri için tam fonksiyon adı/imza ve probe. Router ve doğrulama bu dosyadan okur; model adı içermez.",
+  "contracts": {
+    "code.add": {
+      "task": "code",
+      "kind": "code",
+      "language": "tr",
+      "instruction": "SADECE kod: def add(a, b) iki sayının toplamını döndürsün.",
+      "repair_instruction": "Yalnızca ham Python kodu yaz; fonksiyon adı tam olarak `add` olsun; markdown çiti ve açıklama yok.",
+      "function": {"name": "add", "params": 2},
+      "probe": {"args": [2, 3], "expect": 5}
+    }
+  }
+}

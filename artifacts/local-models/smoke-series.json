@@ -1,9 +1,9 @@
 [
   {
-    "generated_at": "2026-11-29T20:26:24.397298+00:00",
-    "task_id": "LOCAL-SMOKE-101",
+    "generated_at": "2026-11-29T20:37:56.310455+00:00",
+    "task_id": "LOCAL-SMOKE-201",
     "department": "studio",
-    "free_ram_mb": 2962,
+    "free_ram_mb": 2709,
     "routing": {
       "selected": true,
       "task": "code",
@@ -17,14 +17,14 @@
     },
     "exit_code": 0,
     "success": true,
-    "summary": "belge üretildi (1766 karakter); çıktı: deliverable.md",
+    "summary": "belge üretildi (1444 karakter); çıktı: deliverable.md",
     "artifacts": [
-      "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-101\\deliverable.md"
+      "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-201\\deliverable.md"
     ],
-    "seconds": 36.7,
+    "seconds": 31.4,
     "artifact": {
-      "path": "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-101\\deliverable.md",
-      "chars": 1870
+      "path": "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-201\\deliverable.md",
+      "chars": 1548
     }
   }
 ]

@@ -28,34 +28,49 @@ def cfg(model: str, max_tokens: int = 160) -> ModelSettings:
                          timeout_seconds=180, max_tokens=max_tokens)
 
 
-def probe(text: str):
-    """Kodu derler, `add` tanımını bulur ve GERÇEKTEN çalıştırır; istisna yutulmaz."""
+def probe(text: str, function: str = "add", params: int = 2,
+          args=(2, 3), expect=5):
+    """Sözleşmedeki imzayı AST ile doğrular, sonra kodu GERÇEKTEN çalıştırır."""
     try:
-        code = lo.validate_code(text, entry="add")
+        code = lo.validate_code(text, entry=function, params=params)
         namespace: dict = {}
         exec(compile(code, "<worker>", "exec"), namespace)  # noqa: S102 - doğrulama amaçlı
-        result = namespace["add"](2, 3)
-        return result == 5, f"add(2, 3) = {result}"
+        result = namespace[function](*args)
+        return result == expect, f"{function}{tuple(args)} = {result} (beklenen {expect})"
     except Exception as exc:  # noqa: BLE001 - doğrulama sonucu, istisna değil
         return False, f"{type(exc).__name__}: {exc}"
 
 
 def main() -> int:
     primary = sys.argv[1] if len(sys.argv) > 1 else "qwen2.5-coder:1.5b"
+    contract = lo.task_contract("code.add")
+    signature = contract.get("function") or {}
+    function = str(signature.get("name", "add"))
+    params = int(signature.get("params", 2))
+    probe_spec = contract.get("probe") or {}
+    args = tuple(probe_spec.get("args") or (2, 3))
+    expect = probe_spec.get("expect", 5)
+    instruction = contract.get("instruction") or (
+        "SADECE kod: def add(a, b) iki sayının toplamını döndürsün.")
+    repair = contract.get("repair_instruction") or (
+        "Yalnızca ham Python kodu yaz; fonksiyon adı tam olarak `add` olsun.")
+
+    def validator(text: str):
+        return probe(text, function, params, args, expect)
+
     free = registry.memory_available_mb() or 0
     fallbacks = tuple(cfg(row.id, 160) for row in registry.local_candidates("code", language="tr",
                                                                           free_ram_mb=free)
                       if row.id != primary)
     started = time.time()
     report = {"generated_at": datetime.now(timezone.utc).isoformat(), "primary": primary,
+              "contract": "code.add", "function": function, "params": params,
+              "probe": {"args": list(args), "expect": expect},
               "free_ram_mb": free, "fallbacks": [c.model for c in fallbacks]}
     try:
-        text = lo.complete_text(SYSTEM, "SADECE kod: def add(a, b) iki sayının toplamını döndürsün.",
-                                cfg(primary), probe,
-                                repair_prompt=("Yalnızca ham Python kodu yaz; fonksiyon adı tam olarak "
-                                               "`add` olsun; markdown çiti ve açıklama yok."),
-                                retries=1, fallbacks=fallbacks)
-        ok, detail = probe(text)
+        text = lo.complete_text(SYSTEM, instruction, cfg(primary), validator,
+                                repair_prompt=repair, retries=1, fallbacks=fallbacks)
+        ok, detail = validator(text)
         report.update({"ok": ok, "detail": detail, "code": text[:300]})
     except ModelError as exc:
         report.update({"ok": False, "detail": str(exc)})

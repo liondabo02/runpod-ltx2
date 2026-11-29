@@ -1,9 +1,19 @@
 {
-  "generated_at": "2026-11-29T20:23:16.147268+00:00",
+  "generated_at": "2026-11-29T20:37:22.417599+00:00",
   "primary": "qwen2.5-coder:1.5b",
-  "free_ram_mb": 3129,
+  "contract": "code.add",
+  "function": "add",
+  "params": 2,
+  "probe": {
+    "args": [
+      2,
+      3
+    ],
+    "expect": 5
+  },
+  "free_ram_mb": 2507,
   "fallbacks": [],
   "ok": false,
-  "detail": "VALIDATION_FAILED[qwen2.5-coder:1.5b]: ModelError: CODE_MISSING_ENTRY: add tanımı yok",
-  "seconds": 9.4
+  "detail": "VALIDATION_FAILED[qwen2.5-coder:1.5b]: ModelError: CODE_MISSING_ENTRY: add tanımı yok (bulunan: yok)",
+  "seconds": 12.9
 }
