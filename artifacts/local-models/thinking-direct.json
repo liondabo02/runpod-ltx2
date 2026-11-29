@@ -1,0 +1,9 @@
+{
+  "model": "qwen3.5:4b",
+  "think": false,
+  "seconds": 16.4,
+  "response_chars": 88,
+  "thinking_chars": 0,
+  "done_reason": "stop",
+  "response_head": "Ben, senin için bilgiye ve yaratıcılığa sınırsız erişim sağlayan yapay zeka asistanıyım."
+}
