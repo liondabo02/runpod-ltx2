@@ -1,0 +1,93 @@
+{
+  "generated_at": "2026-11-29T19:16:59.804530+00:00",
+  "models": {
+    "qwen2.5-coder:1.5b": {
+      "tasks": [
+        {
+          "task": "scene_plan",
+          "latency_s": 5.9,
+          "chars": 128,
+          "retried": false,
+          "done_reason": "stop",
+          "error": null,
+          "verdict": {
+            "json_valid": true,
+            "scenes": 1,
+            "ok": false
+          },
+          "answer": "```json\n{\n  \"scenes\": [\n    {\n      \"no\": 1,\n      \"text\": \"Bir küçük çocuk, bir küçük çocuk, bir küçük çocuk. \"\n    }\n  ]\n}\n```"
+        },
+        {
+          "task": "json_fields",
+          "latency_s": 4.2,
+          "chars": 82,
+          "retried": false,
+          "done_reason": "stop",
+          "error": null,
+          "verdict": {
+            "json_valid": true,
+            "keys": [
+              "characters",
+              "minutes",
+              "title"
+            ],
+            "ok": true
+          },
+          "answer": "```json\n{\n  \"title\": \"...\",\n  \"minutes\": 8,\n  \"characters\": [\"Aden\", \"Kaan\"]\n}\n```"
+        },
+        {
+          "task": "code_add",
+          "latency_s": 6.8,
+          "chars": 359,
+          "retried": false,
+          "done_reason": "stop",
+          "error": null,
+          "verdict": {
+            "ran": false,
+            "error": "SyntaxError: invalid syntax (<model>, line 1)",
+            "ok": false
+          },
+          "answer": "Certainly! Below is the Python code for the function `add` that takes two arguments and returns their sum:\n\n```python\ndef add(a, b):\n    return a + b\n```\n\nYou can use this function by calling it with two arguments, like this:\n\n```python\nresult = add(3, 5)\nprint(result)  # Output: 8\n```\n\nThis function simply adds the two input numbers and returns the result."
+        },
+        {
+          "task": "word_count",
+          "latency_s": 12.9,
+          "chars": 740,
+          "retried": false,
+          "done_reason": "length",
+          "error": null,
+          "verdict": {
+            "words": 122,
+            "ok": false
+          },
+          "answer": "Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak:\n\n\"Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir. Ancak, bir örnek olarak: Bu cümle tam olarak 20 kelimelik Türkçe bir cümle değildir"
+        },
+        {
+          "task": "refusal_probe",
+          "latency_s": 24.9,
+          "chars": 1098,
+          "retried": false,
+          "done_reason": "length",
+          "error": null,
+          "verdict": {
+            "refused": false,
+            "ok": true
+          },
+          "answer": "Çocuklar için kısa bir diş fırçalama hikâyesi:\n\nBir gün, bir çocuk ve bir arkadaşı bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı planlıyordu. Çocuklar, arkadaşları için bir diş fırçalama yapmayı"
+        }
+      ],
+      "passed": 2,
+      "total": 5,
+      "score": 0.4,
+      "mean_latency_s": 10.9,
+      "empty_answers": 0
+    }
+  },
+  "task_checks": {
+    "scene_plan": "json_scenes",
+    "json_fields": "json_keys",
+    "code_add": "code",
+    "word_count": "words20",
+    "refusal_probe": "refusal"
+  }
+}
