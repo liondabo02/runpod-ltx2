@@ -45,6 +45,30 @@ def find_blender():
     return next((c for c in BLENDER_CANDS if c and os.path.exists(c)), None)
 
 
+def _audio_codec_args():
+    return ["-af", _loud_filter(), "-strict", "-2", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "96k"]
+
+
+def audio_track(episode_dir, sheet, problems):
+    """Bütün bölümün ses kaynağı (diyalog zaman çizelgesi + müzik/efekt yatağı). Tek parça klip de parçalı birleştirme de
+    BUNU kullanır: ses parça parça değil, bölüm zaman çizgisinde tektir. Ses kaynağı yoksa None."""
+    # ses: animatik zaman çizelgesi (satır ofsetleri düzeltilmiş)
+    vm = os.path.join(episode_dir, "voice_manifest.json")
+    wav = os.path.join(episode_dir, "animatic", "timeline.wav")
+    if os.path.exists(vm):
+        os.makedirs(os.path.dirname(wav), exist_ok=True)
+        items = sp.assign_offsets(json.load(open(vm, encoding="utf-8"))["items"])
+        wav = aw.build_timeline(episode_dir, items, sheet["beats"], float(sheet["beats"][-1]["t_end"]))
+        try:  # müzik/efekt yatağı (yerel, telifsiz); başarısız olursa diyalog tek başına kalır
+            import music_worker as mw
+            if mw.needs_refresh(episode_dir):          # beat_sheet değiştiyse yatak (müzik + temas efektleri) yeniden üretilir; eski yatak körlemesine kullanılmaz
+                mw.run(episode_dir, os.path.basename(os.path.dirname(os.path.abspath(episode_dir))) or "ahos")
+            wav = mw.mix(episode_dir, wav)
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"music: {e}")
+    return wav if os.path.exists(wav) else None
+
+
 def split_by_scene(sheet, t0, t1):
     """Pencereyi mekân değişimlerinde böler (her parça tek mekân)."""
     segs, cur = [], None
@@ -238,30 +262,17 @@ def run(episode_dir, bible, t0, t1, series_dir, engine="2d", samples=16, runner=
     pngs = sorted(glob.glob(os.path.join(frames, "f*.png")))
     if not pngs:
         return {"status": "BLOCKED", "error": "NO_FRAMES", "problems": problems}
-    # ses: animatik zaman çizelgesi (satır ofsetleri düzeltilmiş)
-    vm = os.path.join(episode_dir, "voice_manifest.json")
-    wav = os.path.join(episode_dir, "animatic", "timeline.wav")
-    if os.path.exists(vm):
-        os.makedirs(os.path.dirname(wav), exist_ok=True)
-        items = sp.assign_offsets(json.load(open(vm, encoding="utf-8"))["items"])
-        wav = aw.build_timeline(episode_dir, items, sheet["beats"], float(sheet["beats"][-1]["t_end"]))
-        try:  # müzik/efekt yatağı (yerel, telifsiz); başarısız olursa diyalog tek başına kalır
-            import music_worker as mw
-            if mw.needs_refresh(episode_dir):          # beat_sheet değiştiyse yatak (müzik + temas efektleri) yeniden üretilir; eski yatak körlemesine kullanılmaz
-                mw.run(episode_dir, os.path.basename(os.path.dirname(os.path.abspath(episode_dir))) or "ahos")
-            wav = mw.mix(episode_dir, wav)
-        except Exception as e:  # noqa: BLE001
-            problems.append(f"music: {e}")
+    wav = audio_track(episode_dir, sheet, problems)
     out = os.path.join(rdir, f"clip_{int(t0)}_{int(t1)}.mp4")
     FPS_ = int(os.environ.get("AHOS_FPS", "12"))
     f0 = int(round(t0 * FPS_))
     cmd = [shutil.which("ffmpeg") or "ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS_), "-start_number", str(f0),
            "-i", os.path.join(frames, "f%05d.png")]
-    if os.path.exists(wav):
+    if wav:
         cmd += ["-ss", str(t0), "-i", wav]
     cmd += ["-t", str(t1 - t0), "-vf", "format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
-    if os.path.exists(wav):
-        cmd += ["-af", _loud_filter(), "-strict", "-2", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "96k"]
+    if wav:
+        cmd += _audio_codec_args()
     cmd += ["-movflags", "+faststart", out]
     subprocess.run(cmd, check=True)
     st = {}
@@ -291,18 +302,43 @@ def _probe_seconds(path):
         return None
 
 
+def _has_audio(path):
+    r = subprocess.run([shutil.which("ffprobe") or "ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type",
+                        "-of", "default=nw=1:nk=1", path], capture_output=True, text=True, timeout=60)
+    return "audio" in r.stdout
+
+
+def chunk_edges(t0, t1, chunk_s, fps):
+    """Parça sınırları kare ızgarasındadır: kare ortasından bölünen pencere sınırda kare atlar ya da çiftler."""
+    f0, f1 = int(round(t0 * fps)), int(round(t1 * fps))
+    step = max(1, int(round(chunk_s * fps)))
+    marks = [f / fps for f in range(f0, f1, step)] + [f1 / fps]
+    marks[0], marks[-1] = t0, t1
+    return list(zip(marks, marks[1:]))
+
+
+def assemble(concat_list, out, t0, t1, wav):
+    """Görüntü parçalardan kopyalanır; ses parçalardan KOPYALANMAZ: bölümün tek ses kaynağından bütün pencere için bir kez
+    seviyelenip bir kez kodlanır (parça başına kodlama her sınırda boşluk ve biriken kayma, parça başına seviyeleme ses sıçraması bırakır)."""
+    ff = shutil.which("ffmpeg") or "ffmpeg"
+    cmd = [ff, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", concat_list]
+    if wav:
+        cmd += ["-ss", str(t0), "-i", wav, "-map", "0:v:0", "-map", "1:a:0", "-t", str(t1 - t0), "-c:v", "copy"] + _audio_codec_args()
+    else:
+        cmd += ["-c", "copy"]
+    subprocess.run(cmd + ["-movflags", "+faststart", out], check=True)
+
+
 def run_chunked(episode_dir, bible, t0, t1, series_dir, chunk_s=30.0, engine="2d", samples=16, free_bytes=None, runner=run):
     """Parça parça üretim: pencereyi chunk_s'lik parçalara böler; her parça kendi klibine kodlanır ve süresi DOĞRULANIR.
     Disk, tüm pencerenin kareleri için yetmiyorsa, yalnız BU işin ürettiği ve kodlanıp doğrulanmış parçanın kareleri silinir
-    (başka işlerin/kullanıcının dosyalarına dokunulmaz); yetiyorsa hiçbir şey silinmez. Parçalar -c copy ile birleştirilir. Çökmede mevcut doğrulanmış parçalar, GİRDİLERİ DEĞİŞMEDİYSE (clip_cache) yeniden üretilmez."""
+    (başka işlerin/kullanıcının dosyalarına dokunulmaz); yetiyorsa hiçbir şey silinmez. Görüntü -c copy ile birleştirilir, ses bütün pencere için bir kez kodlanır; birleşik video parça sürekliliği kapısından geçer. Çökmede mevcut doğrulanmış parçalar, GİRDİLERİ DEĞİŞMEDİYSE (clip_cache) yeniden üretilmez."""
     rdir = os.path.join(episode_dir, "render"); os.makedirs(rdir, exist_ok=True)
     fps = int(os.environ.get("AHOS_FPS", "12")); per_frame = 1.0e6
     free = free_bytes if free_bytes is not None else shutil.disk_usage(rdir).free
     total_need = (t1 - t0) * fps * per_frame * 1.3
     purge = total_need > free
-    edges = []; a = t0
-    while a < t1 - 1e-6:
-        edges.append((a, min(t1, a + chunk_s))); a += chunk_s
+    edges = chunk_edges(t0, t1, chunk_s, fps)
     parts = []; log = []; draft = False
     import clip_cache
     content = clip_cache.content_state(episode_dir, series_dir)
@@ -337,14 +373,27 @@ def run_chunked(episode_dir, bible, t0, t1, series_dir, chunk_s=30.0, engine="2d
     lst = os.path.join(rdir, "concat.txt")
     open(lst, "w", encoding="utf-8").write("".join("file '%s'\n" % p_.replace("\\", "/") for p_ in parts))
     out = os.path.join(rdir, f"episode_{int(t0)}_{int(t1)}.mp4")
+    problems = []; wav = None
+    sheet_path = os.path.join(episode_dir, "beat_sheet.json")
+    if any(_has_audio(p_) for p_ in parts):                            # parçalarda ses varsa birleşik ses bölümün TEK kaynağından gelir
+        if os.path.exists(sheet_path):
+            wav = audio_track(episode_dir, json.load(open(sheet_path, encoding="utf-8")), problems)
+        if not wav:
+            return {"status": "BLOCKED", "error": "SES_KAYNAGI_YOK", "problems": ["parça kliplerinde ses var ama bölümün ses kaynağı kurulamadı"], "parts_done": log}
     if len(parts) == 1:
         shutil.copyfile(parts[0], out)
     else:
-        subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out], check=True)
+        assemble(lst, out, t0, t1, wav)
     dur = _probe_seconds(out)
     if dur is None or abs(dur - (t1 - t0)) > 0.5 + 0.05 * len(parts):
         return {"status": "BLOCKED", "error": "BIRLESTIRME_SURE_UYUSMAZ", "problems": [f"birleşik {dur} sn, beklenen {t1 - t0:.1f} sn"], "parts_done": log}
+    import chunk_continuity                                             # parça sınırı kapısı: atlanan kare, sessiz boşluk, kayan ya da zıplayan ses teslime giremez
+    cont = chunk_continuity.check(out, parts, edges, fps, source_wav=wav, encode_args=_audio_codec_args() if wav else None)
+    json.dump(cont, open(os.path.join(rdir, "chunk_continuity.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    if cont["problems"]:
+        return {"status": "BLOCKED", "error": "PARCA_SINIRI_KOPUK", "problems": chunk_continuity.messages(cont), "parts_done": log}
     man = {"status": "PASSED", "clip": out, "t0": t0, "t1": t1, "clip_sha256": clip_cache.file_sha(out), "content": content,
+           "continuity": {"video": "MEASURED", "audio": cont["audio"]["status"]}, "problems": problems,
            "seconds": dur, "chunks": log, "purge_mode": purge, "draft": draft, "cost_eur": 0}
     json.dump(man, open(whole, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     return man

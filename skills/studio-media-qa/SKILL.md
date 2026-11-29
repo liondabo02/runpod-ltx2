@@ -34,5 +34,5 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 
 - QA-01 Video teknik denetimi [VAR]: `tools/video_qa.py`
 - QA-02 Ses teknik denetimi (konuşma, seviye) [VAR]: `tools/audio_qa.py`
-- QA-07 Parçalı üretimde ses/kare sürekliliği [YOK]: araç yok — açık: Q11
+- QA-07 Parçalı üretimde ses/kare sürekliliği [VAR]: `tools/chunk_continuity.py`, `tools/render_worker.py`
 <!-- MOTORLAR:BITIS -->

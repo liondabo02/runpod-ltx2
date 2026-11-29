@@ -1232,11 +1232,20 @@
    "isci": "video_qa",
    "skill": "studio-media-qa",
    "yetenek": "Parçalı üretimde ses/kare sürekliliği",
-   "kanit": [],
-   "test": [],
-   "acik_gorev": [
-    "Q11"
-   ]
+   "kanit": [
+    {
+     "modul": "tools/chunk_continuity.py",
+     "sembol": "audio_report"
+    },
+    {
+     "modul": "tools/render_worker.py",
+     "desen": "PARCA_SINIRI_KOPUK"
+    }
+   ],
+   "test": [
+    "tests/test_chunk_continuity.py"
+   ],
+   "acik_gorev": []
   },
   {
    "id": "URE-01",
