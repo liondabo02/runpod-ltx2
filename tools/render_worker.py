@@ -49,7 +49,7 @@ def _audio_codec_args():
     return ["-af", _loud_filter(), "-strict", "-2", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "96k"]
 
 
-def audio_track(episode_dir, sheet, problems):
+def audio_track(episode_dir, sheet, problems, bible=None):
     """Bütün bölümün ses kaynağı (diyalog zaman çizelgesi + müzik/efekt yatağı). Tek parça klip de parçalı birleştirme de
     BUNU kullanır: ses parça parça değil, bölüm zaman çizgisinde tektir. Ses kaynağı yoksa None."""
     # ses: animatik zaman çizelgesi (satır ofsetleri düzeltilmiş)
@@ -61,8 +61,9 @@ def audio_track(episode_dir, sheet, problems):
         wav = aw.build_timeline(episode_dir, items, sheet["beats"], float(sheet["beats"][-1]["t_end"]))
         try:  # müzik/efekt yatağı (yerel, telifsiz); başarısız olursa diyalog tek başına kalır
             import music_worker as mw
-            if mw.needs_refresh(episode_dir):          # beat_sheet değiştiyse yatak (müzik + temas efektleri) yeniden üretilir; eski yatak körlemesine kullanılmaz
-                mw.run(episode_dir, os.path.basename(os.path.dirname(os.path.abspath(episode_dir))) or "ahos")
+            key = mw.series_key(episode_dir, bible)
+            if mw.needs_refresh(episode_dir, key):     # senaryo, konuşma zamanları ya da dizi değiştiyse yatak (müzik + temas efektleri) yeniden üretilir
+                mw.run(episode_dir, key)
             wav = mw.mix(episode_dir, wav)
         except Exception as e:  # noqa: BLE001
             problems.append(f"music: {e}")
@@ -262,7 +263,7 @@ def run(episode_dir, bible, t0, t1, series_dir, engine="2d", samples=16, runner=
     pngs = sorted(glob.glob(os.path.join(frames, "f*.png")))
     if not pngs:
         return {"status": "BLOCKED", "error": "NO_FRAMES", "problems": problems}
-    wav = audio_track(episode_dir, sheet, problems)
+    wav = audio_track(episode_dir, sheet, problems, bible)
     out = os.path.join(rdir, f"clip_{int(t0)}_{int(t1)}.mp4")
     FPS_ = int(os.environ.get("AHOS_FPS", "12"))
     f0 = int(round(t0 * FPS_))
@@ -377,7 +378,7 @@ def run_chunked(episode_dir, bible, t0, t1, series_dir, chunk_s=30.0, engine="2d
     sheet_path = os.path.join(episode_dir, "beat_sheet.json")
     if any(_has_audio(p_) for p_ in parts):                            # parçalarda ses varsa birleşik ses bölümün TEK kaynağından gelir
         if os.path.exists(sheet_path):
-            wav = audio_track(episode_dir, json.load(open(sheet_path, encoding="utf-8")), problems)
+            wav = audio_track(episode_dir, json.load(open(sheet_path, encoding="utf-8")), problems, bible)
         if not wav:
             return {"status": "BLOCKED", "error": "SES_KAYNAGI_YOK", "problems": ["parça kliplerinde ses var ama bölümün ses kaynağı kurulamadı"], "parts_done": log}
     if len(parts) == 1:

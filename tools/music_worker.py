@@ -301,13 +301,31 @@ def _sheet_sha(episode_dir):
     return hashlib.sha1(open(os.path.join(episode_dir, "beat_sheet.json"), "rb").read()).hexdigest()
 
 
-def needs_refresh(episode_dir):
-    """Yatak yoksa, ya da üretildiği beat_sheet'ten farklıysa (hash) yeniden üretilmeli."""
+def _speech_sha(speech):
+    return hashlib.sha1(json.dumps([[round(float(a), 2), round(float(b), 2)] for a, b in speech]).encode("utf-8")).hexdigest()
+
+
+def series_key(episode_dir, bible=None):
+    """Dizi temasını seçen kimlik: dizi dosyasındaki 'id'; yoksa dizi klasörünün adı ('episodes' ara klasörü değil)."""
+    if bible and bible.get("id"):
+        return str(bible["id"])
+    parent = os.path.dirname(os.path.abspath(episode_dir))
+    if os.path.basename(parent) == "episodes":
+        parent = os.path.dirname(parent)
+    return os.path.basename(parent) or "ahos"
+
+
+def needs_refresh(episode_dir, series_id=None):
+    """Yatak yoksa ya da girdileri değiştiyse yeniden üretilmeli: beat_sheet, konuşma aralıkları (müzik replik altında kısılır;
+    ses yeniden üretilince kısma eski yerde kalamaz) ve temayı seçen dizi kimliği."""
     man = os.path.join(episode_dir, "audio", "music_manifest.json")
     if not os.path.exists(os.path.join(episode_dir, "audio", "bed.wav")) or not os.path.exists(man):
         return True
     try:
-        return json.load(open(man, encoding="utf-8")).get("sheet_sha") != _sheet_sha(episode_dir)
+        rec = json.load(open(man, encoding="utf-8"))
+        if series_id is not None and rec.get("series_id") != series_id:
+            return True
+        return rec.get("sheet_sha") != _sheet_sha(episode_dir) or rec.get("speech_sha") != _speech_sha(speech_intervals(episode_dir))
     except Exception:  # noqa: BLE001
         return True
 
@@ -332,7 +350,7 @@ def run(episode_dir, series_id):
         music = getattr(_sc.compose, "last_directives", {})
     except ImportError:
         pass
-    man = {"sheet_sha": _sheet_sha(episode_dir), "sfx_cues": len(cues), "status": "PASSED", "bed": path, "seconds": round(len(samples) / SR, 1), "theme": theme(series_id),
+    man = {"sheet_sha": _sheet_sha(episode_dir), "speech_sha": _speech_sha(sp_iv), "series_id": series_id, "sfx_cues": len(cues), "status": "PASSED", "bed": path, "seconds": round(len(samples) / SR, 1), "theme": theme(series_id),
            "licence": "kodla üretildi, telifsiz", "cost_eur": 0,
            "script_sound": {"events": len(script["events"]), "unmatched": script["unmatched"]},
            "script_music": {"applied": len(music.get("applied", [])), "unmatched": music.get("unmatched", [])}}
