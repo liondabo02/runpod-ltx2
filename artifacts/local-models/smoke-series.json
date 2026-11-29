@@ -1,9 +1,9 @@
 [
   {
-    "generated_at": "2026-11-29T20:37:56.310455+00:00",
-    "task_id": "LOCAL-SMOKE-201",
+    "generated_at": "2026-11-29T20:53:39.341241+00:00",
+    "task_id": "LOCAL-DOC-311",
     "department": "studio",
-    "free_ram_mb": 2709,
+    "free_ram_mb": 2409,
     "routing": {
       "selected": true,
       "task": "code",
@@ -15,16 +15,32 @@
       "license_status": "unverified",
       "fallbacks": []
     },
-    "exit_code": 0,
-    "success": true,
-    "summary": "belge üretildi (1444 karakter); çıktı: deliverable.md",
-    "artifacts": [
-      "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-201\\deliverable.md"
-    ],
-    "seconds": 31.4,
-    "artifact": {
-      "path": "C:\\actions-runner\\_work\\AHOS-work-models\\artifacts\\local-models\\worker\\LOCAL-SMOKE-201\\deliverable.md",
-      "chars": 1548
-    }
+    "exit_code": 1,
+    "success": false,
+    "summary": "belge NEEDS_REVIEW: {\"chars\": 1744, \"words\": 211, \"headings\": 4, \"bullets\": 9, \"contract_missing\": false, \"echo_ratio\": 0.042, \"repetition_ratio\": 0.307, \"missing_headings\": [], \"forbidden_hits\": [], \"min_chars\": 300, \"min_words\": 120, \"min_bullets\": 3, \"verdict\": \"NEEDS_REVIEW\", \"ok\": false}",
+    "artifacts": [],
+    "seconds": 33.7
+  },
+  {
+    "generated_at": "2026-11-29T20:54:12.996433+00:00",
+    "task_id": "LOCAL-DOC-312",
+    "department": "studio",
+    "free_ram_mb": 2405,
+    "routing": {
+      "selected": true,
+      "task": "code",
+      "language": "tr",
+      "model": "qwen2.5-coder:1.5b",
+      "ram_mb": 1500,
+      "thinking": false,
+      "license": "Apache-2.0",
+      "license_status": "unverified",
+      "fallbacks": []
+    },
+    "exit_code": 1,
+    "success": false,
+    "summary": "belge REJECTED: {\"chars\": 1617, \"words\": 200, \"headings\": 8, \"bullets\": 8, \"contract_missing\": false, \"echo_ratio\": 0.029, \"repetition_ratio\": 0.167, \"missing_headings\": [\"## Özet\"], \"forbidden_hits\": [], \"min_chars\": 300, \"min_words\": 120, \"min_bullets\": 3, \"verdict\": \"REJECTED\", \"ok\": false}",
+    "artifacts": [],
+    "seconds": 38.0
   }
 ]

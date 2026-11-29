@@ -1,0 +1,2 @@
+LOCAL-DOC-311: success=False exit=1 model=qwen2.5-coder:1.5b summary=belge NEEDS_REVIEW: {"chars": 1744, "words": 211, "headings": 4, "bullets": 9, "
+LOCAL-DOC-312: success=False exit=1 model=qwen2.5-coder:1.5b summary=belge REJECTED: {"chars": 1617, "words": 200, "headings": 8, "bullets": 8, "cont
