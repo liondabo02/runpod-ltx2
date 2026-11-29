@@ -59,3 +59,40 @@ def test_missing_catalog_is_not_fabricated(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("AHOS_LOCAL_MODELS_JSON", str(tmp_path / "yok.json"))
     assert registry.local_models() == []
     assert registry.choose_local("general", free_ram_mb=8000) is None
+
+
+def test_apply_local_sets_worker_environment(monkeypatch) -> None:
+    for name in ("AHOS_LLM_BASE_URL", "AHOS_LLM_MODEL", "AHOS_LLM_API_KEY", "AHOS_LLM_FREE"):
+        monkeypatch.delenv(name, raising=False)
+    result = registry.apply_local("code", language="tr", free_ram_mb=2000)
+    assert result["selected"] is True
+    assert result["model"] == "qwen2.5-coder:1.5b"
+    assert result["fallbacks"] == []
+    import os
+    assert os.environ["AHOS_LLM_BASE_URL"] == "http://127.0.0.1:11434/v1"
+    assert os.environ["AHOS_LLM_MODEL"] == "qwen2.5-coder:1.5b"
+    assert os.environ["AHOS_LLM_FREE"] == "1", "ücretli kapı açılmamalı"
+    assert os.environ["AHOS_LLM_API_KEY"] == "local-only"
+
+
+def test_apply_local_fails_closed_without_ram(monkeypatch) -> None:
+    for name in ("AHOS_LLM_BASE_URL", "AHOS_LLM_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    result = registry.apply_local("general", language="tr", free_ram_mb=1000)
+    assert result["selected"] is False
+    import os
+    assert "AHOS_LLM_MODEL" not in os.environ, "model seçilemediyse ortam değişmemeli"
+
+
+def test_worker_settings_accept_selected_local_model(monkeypatch) -> None:
+    """Router'ın yazdığı ortam, işçilerin ayar yükleyicisiyle uyumlu olmalı."""
+    from ahos.llm_executor import load_settings
+    for name in ("AHOS_LLM_BASE_URL", "AHOS_LLM_MODEL", "AHOS_LLM_API_KEY", "AHOS_LLM_FREE"):
+        monkeypatch.delenv(name, raising=False)
+    registry.apply_local("code", language="tr", free_ram_mb=2000)
+    import os
+    settings = load_settings(os.environ)
+    assert settings is not None
+    assert settings.model == "qwen2.5-coder:1.5b"
+    assert settings.max_usd_per_run == 0
+

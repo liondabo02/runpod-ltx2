@@ -313,3 +313,33 @@ def choose_local(
 
     options = local_candidates(task, language=language, free_ram_mb=free_ram_mb, models=models)
     return options[0] if options else None
+
+
+def apply_local(
+    task: str = "general",
+    *,
+    language: str | None = "tr",
+    free_ram_mb: int | None = None,
+    models: list[LocalModel] | None = None,
+) -> dict:
+    """Seçilen yerel modeli işçilerin okuduğu ortam değişkenlerine yazar.
+
+    İşçi ajanları ``llm_executor.load_settings`` üzerinden okur; böylece ayrı bir
+    model sunucusu/paralel altyapı gerekmez. Hiçbir model sığmıyorsa ortam
+    değiştirilmez ve ``selected: False`` döner (fail-closed).
+    """
+
+    model = choose_local(task, language=language, free_ram_mb=free_ram_mb, models=models)
+    if model is None:
+        return {"selected": False, "task": task, "language": language,
+                "reason": "göreve uygun ve RAM'e sığan yerel model yok"}
+    os.environ["AHOS_LLM_BASE_URL"] = "http://127.0.0.1:11434/v1"
+    os.environ["AHOS_LLM_MODEL"] = model.id
+    os.environ["AHOS_LLM_API_KEY"] = "local-only"
+    os.environ["AHOS_LLM_FREE"] = "1"          # ücretsiz yerel uç: ücretli kapı açılmaz
+    return {"selected": True, "task": task, "language": language, "model": model.id,
+            "ram_mb": model.ram_mb, "thinking": model.thinking,
+            "license": model.license, "license_status": model.license_status,
+            "fallbacks": [row.id for row in local_candidates(task, language=language,
+                                                             free_ram_mb=free_ram_mb,
+                                                             models=models)][1:]}
