@@ -31,7 +31,76 @@ def execute_task(backend: str, *, character_id: str, action_id: str,
             "max_frame_diff": result["max_frame_diff"], "frames": len(files)}
 
 
+def validate_png_artifacts(files: list[str], *, expect_frames: int | None = None,
+                           expect_size: tuple[int, int] | None = None) -> dict:
+    """Gerçek PNG doğrulaması: açılabilir mi, boyut/kare sayısı doğru mu, hash var mı."""
+    import hashlib
+    from pathlib import Path
+
+    from PIL import Image
+
+    facts = {"files": len(files), "problems": [], "hashes": {}}
+    for path in files:
+        target = Path(path)
+        if not target.is_file():
+            facts["problems"].append(f"MISSING:{target.name}")
+            continue
+        try:
+            with Image.open(target) as image:
+                image.verify()
+            with Image.open(target) as image:
+                size = image.size
+                image.load()
+        except Exception as exc:  # noqa: BLE001 - bozuk PNG
+            facts["problems"].append(f"UNREADABLE:{target.name}:{type(exc).__name__}")
+            continue
+        if expect_size and size != expect_size:
+            facts["problems"].append(f"BAD_SIZE:{target.name}:{size}")
+        facts["hashes"][target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
+    if expect_frames is not None and len(files) != expect_frames:
+        facts["problems"].append(f"BAD_FRAME_COUNT:{len(files)}!={expect_frames}")
+    facts["ok"] = not facts["problems"] and bool(files)
+    return facts
+
+
+def review_with_existing_systems(report: dict) -> dict:
+    """Mevcut studio_qa / release_gate API'lerini **çağırmayı dener**, sonucu kaydeder.
+
+    İmza uyuşmazsa çağrı yapılmaz ve gerekçe kaydedilir (uydurma onay yok).
+    """
+    import inspect
+
+    out: dict = {"studio_qa": {"called": False}, "release_gate": {"called": False}}
+    try:
+        from . import studio_qa
+        fn = getattr(studio_qa, "verify_production", None)
+        if callable(fn):
+            out["studio_qa"]["signature"] = str(inspect.signature(fn))
+            kwargs = {name: report[name] for name in inspect.signature(fn).parameters
+                      if name in report}
+            if kwargs:
+                out["studio_qa"].update(called=True, result=fn(**kwargs))
+            else:
+                out["studio_qa"]["reason"] = "NO_MATCHING_KEYWORDS"
+    except Exception as exc:  # noqa: BLE001
+        out["studio_qa"]["error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        from . import release_gate
+        fn = getattr(release_gate, "check_readiness", None)
+        if callable(fn):
+            out["release_gate"]["signature"] = str(inspect.signature(fn))
+            kwargs = {name: report[name] for name in inspect.signature(fn).parameters
+                      if name in report}
+            if kwargs:
+                out["release_gate"].update(called=True, result=fn(**kwargs))
+            else:
+                out["release_gate"]["reason"] = "NO_MATCHING_KEYWORDS"
+    except Exception as exc:  # noqa: BLE001
+        out["release_gate"]["error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
 def run_production_tasks(production: Production, scene: Scene, *, queue_root,
+
                          artifacts_root, report: dict | None = None,
                          worker: str = "anim-worker") -> dict:
     """Sahnelerin görevlerini kuyruğa koyar, işçi alır, gerçek motoru çalıştırır."""
@@ -70,10 +139,24 @@ def run_production_tasks(production: Production, scene: Scene, *, queue_root,
                          reason=str(exc))
             blocked.append({"task_id": task["task_id"], "reason": str(exc)})
             continue
+        # Artefakt gerçekten geçerli mi (açılabilir PNG, beklenen boyut/kare, hash var mı)?
+        checks = validate_png_artifacts(result["files"], expect_frames=8, expect_size=(120, 160))
+        if not checks["ok"]:
+            queue.finish(production.id, task["task_id"], status="FAILED", artifacts=[],
+                         reason=f"ARTIFACT_INVALID: {checks['problems'][:3]}")
+            blocked.append({"task_id": task["task_id"], "reason": "ARTIFACT_INVALID"})
+            continue
         facts = qa_decision(production, {**(report or {}), "source": scene.source})
+        review = review_with_existing_systems({
+            "source": scene.source, "production": production.id, "scene": scene.id,
+            "shot": shot_id, "kind": production.kind, "artifacts": result["files"],
+            "frame_count": len(result["files"]), "visible_motion": result["visible_motion"],
+            "qa": facts,
+        })
         finished = queue.finish(production.id, task["task_id"], status="COMPLETED",
                                 artifacts=result["files"], verdict=facts["verdict"])
         executed.append({"task": finished, "render": result["qa"], "verdict": facts["verdict"],
-                         "commercial_ok": facts["commercial_ok"]})
+                         "commercial_ok": facts["commercial_ok"],
+                         "artifact_check": checks, "review": review})
     return {"production": production.id, "submitted": submitted, "executed": executed,
             "blocked": blocked}

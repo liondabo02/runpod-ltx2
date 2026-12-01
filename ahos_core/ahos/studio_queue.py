@@ -57,13 +57,47 @@ class StudioQueue:
         return {tid: Task(**row) for tid, row in raw["tasks"].items()}
 
     def _save(self, production: str, tasks: dict[str, Task]) -> None:
+        """Atomik yazım + süreçler arası kilit (Windows msvcrt / POSIX fcntl)."""
+        import os
+        import time as _time
+
         path = self._state_path(production)
         path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = path.parent / ".lock"
         payload = {"version": QUEUE_SCHEMA, "production": production,
                    "tasks": {tid: t.to_dict() for tid, t in tasks.items()}}
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        with lock_path.open("a+b") as handle:
+            locked = False
+            deadline = _time.monotonic() + 5.0
+            while not locked and _time.monotonic() < deadline:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                except OSError:
+                    _time.sleep(0.05)
+            if not locked:
+                raise ProductionError(f"QUEUE_LOCK_TIMEOUT: {production}")
+            try:
+                tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                tmp.replace(path)
+            finally:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
 
     def _audit(self, production: str, row: dict) -> None:
         target = self.root / production / "tasks.jsonl"
