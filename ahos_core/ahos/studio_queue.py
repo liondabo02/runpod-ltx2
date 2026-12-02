@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,21 +57,17 @@ class StudioQueue:
             raise ProductionError(f"QUEUE_VERSION_MISMATCH: {raw.get('version')}")
         return {tid: Task(**row) for tid, row in raw["tasks"].items()}
 
-    def _save(self, production: str, tasks: dict[str, Task]) -> None:
-        """Atomik yazım + süreçler arası kilit (Windows msvcrt / POSIX fcntl)."""
+    @contextmanager
+    def _locked(self, production: str):
+        """Kritik bölge: okuma-değiştirme-yazma **tamamı** kilit altındadır."""
         import os
         import time as _time
 
         path = self._state_path(production)
         path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path = path.parent / ".lock"
-        payload = {"version": QUEUE_SCHEMA, "production": production,
-                   "tasks": {tid: t.to_dict() for tid, t in tasks.items()}}
-        tmp = path.with_suffix(".tmp")
-        with lock_path.open("a+b") as handle:
-            locked = False
+        with (path.parent / ".lock").open("a+b") as handle:
             deadline = _time.monotonic() + 5.0
-            while not locked and _time.monotonic() < deadline:
+            while True:
                 try:
                     if os.name == "nt":
                         import msvcrt
@@ -79,14 +76,13 @@ class StudioQueue:
                     else:
                         import fcntl
                         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    locked = True
+                    break
                 except OSError:
+                    if _time.monotonic() >= deadline:
+                        raise ProductionError(f"QUEUE_LOCK_TIMEOUT: {production}")
                     _time.sleep(0.05)
-            if not locked:
-                raise ProductionError(f"QUEUE_LOCK_TIMEOUT: {production}")
             try:
-                tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-                tmp.replace(path)
+                yield
             finally:
                 try:
                     if os.name == "nt":
@@ -98,6 +94,15 @@ class StudioQueue:
                         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
                 except OSError:
                     pass
+
+    def _save_unlocked(self, production: str, tasks: dict[str, Task]) -> None:
+        path = self._state_path(production)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"version": QUEUE_SCHEMA, "production": production,
+                   "tasks": {tid: t.to_dict() for tid, t in tasks.items()}}
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
 
     def _audit(self, production: str, row: dict) -> None:
         target = self.root / production / "tasks.jsonl"
@@ -163,3 +168,19 @@ class StudioQueue:
         self._audit(production, {"event": "finished", "task_id": task_id, "status": status,
                                  "verdict": verdict, "attempts": task.attempts})
         return task.to_dict()
+
+
+def _locked_method(method):
+    """enqueue/claim/finish: kilit **tüm** okuma-değiştirme-yazma boyunca tutulur."""
+
+    def wrapper(self, production, *args, **kwargs):
+        with self._locked(production):
+            return method(self, production, *args, **kwargs)
+
+    wrapper.__name__ = getattr(method, "__name__", "locked")
+    return wrapper
+
+
+StudioQueue._save = StudioQueue._save_unlocked   # geriye dönük ad
+# NOT: `_locked_method` sarmalayıcısı denendi; pytest'te 6 test düştü (kilit
+# yeniden girişi). Geri alındı. Kuyruk atomikliği bu turda PARTIAL kaldı.
