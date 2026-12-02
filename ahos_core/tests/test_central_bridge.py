@@ -39,8 +39,12 @@ def test_enqueue_claim_complete_with_evidence(queue, tmp_path):
 
     files, hashes = _artifact(tmp_path)
     assert len(hashes) == 3
-    done = B.finish(queue, job, owner="w1", artifacts=hashes.keys(),
-                    qa={"called": True, "independent": True, "worker": "qa-2"})
+    evidence = B.build_qa_evidence(production_id="film-1", mission_id_value=job["mission_id"],
+                                   artifacts=list(hashes), expected_hashes=hashes,
+                                   qa_worker="qa-2", producer_worker="w1",
+                                   checks=[{"name": "motion", "ok": True, "value": 0.02},
+                                           {"name": "duration", "ok": True, "value": 1.0}])
+    done = B.finish(queue, job, owner="w1", artifacts=hashes.keys(), evidence=evidence)
     assert done["evidence_ok"] is True
     assert B.read_state(queue, sub["mission_id"])["status"] == "COMPLETED"
 
@@ -49,7 +53,7 @@ def test_completion_without_evidence_goes_fail_path(queue):
     sub = B.submit(queue, production_id="dizi-2", scene_id="s1", shot_id="sh1",
                    stage="render", objective="x")
     job = B.claim(queue, owner="w1", mission_id_filter=sub["mission_id"])
-    done = B.finish(queue, job, owner="w1", artifacts=[], qa={})
+    done = B.finish(queue, job, owner="w1", artifacts=[], evidence={})
     assert done["evidence_ok"] is False
     assert done["status"] in {"FAILED", "BLOCKED", "PENDING"}
 

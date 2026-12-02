@@ -60,13 +60,72 @@ def claim(queue: PersistentMissionQueue, *, owner: str, lease_seconds: int = 30,
             "attempts": job.attempts, "map": parse_mission_id(job.mission_id)}
 
 
+def build_qa_evidence(*, production_id: str, mission_id_value: str, artifacts,
+                      expected_hashes: dict[str, str], qa_worker: str, producer_worker: str,
+                      checks: list[dict]) -> dict:
+    """Bağımsız QA kanıtı üretir: hash eşleşmesi + ayrı yürütücü + alt kontroller.
+
+    Sadece `independent=True` bayrağına güvenilmez; hash ve kontrol listesi zorunludur.
+    """
+    import hashlib
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    problems: list[str] = []
+    hashes: dict[str, str] = {}
+    if not qa_worker.strip():
+        problems.append("QA_WORKER_MISSING")
+    if qa_worker.strip() and qa_worker.strip() == producer_worker.strip():
+        problems.append("QA_NOT_INDEPENDENT")
+    artifact_list = [str(a) for a in artifacts]
+    if not artifact_list:
+        problems.append("NO_ARTIFACTS")
+    for path in artifact_list:
+        target = Path(path)
+        if not target.is_file():
+            problems.append(f"ARTIFACT_MISSING:{target.name}")
+            continue
+        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        hashes[str(target)] = digest
+        expected = expected_hashes.get(str(target)) or expected_hashes.get(target.name)
+        if expected is None:
+            problems.append(f"EXPECTED_HASH_MISSING:{target.name}")
+        elif digest != expected:
+            problems.append(f"HASH_MISMATCH:{target.name}")
+    if not checks:
+        problems.append("NO_SUBCHECKS")
+    for check in checks:
+        if not check.get("name") or "ok" not in check:
+            problems.append(f"SUBBCHECK_INVALID:{check.get('name')}")
+    failed = [c["name"] for c in checks if c.get("ok") is not True]
+    evidence = {
+        "schema": "qa-evidence/1",
+        "production_id": production_id,
+        "mission_id": mission_id_value,
+        "qa_worker": qa_worker,
+        "producer_worker": producer_worker,
+        "artifact_hashes": hashes,
+        "checks": [{"name": c.get("name"), "ok": bool(c.get("ok")),
+                    "value": c.get("value")} for c in checks],
+        "failed_checks": failed,
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "problems": problems,
+    }
+    evidence["valid"] = not problems and not failed
+    return evidence
+
+# (eski finish imzası kaldırıldı)
 def finish(queue: PersistentMissionQueue, job: dict, *, owner: str, artifacts=(),
-           qa: dict | None = None, reason: str = "") -> dict:
-    """Kanıt varsa `complete`, yoksa mevcut `fail` yolu (BLOCKED). SQL'e dokunulmaz."""
+           evidence: dict | None = None, reason: str = "") -> dict:
+    """Kanıt geçerliyse `complete`, değilse mevcut `fail` yolu (BLOCKED). SQL yok."""
     artifacts = [str(a) for a in artifacts]
-    qa = qa or {}
     mid = job["mission_id"]
-    evidence_ok = bool(artifacts) and bool(qa.get("called")) and bool(qa.get("independent"))
+    evidence = evidence or {}
+    evidence_ok = bool(evidence.get("valid")) and evidence.get("mission_id") == mid \
+        and evidence.get("qa_worker") != owner
+    qa = {"called": bool(evidence), "independent": evidence_ok,
+          "worker": evidence.get("qa_worker", "studio-qa"),
+          "summary": f"{len(evidence.get('checks', []))} alt kontrol"}
     if evidence_ok:
         step = MissionStepResult(
             step=MissionStepSpec(step_id=job["map"]["stage"], title=job["objective"],
