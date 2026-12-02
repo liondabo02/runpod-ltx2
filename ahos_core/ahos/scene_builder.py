@@ -72,6 +72,92 @@ def visual_safety(shot_dir: str | Path, *, canvas: tuple[int, int] = CANVAS,
                         "mean_frame_diff": round(mean_diff, 4)}}
 
 
+def foot_contact_slide(rig: R.Rig2D, action: R.Action, *, fps: int = 24) -> dict:
+    """Zemin temasındaki ayak kayması.
+
+    `Rig2D.world()` yalnız **dönüş/ölçek** döndürür; dünya **konumu** yok.
+    Bu nedenle temas noktası kayması ölçülemez → uydurma PASS yerine NOT_MEASURABLE.
+    """
+    try:
+        world = rig.world("ankle.L")
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "NOT_MEASURABLE", "reason": f"RIG_ERROR: {exc}"}
+    if "position" not in world and "x" not in world:
+        return {"status": "NOT_MEASURABLE",
+                "reason": "RIG_HAS_NO_WORLD_TRANSLATION",
+                "available": sorted(world)}
+    return {"status": "MEASURABLE", "world": world}
+
+
+def build_talking_scene(text: str, out_dir: str | Path, *,
+                        idle_frames: int = 12, walk_frames: int = 12,
+                        fps: int = 24, language: str = "tr",
+                        character_id: str = "TEST-PUPPET",
+                        canvas: tuple[int, int] = CANVAS) -> dict:
+    """3 planlı konuşan sahne: idle → konuşma (TTS) → walk; ses konuşma çekimine yerleşir."""
+    root = Path(out_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    speaking = speaking_shot(text, root / "speaking", character_id=character_id,
+                             language=language, fps=fps, canvas=canvas)
+    # Konuşma çekiminin **sessiz** kopyası zaman çizelgesine girer (ses sonradan eklenir).
+    speaking_frames = [str(p) for p in sorted((root / "speaking" / "frames").glob("*.png"))]
+    silent_speech = make_video(speaking_frames, root / "speech-silent.mp4", fps=fps)
+    idle = {"id": "sh1", "action": "idle", "frames": idle_frames}
+    walk = {"id": "sh3", "action": "walk", "frames": walk_frames}
+    idle_report = build_multishot_scene([idle], root / "idle", fps=fps, canvas=canvas)
+    walk_report = build_multishot_scene([walk], root / "walk", fps=fps, canvas=canvas)
+    clips = [idle_report["shots"][0]["video"], silent_speech["video"],
+             walk_report["shots"][0]["video"]]
+    listfile = root / "timeline.txt"
+    listfile.write_text("".join(f"file '{Path(c).name}'\n" for c in clips), encoding="utf-8")
+    scene = root / "talking-scene-silent.mp4"
+    proc = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listfile),
+                           "-c", "copy", str(scene)], capture_output=True, text=True, cwd=root)
+    if not scene.is_file() or scene.stat().st_size == 0:
+        raise RuntimeError(f"CONCAT_FAILED: {proc.stderr[-200:]}")
+    idle_seconds = round(idle_frames / fps, 3)
+    offset = idle_seconds
+    final = root / "talking-scene.mp4"
+    last = ""
+    for extra in (["-c:v", "copy", "-c:a", "aac", "-strict", "-2", "-shortest"],
+                  ["-c:v", "copy", "-c:a", "libmp3lame", "-shortest"]):
+        mux = subprocess.run(["ffmpeg", "-y", "-i", str(scene),
+                              "-itsoffset", f"{offset}", "-i", speaking["wav"], *extra,
+                              str(final)], capture_output=True, text=True)
+        if final.is_file() and final.stat().st_size > 0:
+            break
+        last = mux.stderr[-200:]
+    else:
+        raise RuntimeError(f"MUX_FAILED: {last}")
+    timeline = [
+        {"shot": "sh1", "kind": "idle", "start": 0.0, "end": idle_seconds,
+         "safety_ok": idle_report["shots"][0]["safety"]["ok"]},
+        {"shot": "sh2", "kind": "speaking", "start": idle_seconds,
+         "end": round(idle_seconds + len(speaking_frames) / fps, 3),
+         "cues": speaking["cue_count"], "cue_offset_max": speaking["cue_frame_offset_max"],
+         "audio_seconds": speaking["seconds"], "audio_start": idle_seconds},
+        {"shot": "sh3", "kind": "walk",
+         "start": round(idle_seconds + len(speaking_frames) / fps, 3),
+         "end": round(idle_seconds + len(speaking_frames) / fps + walk_frames / fps, 3),
+         "safety_ok": walk_report["shots"][0]["safety"]["ok"]},
+    ]
+    audio_end = round(idle_seconds + speaking["seconds"], 3)
+    report = {"scene": str(final), "timeline": timeline, "shot_count": 3,
+              "distinct_shot_clips": len({hashlib.sha256(Path(c).read_bytes()).hexdigest()
+                                          for c in clips}),
+              "audio": {"wav": speaking["wav"], "seconds": speaking["seconds"],
+                        "start": offset, "end": audio_end,
+                        "within_speaking_shot": audio_end <= timeline[1]["end"] + 1e-6,
+                        "uncut": abs(speaking["seconds"] -
+                                     (len(speaking_frames) / fps)) <= 1.0 / fps + 1e-6},
+              "foot_slide": foot_contact_slide(R.Rig2D.standard(character_id),
+                                               R.builtin_actions()["walk"], fps=fps),
+              "sha256": hashlib.sha256(final.read_bytes()).hexdigest()}
+    (root / "talking-scene-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
+
+
 def build_multishot_scene(shots: list[dict], out_dir: str | Path, *,
                           fps: int = 24, canvas: tuple[int, int] = CANVAS) -> dict:
     """Her çekim ayrı eylemle üretilir; ffmpeg concat ile **gerçek kesmeler** oluşur."""
