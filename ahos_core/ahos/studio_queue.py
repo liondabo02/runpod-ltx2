@@ -182,5 +182,23 @@ def _locked_method(method):
 
 
 StudioQueue._save = StudioQueue._save_unlocked   # geriye dönük ad
-# NOT: `_locked_method` sarmalayıcısı denendi; pytest'te 6 test düştü (kilit
-# yeniden girişi). Geri alındı. Kuyruk atomikliği bu turda PARTIAL kaldı.
+
+
+def _locked_enqueue(method):
+    """enqueue(task) imzasına uygun kilit: yapım kimliği görevden okunur."""
+
+    def wrapper(self, task, *args, **kwargs):
+        production = task.get("production") if isinstance(task, dict) else None
+        if not production:
+            raise ProductionError("ENQUEUE_PRODUCTION_MISSING")
+        with self._locked(production):
+            return method(self, task, *args, **kwargs)
+
+    wrapper.__name__ = getattr(method, "__name__", "enqueue")
+    return wrapper
+
+
+# Tek otorite: kilit SABİT lockfile üzerinde ve **tüm** RMW boyunca tutulur.
+StudioQueue.enqueue = _locked_enqueue(StudioQueue.enqueue)
+StudioQueue.claim = _locked_method(StudioQueue.claim)
+StudioQueue.finish = _locked_method(StudioQueue.finish)
