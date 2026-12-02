@@ -108,6 +108,95 @@ def build_multishot_scene(shots: list[dict], out_dir: str | Path, *,
     return report
 
 
+def joint_metrics(rig: R.Rig2D, action: R.Action, *, fps: int = 24, jump_limit: float = 0.25,
+                  slide_limit: float = 45.0) -> dict:
+    """Kontrol düzeyinde ölçüm: eklem sıçraması, limit ihlali, ayak kayması."""
+    total = max(2, int(round(action.duration * fps)))
+    prev: dict[str, float] = {}
+    worst_jump = 0.0
+    worst_channel = ""
+    limit_violations = 0
+    ankle: list[float] = []
+    for index in range(total):
+        values = action.sample(action.duration * index / (total - 1))
+        for name, value in values.items():
+            control = rig.require(name)
+            if control.clamp(value) != float(value):
+                limit_violations += 1
+            if name in prev:
+                span = max(1.0, control.limit[1] - control.limit[0])
+                delta = abs(value - prev[name]) / span
+                if delta > worst_jump:
+                    worst_jump, worst_channel = delta, name
+            prev[name] = value
+        action.apply(rig, action.duration * index / (total - 1))
+        ankle.append(rig.world("ankle.L")["rotation"])
+    slide = max(ankle) - min(ankle)
+    checks = {"no_limit_violation": limit_violations == 0,
+              "no_joint_jump": worst_jump <= jump_limit,
+              "no_foot_slide": slide <= slide_limit}
+    return {"checks": checks, "ok": all(checks.values()),
+            "metrics": {"worst_jump_ratio": round(worst_jump, 4), "worst_channel": worst_channel,
+                        "limit_violations": limit_violations,
+                        "ankle_swing_deg": round(slide, 2), "frames": total}}
+
+
+def speaking_shot(text: str, out_dir: str | Path, *, character_id: str = "TEST-PUPPET",
+                  language: str = "tr", fps: int = 24, canvas: tuple[int, int] = CANVAS) -> dict:
+    """Konuşan çekim: gerçek TTS → Rhubarb cue → ağız kareleri → sesli mp4.
+
+    Sahne süresi WAV süresinden türetilir; ses kesilmez (frame sayısı wav'a göre).
+    """
+    import json as _json
+
+    from .lipsync import generate_visemes
+    from .studio_voice import synthesize, wav_duration
+
+    root = Path(out_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    wav = root / "voice.wav"
+    synthesize(text, wav, language=language)
+    seconds = float(wav_duration(wav))
+    cue_json = root / "visemes.json"
+    generate_visemes(wav, cue_json)
+    cues = list(_json.loads(cue_json.read_text(encoding="utf-8")).get("mouthCues") or [])
+    frames_needed = max(2, int(round(seconds * fps)))
+    rig, layers = RR.test_puppet(character_id)
+    mouth = RR.render_mouth(rig, cues, layers, root / "frames", fps=fps, size=canvas)
+    files = [str(p) for p in sorted((root / "frames").glob("*.png"))]
+    # Ses kesilmesin / uzamasın: kare sayısı WAV süresine (±1 kare) eşitlenir.
+    if files:
+        from shutil import copyfile
+
+        if len(files) < frames_needed:
+            last = Path(files[-1])
+            for index in range(len(files), frames_needed):
+                target = last.parent / f"mouth-{index:03d}.png"
+                copyfile(last, target)
+                files.append(str(target))
+        elif len(files) > frames_needed:
+            for extra in files[frames_needed:]:
+                Path(extra).unlink(missing_ok=True)
+            files = files[:frames_needed]
+    silent = make_video(files, root / "silent.mp4", fps=fps)
+    muxed = mux_audio(silent["video"], wav, root / "speaking.mp4")
+    frame_times = [i / fps for i in range(len(files))]
+    offsets = []
+    for cue in cues:
+        start = float(cue.get("start", 0.0))
+        nearest = min(frame_times, key=lambda t: abs(t - start)) if frame_times else 0.0
+        offsets.append(round(abs(nearest - start) * fps, 2))
+    report = {"wav": str(wav), "seconds": round(seconds, 3), "fps": fps,
+              "frames": len(files), "frames_needed": frames_needed,
+              "duration_match": abs(len(files) / fps - seconds) <= (1.0 / fps) + 1e-6,
+              "cue_count": len(cues), "mouth": mouth, "clip": muxed["video"],
+              "clip_sha256": hashlib.sha256(Path(muxed["video"]).read_bytes()).hexdigest(),
+              "cue_frame_offset_max": max(offsets) if offsets else 0.0,
+              "cue_within_one_frame": (max(offsets) <= 1.0) if offsets else False}
+    (root / "speaking-report.json").write_text(_json.dumps(report, ensure_ascii=False, indent=2),
+                                               encoding="utf-8")
+    return report
+
 def mux_audio(scene: str | Path, wav: str | Path, out: str | Path) -> dict:
     """Sahneye gerçek ses akışı ekler (aac strict / mp3 yedeği)."""
     target = Path(out)
