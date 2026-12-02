@@ -1,0 +1,25 @@
+{
+  "checked_with": "blender --background",
+  "source_dir": "C:\\actions-runner\\_work\\AHOS-work-s1\\series\\bulut-bahcesi-macerasi\\assets\\character-model",
+  "files": [
+    {
+      "file": "ayla-model.blend",
+      "bytes": 1478471,
+      "sha256": "94fd3d990f7d6b981b848e6a5f660d8f0365445f580a1c24251ddd78b9211690",
+      "meshes": 49,
+      "armatures": 0,
+      "actions": 0,
+      "verdict": "NOT_ANIMATION_READY"
+    },
+    {
+      "file": "kaan-model.blend",
+      "bytes": 1478471,
+      "sha256": "a9c8cded50f0fb5b4f94e0ed8153a72ab7b1fc3893207b41c5412d0b0f682903",
+      "meshes": 49,
+      "armatures": 0,
+      "actions": 0,
+      "verdict": "NOT_ANIMATION_READY"
+    }
+  ],
+  "conclusion": "Blend dosyalari acilior; 49 mesh var, armature ve action YOK -> statik model. GLB animasyona hazir sayilmaz."
+}
