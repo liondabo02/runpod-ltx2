@@ -16,6 +16,11 @@ from .production_registry import Production, ProductionError, delivery_profile
 SCENE_SCHEMA = "scene/1"
 STAGES = ("scene", "animation", "audio", "render")
 
+# Gerçekten çalışan backend'ler (CPU). Liste koda gömülü örnek karakter içermez;
+# yeteneği olmayan teknik (3D, gerçekçi render) BLOCKED_DEPENDENCY döner.
+KNOWN_BACKENDS = {"rig2d-test"}
+
+
 
 @dataclass
 class Shot:
@@ -97,6 +102,8 @@ def route_task(production: Production, scene: Scene, shot: Shot, stage: str,
     blocker = None
     if stage == "render" and not shot.render_backend:
         blocker = "RENDER_PROVIDER_MISSING"
+    elif stage == "render" and shot.render_backend not in KNOWN_BACKENDS:
+        blocker = f"BACKEND_UNSUPPORTED:{shot.render_backend}"
     elif stage == "animation" and shot.action is None:
         blocker = "ACTION_MISSING"
     elif stage == "audio" and not shot.audio_ref:
