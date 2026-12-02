@@ -87,15 +87,15 @@ def test_puppet(character_id: str = "TEST-PUPPET") -> tuple[Rig2D, list[Layer]]:
     """Sentetik puppet: motor matematiğini görünür kılar, gerçek karakter değildir."""
     rig = Rig2D.standard(character_id)
     layers = [
-        Layer("torso", "torso", "rect", (90, 120, 200), (70, 90), (0, 14), z=1),
-        Layer("head", "head", "ellipse", (240, 200, 170), (60, 60), (0, -46), z=2),
-        Layer("arm.L", "shoulder.L", "rect", (90, 120, 200), (14, 64), (-44, 4), z=2),
-        Layer("arm.R", "shoulder.R", "rect", (90, 120, 200), (14, 64), (44, 4), z=2),
-        Layer("leg.L", "hip.L", "rect", (60, 80, 150), (16, 70), (-18, 60), z=1),
-        Layer("leg.R", "hip.R", "rect", (60, 80, 150), (16, 70), (18, 60), z=1),
-        Layer("eye.L", "eye.blink.L", "ellipse", (30, 30, 30), (12, 16), (-16, -54), z=3),
-        Layer("eye.R", "eye.blink.R", "ellipse", (30, 30, 30), (12, 16), (16, -54), z=3),
-        Layer("mouth", "mouth", "mouth", (140, 40, 40), (30, 8), (0, -28), z=4),
+        Layer("torso", "torso", "rect", (90, 120, 200), (120, 150), (0, 24), z=1),
+        Layer("head", "head", "ellipse", (240, 200, 170), (104, 104), (0, -80), z=2),
+        Layer("arm.L", "shoulder.L", "rect", (90, 120, 200), (26, 112), (-78, 8), z=2),
+        Layer("arm.R", "shoulder.R", "rect", (90, 120, 200), (26, 112), (78, 8), z=2),
+        Layer("leg.L", "hip.L", "rect", (60, 80, 150), (30, 120), (-32, 108), z=1),
+        Layer("leg.R", "hip.R", "rect", (60, 80, 150), (30, 120), (32, 108), z=1),
+        Layer("eye.L", "eye.blink.L", "ellipse", (30, 30, 30), (20, 28), (-26, -92), z=3),
+        Layer("eye.R", "eye.blink.R", "ellipse", (30, 30, 30), (20, 28), (26, -92), z=3),
+        Layer("mouth", "mouth", "mouth", (140, 40, 40), (52, 14), (0, -46), z=4),
     ]
     return rig, layers
 
@@ -124,7 +124,7 @@ def render_frame(rig: Rig2D, layers: list[Layer], *, size=(240, 320),
             height = max(2, int(layer.size[1] + control.value * 26))
             width = int(layer.size[0] * (1 + control.value * 0.15))
             draw.ellipse([x - width // 2, y - height // 2, x + width // 2, y + height // 2],
-                         fill=layer.color)
+                         fill=layer.color, outline=(26, 26, 31), width=3)
             continue
         world = rig.world(layer.control)
         rotation = world["rotation"] if control.channel == "rotation" else 0.0
@@ -139,9 +139,10 @@ def render_frame(rig: Rig2D, layers: list[Layer], *, size=(240, 320),
         if layer.shape == "ellipse":
             xs = [p[0] for p in points]
             ys = [p[1] for p in points]
-            draw.ellipse([min(xs), min(ys), max(xs), max(ys)], fill=layer.color)
+            draw.ellipse([min(xs), min(ys), max(xs), max(ys)], fill=layer.color,
+                         outline=(26, 26, 31), width=3)
         else:
-            draw.polygon(points, fill=layer.color)
+            draw.polygon(points, fill=layer.color, outline=(26, 26, 31), width=3)
     return image
 
 

@@ -125,15 +125,19 @@ QA_CHECK_VALUE = {"duration_ok": ("duration_delta", None), "motion_ok": ("motion
 def qa_from_media(video: str | Path, *, production_id: str, mission_id_value: str,
                   artifacts, expected_hashes: dict[str, str], qa_worker: str,
                   producer_worker: str, expected_seconds: float,
-                  expects_voice: bool = False) -> dict:
+                  expects_voice: bool = False, profile: str = "multi-shot") -> dict:
     """`studio_qa.verify_production`'ı çalıştırır ve **gerçek** kontrollerden kanıt üretir.
 
     Kontrol listesi çağırandan gelmez; QA motorunun kendi `checks` sözlüğünden türetilir.
+    `profile="single-shot"` yalnız tek planlı üretim için `min_cuts=0` uygular;
+    global çok planlı eşik (min_cuts=1) korunur.
     """
     from . import studio_qa
 
-    raw = studio_qa.verify_production(str(video), expected_seconds=expected_seconds,
-                                      expects_voice=expects_voice)
+    kwargs = {"expected_seconds": expected_seconds, "expects_voice": expects_voice}
+    if profile == "single-shot":
+        kwargs["min_cuts"] = 0
+    raw = studio_qa.verify_production(str(video), **kwargs)
     measurements = raw.get("measurements", {})
     checks = []
     for name, ok in (raw.get("checks") or {}).items():
