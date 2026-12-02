@@ -115,6 +115,46 @@ def build_qa_evidence(*, production_id: str, mission_id_value: str, artifacts,
     return evidence
 
 # (eski finish imzası kaldırıldı)
+QA_CHECK_VALUE = {"duration_ok": ("duration_delta", None), "motion_ok": ("motion_score", None),
+                  "cuts_ok": ("cut_count", None), "audio_ok": ("audio_present", None),
+                  "loudness_ok": ("loudness_dbfs", None),
+                  "style_outline_ok": ("style", "style_outline_ok"),
+                  "style_contrast_ok": ("style", "style_contrast_ok")}
+
+
+def qa_from_media(video: str | Path, *, production_id: str, mission_id_value: str,
+                  artifacts, expected_hashes: dict[str, str], qa_worker: str,
+                  producer_worker: str, expected_seconds: float,
+                  expects_voice: bool = False) -> dict:
+    """`studio_qa.verify_production`'ı çalıştırır ve **gerçek** kontrollerden kanıt üretir.
+
+    Kontrol listesi çağırandan gelmez; QA motorunun kendi `checks` sözlüğünden türetilir.
+    """
+    from . import studio_qa
+
+    raw = studio_qa.verify_production(str(video), expected_seconds=expected_seconds,
+                                      expects_voice=expects_voice)
+    measurements = raw.get("measurements", {})
+    checks = []
+    for name, ok in (raw.get("checks") or {}).items():
+        source, nested = QA_CHECK_VALUE.get(name, (None, None))
+        value = measurements.get(source) if source else None
+        if nested and isinstance(value, dict):
+            value = value.get(nested)
+        checks.append({"name": name, "ok": bool(ok), "value": value})
+    evidence = build_qa_evidence(production_id=production_id, mission_id_value=mission_id_value,
+                                 artifacts=artifacts, expected_hashes=expected_hashes,
+                                 qa_worker=qa_worker, producer_worker=producer_worker,
+                                 checks=checks)
+    evidence["qa_passed"] = bool(raw.get("passed"))
+    evidence["qa_engine"] = "studio_qa.verify_production"
+    evidence["violations"] = raw.get("violations") if isinstance(raw, dict) else None
+    if not evidence["qa_passed"]:
+        evidence["valid"] = False
+        evidence.setdefault("problems", []).append("QA_ENGINE_FAILED")
+    return evidence
+
+
 def finish(queue: PersistentMissionQueue, job: dict, *, owner: str, artifacts=(),
            evidence: dict | None = None, reason: str = "") -> dict:
     """Kanıt geçerliyse `complete`, değilse mevcut `fail` yolu (BLOCKED). SQL yok."""
