@@ -99,6 +99,65 @@ def review_with_existing_systems(report: dict) -> dict:
         out["release_gate"]["error"] = f"{type(exc).__name__}: {exc}"
     return out
 
+def make_video(frames: list[str], out_path: str | Path, *, fps: int = 12) -> dict:
+    """PNG karelerini ffmpeg ile gerçek mp4'e çevirir (CPU, ücretsiz)."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise ProductionError("FFMPEG_MISSING")
+    target = Path(out_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pattern = Path(frames[0]).name.replace("000", "%03d")
+    cmd = [ffmpeg, "-y", "-framerate", str(fps), "-i", str(Path(frames[0]).parent / pattern),
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", str(target)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if not target.is_file() or target.stat().st_size == 0:
+        raise ProductionError(f"MONTAGE_FAILED: {proc.stderr[-200:]}")
+    return {"video": str(target), "bytes": target.stat().st_size, "fps": fps,
+            "frames": len(frames)}
+
+
+def run_studio_qa(video: str | Path, *, expected_seconds: float,
+                  expects_voice: bool = False) -> dict:
+    """Mevcut `studio_qa.verify_production`'ı **gerçekten** çağırır."""
+    import inspect
+
+    from . import studio_qa
+
+    fn = studio_qa.verify_production
+    params = inspect.signature(fn).parameters
+    kwargs = {name: value for name, value in
+              (("expected_seconds", expected_seconds), ("expects_voice", expects_voice))
+              if name in params}
+    try:
+        return {"called": True, "signature": str(inspect.signature(fn)),
+                "result": fn(str(video), **kwargs)}
+    except Exception as exc:  # noqa: BLE001 - QA hatası kaydedilir, uydurulmaz
+        return {"called": True, "signature": str(inspect.signature(fn)),
+                "error": f"{type(exc).__name__}: {exc}"}
+
+
+def run_release_gate(repository: str | Path, runtime_dir: str | Path) -> dict:
+    """Mevcut `release_gate.check_readiness`'i gerçekten çağırır (karar üretmez, raporlar)."""
+    import inspect
+
+    from . import release_gate
+
+    fn = release_gate.check_readiness
+    try:
+        checks = fn(str(runtime_dir), str(repository))
+        rows = [{"name": getattr(c, "name", None), "ok": getattr(c, "ok", None),
+                 "detail": str(getattr(c, "detail", ""))[:160]} for c in checks]
+        return {"called": True, "signature": str(inspect.signature(fn)),
+                "checks": rows, "all_ok": bool(rows) and all(r["ok"] for r in rows)}
+    except Exception as exc:  # noqa: BLE001
+        return {"called": True, "signature": str(inspect.signature(fn)),
+                "error": f"{type(exc).__name__}: {exc}"}
+
+
 def run_production_tasks(production: Production, scene: Scene, *, queue_root,
 
                          artifacts_root, report: dict | None = None,
