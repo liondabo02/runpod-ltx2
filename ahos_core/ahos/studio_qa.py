@@ -396,6 +396,7 @@ def _style_checks(frames_dir) -> dict:
                 "style_contrast_ok": {"ok": False, "value": 0.0}}
 
     outline = (26, 26, 31)
+    tolerance = 8  # mp4/YUV yeniden kodlama renk kaydirir; olcum hatasi, esik degil
     ratios: list[float] = []
     contrasts: list[float] = []
     for path in files:
@@ -411,7 +412,7 @@ def _style_checks(frames_dir) -> dict:
                     pixel = pixels[x, y]
                     total += 1
                     lumas.append(0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2])
-                    if pixel == outline:
+                    if all(abs(pixel[i] - outline[i]) <= tolerance for i in range(3)):
                         hits += 1
             if total:
                 ratios.append(hits / total)
