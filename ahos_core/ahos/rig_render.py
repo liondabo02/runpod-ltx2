@@ -178,7 +178,7 @@ def render_action(rig: Rig2D, action, layers: list[Layer], out_dir: str | Path,
 
 
 def render_mouth(rig: Rig2D, cues: list[dict], layers: list[Layer], out_dir: str | Path,
-                 *, fps: int = 24, size=(240, 320)) -> dict:
+                 *, fps: int = 24, size=(240, 320), background=None) -> dict:
     """Rhubarb cue'larını gerçek ağız katmanına bağlar; görünür değişimi ölçer."""
     from .rig2d import mouth_track
 
