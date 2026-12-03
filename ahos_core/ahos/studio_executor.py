@@ -1,5 +1,6 @@
 """Kuyruk + gerçek motor yürütücüsü: Rig2D render backend'i ile TEST_ONLY çıktı üretir."""
 from __future__ import annotations
+import json
 
 from pathlib import Path
 
@@ -34,27 +35,67 @@ def execute_task(backend: str, *, character_id: str, action_id: str,
 class TalkingSceneBackend:
     """Holding `studio_runtime` animation aşaması için Universal Studio adaptörü.
 
-    ComfyUI yerine mevcut `scene_builder.build_talking_scene` motorunu çağırır.
-    Karakter/metin **yapılandırmadan** gelir; çekirdekte örnek isim yoktur.
+    Girdi: `prompt` = shots.json (liste). Her çekim için `text`/`speech` ve
+    `character_id` **zorunludur**; eksikse `ProductionError` (sessiz varsayılan yok).
+    Çıktı: çekimlerin sırayla birleştirildiği tek mp4.
     """
 
     def __init__(self, config: dict | None = None):
         self.config = dict(config or {})
 
+    def _shots(self, prompt: str) -> list[dict]:
+        try:
+            data = json.loads(prompt)
+        except ValueError as exc:
+            raise ProductionError(f"SHOTS_JSON_INVALID: {exc}") from exc
+        if isinstance(data, dict):
+            data = data.get("shots")
+        if not isinstance(data, list) or not data:
+            raise ProductionError("SHOTS_EMPTY: en az bir çekim gerekli")
+        shots = []
+        for index, shot in enumerate(data):
+            text = str(shot.get("text") or shot.get("speech") or "").strip()
+            character = str(shot.get("character_id") or "").strip()
+            if not text:
+                raise ProductionError(f"SHOT_TEXT_MISSING: çekim {index}")
+            if not character:
+                raise ProductionError(f"SHOT_CHARACTER_MISSING: çekim {index}")
+            shots.append({"id": str(shot.get("shot_id") or shot.get("scene_id") or index),
+                          "text": text, "character_id": character})
+        return shots
+
     def produce(self, kind: str, prompt: str, out_dir, check, *, references=None):
+        import subprocess
+
         from .scene_builder import build_talking_scene
 
         if kind != "video":
             raise ProductionError(f"TALKING_BACKEND_KIND_UNSUPPORTED: {kind}")
-        check()
-        text = str(self.config.get("text") or "Merhaba, bu bir studio sahnesidir.")
+        shots = self._shots(prompt)
+        root = Path(out_dir)
+        root.mkdir(parents=True, exist_ok=True)
         fps = int(self.config.get("fps", 24))
-        report = build_talking_scene(
-            text, out_dir, idle_frames=int(self.config.get("idle_frames", 12)),
-            walk_frames=int(self.config.get("walk_frames", 24)), fps=fps,
-            character_id=str(self.config.get("character_id", "TEST-PUPPET")))
+        clips: list[Path] = []
+        for index, shot in enumerate(shots):
+            check()
+            report = build_talking_scene(
+                shot["text"], root / f"shot{index}",
+                idle_frames=int(self.config.get("idle_frames", 12)),
+                walk_frames=int(self.config.get("walk_frames", 24)), fps=fps,
+                character_id=shot["character_id"])
+            clips.append(Path(report["scene"]))
         check()
-        return Path(report["scene"])
+        if len(clips) == 1:
+            return clips[0]
+        listfile = root / "shots.txt"
+        listfile.write_text("".join(f"file '{Path(c).relative_to(root).as_posix()}'\n" for c in clips), encoding="utf-8")
+        target = root / "animation.mp4"
+        proc = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listfile),
+                               "-c", "copy", str(target)], capture_output=True, text=True,
+                              cwd=root)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise ProductionError(f"ANIMATION_CONCAT_FAILED: {proc.stderr[-200:]}")
+        return target
 
 def validate_png_artifacts(files: list[str], *, expect_frames: int | None = None,
 
