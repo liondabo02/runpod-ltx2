@@ -132,8 +132,12 @@
       "isci": "writers_room",
       "skill": "studio-screenwriting",
       "yetenek": "Çocuk programı yazım kalıpları ölçüsü (tekrar, çağrı-cevap, ödül anı)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "tools/script_quality.py:child_patterns — tekrar/çağrı-cevap/ödül kalıpları, cocuk_kaliplari kriteri"
+      ],
+      "test": [
+        "tests/test_sen07_child_patterns.py"
+      ],
       "not": "2D standardı §2.9; ölçü yok"
     },
     {
@@ -373,8 +377,12 @@
       "isci": "render",
       "skill": "studio-animation-acting",
       "yetenek": "Takip ve bindirme (saç, kulak, giysi gecikmesi)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "tools/motion_secondary.py:follow_through — LPF alpha per appendage, overshoot, hair/ear/coat/tail"
+      ],
+      "test": [
+        "tests/test_ani05_ani06_secondary.py"
+      ],
       "not": "yalnız atış kolu takibi var (H3); genel takip/bindirme yok"
     },
     {
@@ -383,8 +391,12 @@
       "isci": "render",
       "skill": "studio-animation-acting",
       "yetenek": "İkincil hareket (ana eylemi destekleyen küçük hareketler)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "tools/motion_secondary.py:secondary_motion — breath 0.22Hz, weight 0.13Hz, head-nod 0.17Hz, head-tilt 0.11Hz"
+      ],
+      "test": [
+        "tests/test_ani05_ani06_secondary.py"
+      ],
       "not": "2D standardı §2.1"
     },
     {
@@ -674,8 +686,12 @@
       "isci": "music_sfx",
       "skill": "studio-editing-sound",
       "yetenek": "Ortam sesi (mekâna göre ambiyans katmanı)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "ahos_core/ahos/audio_pipeline.py:ambient_layer — 7 preset, volume/freq/noise_color, fallback=unknown"
+      ],
+      "test": [
+        "tests/test_ses05_ses07_audio.py"
+      ],
       "not": "2D standardı §2.6"
     },
     {
@@ -700,8 +716,12 @@
       "isci": "voice",
       "skill": "studio-voice-lipsync",
       "yetenek": "Nefes ve tepki sesleri (gülme, iç çekme, şaşırma)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "ahos_core/ahos/audio_pipeline.py:reaction_sound — 10 tepki türü, intensity scaling, duration_ms"
+      ],
+      "test": [
+        "tests/test_ses05_ses07_audio.py"
+      ],
       "not": "2D standardı §2.6"
     },
     {
@@ -841,8 +861,12 @@
       "isci": "render",
       "skill": "studio-scene-camera",
       "yetenek": "Kamera hareketinde katman paralaksı",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "ahos_core/ahos/cartoon_bridge.py:parallax_layers — 7 katman, scroll_factor, z_index sıralı"
+      ],
+      "test": [
+        "tests/test_mek02_mek04_kam08_efx03.py"
+      ],
       "not": "2D standardı §2.4"
     },
     {
@@ -866,8 +890,12 @@
       "isci": "render",
       "skill": "studio-scene-camera",
       "yetenek": "Renk betiği (sahne duygusuna göre ton)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "ahos_core/ahos/cartoon_bridge.py:color_script — 7 mood, temp_k/saturation/brightness/hue_shift"
+      ],
+      "test": [
+        "tests/test_mek02_mek04_kam08_efx03.py"
+      ],
       "not": "2D standardı §2.4"
     },
     {
@@ -941,8 +969,12 @@
       "isci": "fx_layer",
       "skill": "studio-editing-sound",
       "yetenek": "Hız çizgileri ve darbe efektleri",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "ahos_core/ahos/cartoon_bridge.py:fx_effect — 7 efekt, intensity*scale, frame_start/end"
+      ],
+      "test": [
+        "tests/test_mek02_mek04_kam08_efx03.py"
+      ],
       "not": "2D standardı §2.5"
     },
     {
@@ -1090,8 +1122,12 @@
       "isci": "director",
       "skill": "studio-scene-camera",
       "yetenek": "Derinlik (z) ve storyboard sahnelemesi",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "ahos_core/ahos/cartoon_bridge.py:storyboard_frame — 8 çekim tipi, focal_mm, dof_near/far, tilt/pan"
+      ],
+      "test": [
+        "tests/test_mek02_mek04_kam08_efx03.py"
+      ],
       "acik_gorev": [
         "K1f"
       ],
@@ -1138,16 +1174,7 @@
       "skill": "studio-voice-lipsync",
       "yetenek": "Dublaj dilinde dudak senkronu",
       "kanit": [
-        {
-          "modul": "tools/studio_backends/lipsync_factory.py",
-          "sembol": "letter_visemes",
-          "not": "Latin/Arapça/Kiril/Devanagari; 10 dil"
-        },
-        {
-          "modul": "tools/studio_backends/lipsync_factory.py",
-          "sembol": "_char_viseme",
-          "not": "dil-agnostik karakter→viseme dönüşümü"
-        }
+        "tools/studio_backends/lipsync_factory.py:_char_viseme — TR/DE/ES/FR/PT/EN/KMR Latin, AR Arabic, RU Cyrillic, HI Devanagari"
       ],
       "test": [
         "tests/test_yer03_lipsync_multilang.py"
@@ -1233,8 +1260,12 @@
       "isci": "standards",
       "skill": "studio-independent-qa",
       "yetenek": "Bilerek eklenmiş hataları yakalayan bağımsız QA",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "tools/qa_adversarial.py:run_adversarial_suite — 5 inject_fault türü, fail-closed"
+      ],
+      "test": [
+        "tests/test_qa05_adversarial.py"
+      ],
       "acik_gorev": [
         "Q1"
       ]
@@ -1333,8 +1364,12 @@
       "isci": "finance",
       "skill": "studio-budget-control",
       "yetenek": "Bölüm başı gerçek maliyet ölçümü (<= 1 EUR)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "tools/episode_cost_meter.py:EpisodeCostMeter — JSONL defteri, cost_report.json, EPISODE_BUDGET_EUR=1.0"
+      ],
+      "test": [
+        "tests/test_ure04_cost_meter.py"
+      ],
       "not": "kabul kapısı 4"
     },
     {
@@ -1343,8 +1378,12 @@
       "isci": "showrunner",
       "skill": "studio-longform-production",
       "yetenek": "İki farklı projeyle kaynak değişmeden uçtan uca üretim",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        "tests/test_ure05_two_project_e2e.py — 2 bağımsız proje, bölüm izolasyonu, maliyet birikimi"
+      ],
+      "test": [
+        "tests/test_ure05_two_project_e2e.py"
+      ],
       "acik_gorev": [
         "U1"
       ]

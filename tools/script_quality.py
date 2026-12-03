@@ -196,6 +196,106 @@ def emotion_curve(beats):
                    {"valence_range": round(span, 3), "peak_late": late})
 
 
+# --- SEN-07: Çocuk programı yazım kalıpları ---
+
+CHILD_AGE_MAX   = 10    # bu yaşın altı için kalıplar ölçülür
+REPEAT_MIN      = 2     # aynı anahtar ifade kaç kez geçmeli
+CALL_RESP_MIN   = 1     # kaç çağrı-cevap çifti beklenir
+REWARD_MIN      = 1     # kaç ödül anı beklenir
+
+
+def _child_eligible(bible, fmt):
+    """Hedef kitle çocuksa True; veri yoksa None (ölçülemiyor)."""
+    age = None
+    for key in ("age_band", "target_age", "kitle_yasi"):
+        v = (bible or {}).get(key) or (fmt or {}).get(key)
+        if v is not None:
+            try:
+                age = int(re.sub(r"[^0-9].*$", "", str(v).split("-")[0]))
+            except ValueError:
+                pass
+            break
+    if age is None:
+        return None
+    return age <= CHILD_AGE_MAX
+
+
+def child_patterns(beats, bible=None, fmt=None):
+    """SEN-07: Tekrar, çağrı-cevap ve ödül anı ölçümü (çocuk programı).
+
+    Ölçüm yalnız hedef kitle ≤10 olduğunda yapılır.
+    - Tekrar: 'motif' etiketli vuruşlar veya ilk 5 harfi eşleşen eylem/diyalog ≥2 kez
+    - Çağrı-cevap: '?' ile biten replik ardından başka karakterin konuşması
+    - Ödül anı: 'başardı / kazandı / yaşasın / aferin / sevinç / kutla' gibi anahtar kelime
+    """
+    eligible = _child_eligible(bible, fmt)
+    if eligible is None:
+        return _na("OLCULEMEDI", "hedef kitle yaşı bilinmiyor (age_band/target_age/kitle_yasi)")
+    if not eligible:
+        return _na("UYGULANMAZ", "hedef kitle 10 yaş üstü (çocuk kalıpları uygulanmaz)")
+
+    beats = beats or []
+    if len(beats) < MIN_BEATS:
+        return _na("OLCULEMEDI", "vuruş sayısı yetersiz (%d < %d)" % (len(beats), MIN_BEATS))
+
+    problems, data = [], {}
+
+    # 1. Tekrar (motif ya da eylem/diyalog kökü)
+    motif_count = sum(1 for b in beats if "motif" in str(b.get("tags", "") or "").lower())
+    stem_actions = [_words(b.get("action", ""))[:3] for b in beats]
+    stem_lines   = [tuple(_words(b.get("dialogue", ""))[:3]) for b in beats]
+    action_repeats = sum(1 for i, a in enumerate(stem_actions) if a and stem_actions.count(a) >= REPEAT_MIN and stem_actions.index(a) == i)
+    line_repeats   = sum(1 for i, l in enumerate(stem_lines)   if l and stem_lines.count(l)   >= REPEAT_MIN and stem_lines.index(l)   == i)
+    total_repeats  = motif_count + action_repeats + line_repeats
+    data["motif_beats"]    = motif_count
+    data["action_repeats"] = action_repeats
+    data["line_repeats"]   = line_repeats
+    if total_repeats < REPEAT_MIN:
+        problems.append("kasıtlı tekrar yok (çocuk için öğretici tekrar gerekir)")
+
+    # 2. Çağrı-cevap: soru repliği + ardından başka karakter
+    call_resp = 0
+    all_lines = []
+    for b in beats:
+        dl = str(b.get("dialogue", "") or "")
+        for part in dl.replace("\n", " | ").split(" | "):
+            part = part.strip()
+            if ":" in part:
+                who, text = part.split(":", 1)
+                all_lines.append((who.strip(), text.strip()))
+            elif part:
+                all_lines.append(("", part))
+    for idx, (who, text) in enumerate(all_lines[:-1]):
+        # Soru işareti metnin herhangi bir yerinde olabilir
+        if "?" in text:
+            nxt_who = all_lines[idx + 1][0]
+            if nxt_who and nxt_who != who:
+                call_resp += 1
+    # Ayrıca: tek dialogue alanında birden fazla konuşan ve soru varsa
+    for b in beats:
+        dl = str(b.get("dialogue", "") or "")
+        speakers = re.findall(r'([A-ZÇĞİÖŞÜa-zçğışöşü][^:]{0,20}):', dl)
+        if len(set(speakers)) >= 2 and "?" in dl:
+            call_resp += 1
+    data["call_response_count"] = call_resp
+    if call_resp < CALL_RESP_MIN:
+        problems.append("çağrı-cevap yok (soru → başka karakter yanıtı)")
+
+    # 3. Ödül anı: sevinç/kutlama/başarı anahtar kelimeleri
+    REWARD_KW = {"başardı", "kazandı", "yaşasın", "aferin", "harika", "bravo",
+                 "kutla", "sevinç", "gurur", "tebrik", "oldu", "yaptık", "muhteşem"}
+    reward_beats = [i for i, b in enumerate(beats)
+                    if any(kw in _words(b.get("action", "") + " " + str(b.get("dialogue", "") or ""))
+                           for kw in REWARD_KW)]
+    data["reward_beat_count"] = len(reward_beats)
+    if len(reward_beats) < REWARD_MIN:
+        problems.append("ödül/kutlama anı yok (çocuk motivasyonu için gerekli)")
+
+    ok = not problems
+    score = 10 - 3 * len(problems)
+    return _result(score, ok, "; ".join(problems), reward_beats, data)
+
+
 def evaluate(beats, bible=None, fmt=None):
     """Rubrik raporu. Girdi değiştirilmez."""
     beats = [b for b in (beats or []) if isinstance(b, dict)]
@@ -204,7 +304,8 @@ def evaluate(beats, bible=None, fmt=None):
     chars = {c["id"]: c for c in (bible or {}).get("characters", []) or [] if c.get("id")}
     lines = _lines(beats, chars or None)
     quiet = bool(fmt) and any(r.get("tur") == "diyalog_orani" and r.get("max", 1) <= 0.3 for r in fmt.get("kurallar", []))
-    crit = {"tekrar_eylem": repeated_actions(beats), "bag_kurma": callbacks(beats, bible), "duygu_egrisi": emotion_curve(beats)}
+    crit = {"tekrar_eylem": repeated_actions(beats), "bag_kurma": callbacks(beats, bible), "duygu_egrisi": emotion_curve(beats),
+             "cocuk_kaliplari": child_patterns(beats, bible, fmt)}
     for key, fn in (("tekrar_replik", lambda: repeated_lines(beats, lines, fmt)), ("ses_dagilimi", lambda: voice_balance(beats, lines)),
                     ("replik_uzunlugu", lambda: line_length(lines, audience_age(bible, fmt)))):
         crit[key] = _na("UYGULANMAZ", "az diyaloglu tür (formül)") if quiet else fn()

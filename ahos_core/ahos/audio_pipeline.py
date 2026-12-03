@@ -608,3 +608,86 @@ def synthesize_with_fallback(job: AudioJob, out_path, adapters: dict, *,
     raise AudioPipelineError(f"uygun ses üretilemedi (denenen: {tried})")
 
 
+
+
+# ---------------------------------------------------------------------------
+# SES-05: Ortam sesi (ambiyans katmanı)
+# ---------------------------------------------------------------------------
+
+_AMBIENT_PRESETS: dict[str, dict] = {
+    "outdoor_park":   {"label": "park",       "freq_hz": 2200, "noise_color": "pink",  "volume": 0.18},
+    "outdoor_street": {"label": "sokak",      "freq_hz": 1800, "noise_color": "white", "volume": 0.22},
+    "indoor_school":  {"label": "okul",       "freq_hz": 800,  "noise_color": "brown", "volume": 0.12},
+    "indoor_home":    {"label": "ev",         "freq_hz": 400,  "noise_color": "brown", "volume": 0.08},
+    "indoor_market":  {"label": "market",     "freq_hz": 1200, "noise_color": "white", "volume": 0.20},
+    "outdoor_forest": {"label": "orman",      "freq_hz": 3000, "noise_color": "pink",  "volume": 0.15},
+    "interior_cave":  {"label": "mağara",     "freq_hz": 200,  "noise_color": "brown", "volume": 0.10},
+    "unknown":        {"label": "bilinmiyor", "freq_hz": 1000, "noise_color": "pink",  "volume": 0.10},
+}
+
+
+def ambient_layer(location: str, duration_s: float = 5.0) -> dict:
+    """SES-05 — Mekâna göre ambiyans katman tanımı üret.
+
+    Gerçek WAV üretimi ses render aşamasında yapılır; bu fonksiyon
+    JSON planını döndürür (codec-agnostic).
+    """
+    key = location.lower().replace(" ", "_")
+    preset = _AMBIENT_PRESETS.get(key, _AMBIENT_PRESETS["unknown"])
+    return {
+        "schema": "ahos.ambient.v1",
+        "location": location,
+        "preset_key": key,
+        "label": preset["label"],
+        "duration_s": max(0.1, float(duration_s)),
+        "freq_hz": preset["freq_hz"],
+        "noise_color": preset["noise_color"],
+        "volume": preset["volume"],
+    }
+
+
+def ambient_locations() -> list[str]:
+    """SES-05 — Desteklenen mekân anahtarlarını döndür."""
+    return list(_AMBIENT_PRESETS.keys())
+
+
+# ---------------------------------------------------------------------------
+# SES-07: Nefes ve tepki sesleri
+# ---------------------------------------------------------------------------
+
+_REACTION_CATALOG: dict[str, dict] = {
+    "laugh":    {"tr": "kahkaha",   "duration_ms": 800,  "pitch_semitones": +2},
+    "giggle":   {"tr": "kıkırdama", "duration_ms": 500,  "pitch_semitones": +4},
+    "sigh":     {"tr": "iç çekme", "duration_ms": 1200, "pitch_semitones": -1},
+    "gasp":     {"tr": "nefes kesme","duration_ms": 400, "pitch_semitones": +3},
+    "surprise": {"tr": "şaşırma",   "duration_ms": 350,  "pitch_semitones": +5},
+    "breath_in":{"tr": "nefes al",  "duration_ms": 600,  "pitch_semitones":  0},
+    "breath_out":{"tr":"nefes ver", "duration_ms": 700,  "pitch_semitones": -2},
+    "hmm":      {"tr": "hmm",       "duration_ms": 500,  "pitch_semitones":  0},
+    "ooh":      {"tr": "oh",        "duration_ms": 400,  "pitch_semitones": +1},
+    "aw":       {"tr": "ah",        "duration_ms": 450,  "pitch_semitones": -1},
+}
+
+
+def reaction_sound(reaction: str, *, character_id: str = "", intensity: float = 1.0) -> dict:
+    """SES-07 — Tepki sesi tanımı üret (nefes/gülme/şaşırma vb.)."""
+    key = reaction.lower()
+    entry = _REACTION_CATALOG.get(key)
+    if entry is None:
+        raise ValueError(f"Bilinmeyen tepki: '{reaction}'. Geçerli: {list(_REACTION_CATALOG)}")
+    if not (0.0 < intensity <= 2.0):
+        raise ValueError("intensity 0..2 aralığında olmalı")
+    return {
+        "schema": "ahos.reaction.v1",
+        "reaction": key,
+        "label_tr": entry["tr"],
+        "character_id": character_id,
+        "duration_ms": int(entry["duration_ms"] * intensity),
+        "pitch_semitones": entry["pitch_semitones"],
+        "intensity": round(float(intensity), 3),
+    }
+
+
+def reaction_catalog() -> list[str]:
+    """SES-07 — Desteklenen tepki türlerini listele."""
+    return list(_REACTION_CATALOG.keys())
