@@ -1,10 +1,13 @@
-"""AHOS Lip-Sync Factory v0.1 — word-aligned viseme timeline from a WAV.
+"""AHOS Lip-Sync Factory v0.2 — word-aligned viseme timeline from a WAV.
 
     python lipsync_factory.py --wav speech.wav --out visemes.json [--language tr]
 
 WAV -> faster-whisper word timestamps -> heuristic viseme classes -> 24 fps mouth
-curve. Word alignment + phonetic heuristics (not a forced phoneme aligner); every
-gate is measured on the produced file.
+curve. Supports Latin (tr/de/es/fr/pt/en/kmr), Arabic (ar), Cyrillic (ru),
+Devanagari (hi). Word alignment + phonetic heuristics (not a forced phoneme
+aligner); every gate is measured on the produced file.
+
+YER-03: Dublaj dilinde dudak senkronu — 10 dil desteği.
 """
 import argparse
 import json
@@ -14,35 +17,125 @@ import wave
 
 FPS = 24.0
 
-VOWELS = {"a": "AA", "â": "AA", "e": "EE", "ê": "EE", "i": "IH", "ı": "IH",
-          "î": "IH", "o": "OH", "ö": "OH", "u": "OU", "û": "OU"}
-BILABIAL = set("mbp")
-LABIODENTAL = set("fv")
-SIBILANT = set("szşcçj")
-LIQUID = set("lr")
-NASAL = set("nñ")
+# --- Latin (TR/DE/ES/FR/PT/EN/KMR) ---
+_VOWELS_LAT = {
+    "a": "AA", "â": "AA", "ä": "AA", "á": "AA", "à": "AA", "ã": "AA",
+    "e": "EE", "ê": "EE", "é": "EE", "è": "EE", "ë": "EE",
+    "i": "IH", "ı": "IH", "î": "IH", "í": "IH", "ì": "IH", "ï": "IH",
+    "o": "OH", "ö": "OH", "ô": "OH", "ó": "OH", "ò": "OH", "õ": "OH",
+    "u": "OU", "ü": "OU", "û": "OU", "ú": "OU", "ù": "OU",
+    "y": "IH",
+}
+_BILABIAL_LAT = set("mbpß")
+_LABIODENT_LAT = set("fvw")
+_SIBILANT_LAT = set("szşcçjxžšś")
+_LIQUID_LAT = frozenset({"l", "r"})
+_NASAL_LAT = set("nñng")
+
+# --- Arabic ---
+_VOWEL_AR = set("اوياأإآءئؤ")  # long vowels + alif variants
+_BILABIAL_AR = set("بمپ")
+_LABIODENT_AR = set("فو")
+_SIBILANT_AR = set("سزشجصضظ")
+_LIQUID_AR = frozenset({"ل", "ر"})
+_NASAL_AR = set("نم")
+
+# --- Cyrillic (Russian) ---
+_VOWEL_CYR = set("аеёиоуыэюя")
+_BILABIAL_CYR = set("бпм")
+_LABIODENT_CYR = set("вф")
+_SIBILANT_CYR = set("зсжшщцч")
+_LIQUID_CYR = frozenset({"л", "р"})
+_NASAL_CYR = set("нм")
+
+# --- Devanagari (Hindi) ---
+_VOWEL_DEV = set("अआइईउऊएऐओऔ")
+_VOWEL_MARK_DEV = set("ािीुूेैोौ")
+_BILABIAL_DEV = set("पफबभम")
+_LABIODENT_DEV = set("वफ")
+_SIBILANT_DEV = set("सशषजझ")
+_LIQUID_DEV = frozenset({"ल", "र"})
+_NASAL_DEV = set("नमणञङ")
 
 
-def letter_visemes(word):
-    glyphs = [ch for ch in word.lower() if ch.isalpha()]
+def _char_viseme(ch: str) -> str:
+    c = ch.lower()
+    # Latin
+    if c in _BILABIAL_LAT:
+        return "MBP"
+    if c in _LABIODENT_LAT:
+        return "FV"
+    if c in _SIBILANT_LAT:
+        return "SZ"
+    if c in _LIQUID_LAT:
+        return "LL" if c == "l" else "RR"
+    if c in _NASAL_LAT:
+        return "NN"
+    if c in _VOWELS_LAT:
+        return _VOWELS_LAT[c]
+    # Arabic
+    if ch in _VOWEL_AR:
+        return "AA" if ch == "ا" else ("OU" if ch == "و" else "EE")
+    if ch in _BILABIAL_AR:
+        return "MBP"
+    if ch in _LABIODENT_AR:
+        return "FV"
+    if ch in _SIBILANT_AR:
+        return "SZ"
+    if ch in _LIQUID_AR:
+        return "LL" if ch == "ل" else "RR"
+    if ch in _NASAL_AR:
+        return "NN"
+    # Cyrillic
+    if c in _VOWEL_CYR:
+        if c in "аяэ":
+            return "AA"
+        if c in "еёи":
+            return "EE"
+        if c in "о":
+            return "OH"
+        if c in "уюы":
+            return "OU"
+        return "IH"
+    if c in _BILABIAL_CYR:
+        return "MBP"
+    if c in _LABIODENT_CYR:
+        return "FV"
+    if c in _SIBILANT_CYR:
+        return "SZ"
+    if c in _LIQUID_CYR:
+        return "LL" if c == "л" else "RR"
+    if c in _NASAL_CYR:
+        return "NN"
+    # Devanagari
+    if ch in _VOWEL_DEV or ch in _VOWEL_MARK_DEV:
+        if ch in "इईिी":
+            return "EE"
+        if ch in "उऊुू":
+            return "OU"
+        if ch in "एेऐै":
+            return "EE"
+        if ch in "ओोऔौ":
+            return "OH"
+        return "AA"
+    if ch in _BILABIAL_DEV:
+        return "MBP"
+    if ch in _LABIODENT_DEV:
+        return "FV"
+    if ch in _SIBILANT_DEV:
+        return "SZ"
+    if ch in _LIQUID_DEV:
+        return "LL" if ch == "ल" else "RR"
+    if ch in _NASAL_DEV:
+        return "NN"
+    return "N"
+
+
+def letter_visemes(word: str) -> list:
+    glyphs = [ch for ch in word if ch.isalpha()]
     if not glyphs:
         return ["N"]
-    out = []
-    for ch in glyphs:
-        if ch in BILABIAL:
-            out.append("MBP")
-        elif ch in LABIODENTAL:
-            out.append("FV")
-        elif ch in SIBILANT:
-            out.append("SZ")
-        elif ch in LIQUID:
-            out.append("LL" if ch == "l" else "RR")
-        elif ch in NASAL:
-            out.append("NN")
-        elif ch in VOWELS:
-            out.append(VOWELS[ch])
-        else:
-            out.append("N")
+    out = [_char_viseme(ch) for ch in glyphs]
     collapsed = []
     for viseme in out:
         if not collapsed or collapsed[-1] != viseme:
@@ -146,4 +239,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-
