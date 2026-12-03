@@ -61,3 +61,6 @@ out/piper_real/
 voice_source/
 *.voice_source.wav
 models/hf/
+
+# Runtime kuyruk ve olay dosyaları
+studio/queue/
