@@ -83,19 +83,22 @@ def load_layers(path: str | Path, rig: Rig2D, *, base_dir: str | Path | None = N
     return sorted(layers, key=lambda l: l.z)
 
 
-def test_puppet(character_id: str = "TEST-PUPPET") -> tuple[Rig2D, list[Layer]]:
-    """Sentetik puppet: motor matematiğini görünür kılar, gerçek karakter değildir."""
+def test_puppet(character_id: str = "TEST-PUPPET", scale: float = 1.0) -> tuple[Rig2D, list[Layer]]:
+    """Sentetik puppet; `scale` ile **kadraj ölçeği** (genel/orta/yakın plan) ayarlanır."""
     rig = Rig2D.standard(character_id)
+
+    def _s(value: float) -> float:
+        return value * float(scale)
     layers = [
-        Layer("torso", "torso", "rect", (90, 120, 200), (120, 150), (0, 24), z=1),
-        Layer("head", "head", "ellipse", (240, 200, 170), (104, 104), (0, -80), z=2),
-        Layer("arm.L", "shoulder.L", "rect", (90, 120, 200), (26, 112), (-78, 8), z=2),
-        Layer("arm.R", "shoulder.R", "rect", (90, 120, 200), (26, 112), (78, 8), z=2),
-        Layer("leg.L", "hip.L", "rect", (60, 80, 150), (30, 120), (-32, 84), z=1),
-        Layer("leg.R", "hip.R", "rect", (60, 80, 150), (30, 120), (32, 84), z=1),
-        Layer("eye.L", "eye.blink.L", "ellipse", (30, 30, 30), (20, 28), (-26, -92), z=3),
-        Layer("eye.R", "eye.blink.R", "ellipse", (30, 30, 30), (20, 28), (26, -92), z=3),
-        Layer("mouth", "mouth", "mouth", (140, 40, 40), (52, 14), (0, -46), z=4),
+        Layer("torso", "torso", "rect", (90, 120, 200), (_s(120), _s(150)), (0, _s(24)), z=1),
+        Layer("head", "head", "ellipse", (240, 200, 170), (_s(104), _s(104)), (0, _s(-80)), z=2),
+        Layer("arm.L", "shoulder.L", "rect", (90, 120, 200), (_s(26), _s(112)), (_s(-78), _s(8)), z=2),
+        Layer("arm.R", "shoulder.R", "rect", (90, 120, 200), (_s(26), _s(112)), (_s(78), _s(8)), z=2),
+        Layer("leg.L", "hip.L", "rect", (60, 80, 150), (_s(30), _s(120)), (_s(-32), _s(84)), z=1),
+        Layer("leg.R", "hip.R", "rect", (60, 80, 150), (_s(30), _s(120)), (_s(32), _s(84)), z=1),
+        Layer("eye.L", "eye.blink.L", "ellipse", (30, 30, 30), (_s(20), _s(28)), (_s(-26), _s(-92)), z=3),
+        Layer("eye.R", "eye.blink.R", "ellipse", (30, 30, 30), (_s(20), _s(28)), (_s(26), _s(-92)), z=3),
+        Layer("mouth", "mouth", "mouth", (140, 40, 40), (_s(52), _s(14)), (0, _s(-46)), z=4),
     ]
     return rig, layers
 
@@ -154,7 +157,7 @@ def _diff_ratio(first: Image.Image, second: Image.Image) -> float:
 
 
 def render_action(rig: Rig2D, action, layers: list[Layer], out_dir: str | Path,
-                  *, frames: int = 24, size=(240, 320)) -> dict:
+                  *, frames: int = 24, size=(240, 320), background=None) -> dict:
     """Eylemi `frames` PNG kareye döker; görünür hareket oranını ölçer."""
     target = Path(out_dir)
     target.mkdir(parents=True, exist_ok=True)
@@ -162,7 +165,7 @@ def render_action(rig: Rig2D, action, layers: list[Layer], out_dir: str | Path,
     for index in range(frames):
         t = action.duration * index / max(1, frames - 1)
         action.apply(rig, t)
-        image = render_frame(rig, layers, size=size)
+        image = render_frame(rig, layers, size=size, background=background) if background else render_frame(rig, layers, size=size)
         image.save(target / f"{action.id}-{index:03d}.png")
         images.append(image)
     diffs = [_diff_ratio(images[i], images[i - 1]) for i in range(1, len(images))]
@@ -185,7 +188,7 @@ def render_mouth(rig: Rig2D, cues: list[dict], layers: list[Layer], out_dir: str
     images = []
     for index, value in enumerate(track):
         rig.set("mouth", value)
-        image = render_frame(rig, layers, size=size)
+        image = render_frame(rig, layers, size=size, background=background) if background else render_frame(rig, layers, size=size)
         image.save(target / f"mouth-{index:03d}.png")
         images.append(image)
     diffs = [_diff_ratio(images[i], images[i - 1]) for i in range(1, len(images))]

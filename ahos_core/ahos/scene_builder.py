@@ -97,13 +97,13 @@ def build_talking_scene(text: str, out_dir: str | Path, *,
     """3 planlı konuşan sahne: idle → konuşma (TTS) → walk; ses konuşma çekimine yerleşir."""
     root = Path(out_dir)
     root.mkdir(parents=True, exist_ok=True)
-    speaking = speaking_shot(text, root / "speaking", character_id=character_id,
+    speaking = speaking_shot(text, root / "speaking", character_id=character_id, background=(58, 76, 104),
                              language=language, fps=fps, canvas=canvas)
     # Konuşma çekiminin **sessiz** kopyası zaman çizelgesine girer (ses sonradan eklenir).
     speaking_frames = [str(p) for p in sorted((root / "speaking" / "frames").glob("*.png"))]
     silent_speech = make_video(speaking_frames, root / "speech-silent.mp4", fps=fps)
-    idle = {"id": "sh1", "action": "idle", "frames": idle_frames}
-    walk = {"id": "sh3", "action": "walk", "frames": walk_frames}
+    idle = {"id": "sh1", "action": "idle", "frames": idle_frames, "scale": 1.0, "background": (246, 232, 200)}
+    walk = {"id": "sh3", "action": "walk", "frames": walk_frames, "scale": 0.82, "background": (36, 92, 78)}
     idle_report = build_multishot_scene([idle], root / "idle", fps=fps, canvas=canvas)
     walk_report = build_multishot_scene([walk], root / "walk", fps=fps, canvas=canvas)
     clips = [idle_report["shots"][0]["video"], silent_speech["video"],
@@ -124,8 +124,8 @@ def build_talking_scene(text: str, out_dir: str | Path, *,
     offset = idle_seconds
     final = root / "talking-scene.mp4"
     last = ""
-    for extra in (["-c:v", "copy", "-c:a", "aac", "-strict", "-2", "-shortest"],
-                  ["-c:v", "copy", "-c:a", "libmp3lame", "-shortest"]):
+    for extra in (["-c:v", "copy", "-c:a", "aac", "-strict", "-2"],
+                  ["-c:v", "copy", "-c:a", "libmp3lame"]):
         mux = subprocess.run(["ffmpeg", "-y", "-i", str(scene),
                               "-itsoffset", f"{offset}", "-i", speaking["wav"], *extra,
                               str(final)], capture_output=True, text=True)
@@ -170,10 +170,10 @@ def build_multishot_scene(shots: list[dict], out_dir: str | Path, *,
     root.mkdir(parents=True, exist_ok=True)
     clips: list[dict] = []
     for index, shot in enumerate(shots):
-        rig, layers = RR.test_puppet(shot.get("character", "TEST-PUPPET"))
+        rig, layers = RR.test_puppet(shot.get("character", "TEST-PUPPET"), scale=float(shot.get("scale", 1.0)))
         action = R.builtin_actions()[shot["action"]]
         frames_dir = root / f"shot{index}"
-        RR.render_action(rig, action, layers, frames_dir, frames=shot["frames"], size=canvas)
+        RR.render_action(rig, action, layers, frames_dir, frames=shot["frames"], size=canvas, background=shot.get("background"))
         files = [str(p) for p in sorted(frames_dir.glob("*.png"))]
         clip = make_video(files, root / f"shot{index}.mp4", fps=fps)
         clips.append({"id": shot.get("id", f"shot{index}"), "action": shot["action"],
@@ -233,7 +233,8 @@ def joint_metrics(rig: R.Rig2D, action: R.Action, *, fps: int = 24, jump_limit: 
 
 
 def speaking_shot(text: str, out_dir: str | Path, *, character_id: str = "TEST-PUPPET",
-                  language: str = "tr", fps: int = 24, canvas: tuple[int, int] = CANVAS) -> dict:
+                  language: str = "tr", fps: int = 24, canvas: tuple[int, int] = CANVAS,
+                  framing_scale: float = 1.25, background=None) -> dict:
     """Konuşan çekim: gerçek TTS → Rhubarb cue → ağız kareleri → sesli mp4.
 
     Sahne süresi WAV süresinden türetilir; ses kesilmez (frame sayısı wav'a göre).
@@ -255,7 +256,32 @@ def speaking_shot(text: str, out_dir: str | Path, *, character_id: str = "TEST-P
     # Video sesi KAPSAMALI: yuvarlama sesin son 20 ms'ini kesebiliyordu -> ceil.
     frames_needed = max(2, int(_math.ceil(seconds * fps)))
     rig, layers = RR.test_puppet(character_id)
-    mouth = RR.render_mouth(rig, cues, layers, root / "frames", fps=fps, size=canvas)
+    # Doğal konuşma hareketi: viseme + baş/gövde ağırlığı, jest, göz kırpma (kamera sabit).
+    from .rig2d import mouth_track as _mouth_track
+
+    track = _mouth_track(cues, fps)
+    frames_dir = root / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    changes = 0
+    previous_value = None
+    for index, value in enumerate(track):
+        t = index / fps
+        rig.set("mouth", value)
+        rig.set("torso", 3.0 * _math.sin(2 * _math.pi * 0.45 * t))
+        rig.set("neck", -1.0 * _math.sin(2 * _math.pi * 0.45 * t + 0.6))
+        rig.set("head", 1.8 * _math.sin(2 * _math.pi * 0.33 * t + 1.1) + 2.2 * value)
+        rig.set("brow.L", 0.45 * value)
+        rig.set("brow.R", 0.45 * value)
+        rig.set("shoulder.R", 14.0 * max(0.0, value - 0.3) + 3.0 * _math.sin(2 * _math.pi * 0.3 * t))
+        blink = 1.0 if index % max(1, fps * 3) == 0 else 0.0
+        rig.set("eye.blink.L", blink)
+        rig.set("eye.blink.R", blink)
+        (RR.render_frame(rig, layers, size=canvas, background=background) if background else RR.render_frame(rig, layers, size=canvas)).save(frames_dir / f"mouth-{index:03d}.png")
+        if previous_value is not None and abs(value - previous_value) > 1e-6:
+            changes += 1
+        previous_value = value
+    mouth = {"frames": len(track), "visible_changes": changes,
+             "final": round(track[-1], 4) if track else 0.0}
     files = [str(p) for p in sorted((root / "frames").glob("*.png"))]
     # Ses kesilmesin / uzamasın: kare sayısı WAV süresine (±1 kare) eşitlenir.
     if files:
@@ -294,8 +320,8 @@ def mux_audio(scene: str | Path, wav: str | Path, out: str | Path) -> dict:
     """Sahneye gerçek ses akışı ekler (aac strict / mp3 yedeği)."""
     target = Path(out)
     last = ""
-    for extra in (["-c:v", "copy", "-c:a", "aac", "-strict", "-2", "-shortest"],
-                  ["-c:v", "copy", "-c:a", "libmp3lame", "-shortest"]):
+    for extra in (["-c:v", "copy", "-c:a", "aac", "-strict", "-2"],
+                  ["-c:v", "copy", "-c:a", "libmp3lame"]):
         proc = subprocess.run(["ffmpeg", "-y", "-i", str(scene), "-i", str(wav), *extra,
                                str(target)], capture_output=True, text=True)
         if target.is_file() and target.stat().st_size > 0:
