@@ -106,7 +106,15 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
     elif kind=='shots':
         story=json.loads((root/'story/story.json').read_text(encoding='utf-8'));art=json.loads((root/'art/art.json').read_text(encoding='utf-8'))
         if len(art['images'])!=len(story['scenes']):raise BackendUnavailable('Her sahne için görsel yok')
-        dump(folder/'shots.json',dict(shots=[dict(scene_id=s['scene_id'],action=s['action_summary'],visual_asset=art['images'][i],duration_seconds=s['duration_seconds']) for i,s in enumerate(story['scenes'])]))
+        shots_list=[]
+        for i,s in enumerate(story['scenes']):
+            dialogue=s.get('dialogue') or []
+            text=' '.join(str(d.get('text','')).strip() for d in dialogue).strip()
+            speaker=(dialogue[0].get('speaker_character_id') if dialogue else '') or ''
+            shots_list.append(dict(scene_id=s['scene_id'],action=s['action_summary'],
+                visual_asset=art['images'][i],duration_seconds=s['duration_seconds'],
+                text=text,character_id=speaker,language=task['language']))
+        dump(folder/'shots.json',dict(shots=shots_list))
     elif kind=='voice':
         story=json.loads((root/'story/story.json').read_text(encoding='utf-8'));voices=[]
         bank=config.get('voices',{})

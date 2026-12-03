@@ -52,6 +52,15 @@ def test_missing_fields_raise_explicit_errors(tmp_path):
         backend.produce("audio", ONE, tmp_path / "e4", lambda: None)
 
 
+def test_runtime_shots_carry_speech_and_character():
+    """studio_runtime shots.json'a text/character_id/language yazmalı (backend sözleşmesi)."""
+    source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_runtime.py").read_text(
+        encoding="utf-8")
+    assert "shots_list.append" in source
+    assert "text=text,character_id=speaker,language=task['language']" in source
+    assert "visual_asset=art['images'][i]" in source
+
+
 def test_runtime_animation_stage_is_config_gated():
     source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_runtime.py").read_text(
         encoding="utf-8")
