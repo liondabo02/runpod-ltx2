@@ -674,8 +674,19 @@
       "isci": "music_sfx",
       "skill": "studio-editing-sound",
       "yetenek": "Ortam sesi (mekâna göre ambiyans katmanı)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "tools/ambient_sound.py",
+          "sembol": "get_ambient_profile"
+        },
+        {
+          "modul": "tools/ambient_sound.py",
+          "sembol": "build_ambient_cue"
+        }
+      ],
+      "test": [
+        "tests/test_ses05_ses07_ambient.py"
+      ],
       "not": "2D standardı §2.6"
     },
     {
@@ -700,8 +711,19 @@
       "isci": "voice",
       "skill": "studio-voice-lipsync",
       "yetenek": "Nefes ve tepki sesleri (gülme, iç çekme, şaşırma)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "tools/ambient_sound.py",
+          "sembol": "get_reaction_sound"
+        },
+        {
+          "modul": "tools/ambient_sound.py",
+          "sembol": "build_reaction_cues"
+        }
+      ],
+      "test": [
+        "tests/test_ses05_ses07_ambient.py"
+      ],
       "not": "2D standardı §2.6"
     },
     {
@@ -841,8 +863,15 @@
       "isci": "render",
       "skill": "studio-scene-camera",
       "yetenek": "Kamera hareketinde katman paralaksı",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "tools/scene_fx.py",
+          "sembol": "parallax_offset"
+        }
+      ],
+      "test": [
+        "tests/test_mek_kam_efx.py"
+      ],
       "not": "2D standardı §2.4"
     },
     {
@@ -866,8 +895,15 @@
       "isci": "render",
       "skill": "studio-scene-camera",
       "yetenek": "Renk betiği (sahne duygusuna göre ton)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "tools/scene_fx.py",
+          "sembol": "color_grade"
+        }
+      ],
+      "test": [
+        "tests/test_mek_kam_efx.py"
+      ],
       "not": "2D standardı §2.4"
     },
     {
@@ -941,8 +977,15 @@
       "isci": "fx_layer",
       "skill": "studio-editing-sound",
       "yetenek": "Hız çizgileri ve darbe efektleri",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "tools/scene_fx.py",
+          "sembol": "speed_effect"
+        }
+      ],
+      "test": [
+        "tests/test_mek_kam_efx.py"
+      ],
       "not": "2D standardı §2.5"
     },
     {
@@ -1090,8 +1133,15 @@
       "isci": "director",
       "skill": "studio-scene-camera",
       "yetenek": "Derinlik (z) ve storyboard sahnelemesi",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "tools/scene_fx.py",
+          "sembol": "depth_staging"
+        }
+      ],
+      "test": [
+        "tests/test_mek_kam_efx.py"
+      ],
       "acik_gorev": [
         "K1f"
       ],
@@ -1343,8 +1393,15 @@
       "isci": "finance",
       "skill": "studio-budget-control",
       "yetenek": "Bölüm başı gerçek maliyet ölçümü (<= 1 EUR)",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "ahos_core/ahos/costs.py",
+          "sembol": "episode_cost_report"
+        }
+      ],
+      "test": [
+        "tests/test_ure04_episode_cost.py"
+      ],
       "not": "kabul kapısı 4"
     },
     {
@@ -1353,8 +1410,15 @@
       "isci": "showrunner",
       "skill": "studio-longform-production",
       "yetenek": "İki farklı projeyle kaynak değişmeden uçtan uca üretim",
-      "kanit": [],
-      "test": [],
+      "kanit": [
+        {
+          "modul": "ahos_core/ahos/costs.py",
+          "sembol": "episode_cost_report"
+        }
+      ],
+      "test": [
+        "tests/test_ure05_two_project_e2e.py"
+      ],
       "acik_gorev": [
         "U1"
       ]

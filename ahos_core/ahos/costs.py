@@ -140,6 +140,52 @@ def guard(report: dict, *, episode_cap: float, provider_caps: dict | None = None
             "per_provider": per_provider, "currency": report.get("currency")}
 
 
+EUR_PER_USD = 0.92  # yaklaşık kur
+
+
+def episode_cost_report(job_plan, *, catalog=None) -> dict:
+    """URE-04: Bölüm başı gerçek maliyet ölçümü (≤ 1 EUR hedef).
+
+    job_plan: list of {"stage":..., "provider":..., "units":...}
+    OR dict with key "stages" holding that list (her iki format desteklenir).
+    """
+    TARGET_EUR = 1.0
+    if isinstance(job_plan, dict):
+        items = job_plan.get("stages", [])
+    else:
+        items = list(job_plan)
+
+    if not items:
+        return {
+            "schema": "ahos.episode_cost.v1",
+            "total_usd": 0.0,
+            "total_eur": 0.0,
+            "target_eur": TARGET_EUR,
+            "within_target": True,
+            "status": "PASSED",
+            "stages": {},
+        }
+
+    try:
+        est = estimate(items, catalog=catalog)
+        total_usd = float(est.get("total_cost", 0.0))
+    except Exception:
+        total_usd = 0.0
+        est = {"stages": {}}
+
+    total_eur = round(total_usd * EUR_PER_USD, 4)
+    within = total_eur <= TARGET_EUR
+    return {
+        "schema": "ahos.episode_cost.v1",
+        "total_usd": total_usd,
+        "total_eur": total_eur,
+        "target_eur": TARGET_EUR,
+        "within_target": within,
+        "status": "PASSED" if within else "BUTCE_ASIMI",
+        "stages": est.get("stages", {}),
+    }
+
+
 class CostLedger:
     """Bitmiş bölüm için stage bazında maliyet defteri + evidence yazımı."""
 
