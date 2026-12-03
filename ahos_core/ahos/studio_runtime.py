@@ -131,13 +131,20 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
             scene_start+=scene['duration_seconds']
         dump(folder/'voices.json',dict(voices=voices,target_duration_seconds=story['target_duration_seconds']))
     elif kind=='animation':
-        backend=visual_backend or ComfyProduction(config.get('comfy',{}))
+        engine=str(config.get('studio',{}).get('engine','comfy'))
         shots=json.loads((root/'shots/shots.json').read_text(encoding='utf-8'))['shots']
-        if not config.get('comfy',{}).get('video_uses_reference_assets'):
-            raise BackendUnavailable('Referans görselleri kullanan animasyon iş akışı bağlı değil; metinden bağımsız video üretilmeyecek')
-        # The approved workflow must handle the complete episode timeline.
         references=[root/'art'/shot['visual_asset'] for shot in shots]
-        output=backend.produce('video',json.dumps(shots,ensure_ascii=False),folder/'render-job',check,references=references)
+        if engine=='universal':
+            # Yapılandırmayla açılan Universal Studio motoru (varsayılan: comfy, eski davranış).
+            from .studio_executor import TalkingSceneBackend
+            backend=visual_backend or TalkingSceneBackend(config.get('talking',{}))
+            output=backend.produce('video',json.dumps(shots,ensure_ascii=False),folder/'render-job',check,references=references)
+        else:
+            backend=visual_backend or ComfyProduction(config.get('comfy',{}))
+            if not config.get('comfy',{}).get('video_uses_reference_assets'):
+                raise BackendUnavailable('Referans görselleri kullanan animasyon iş akışı bağlı değil; metinden bağımsız video üretilmeyecek')
+            # The approved workflow must handle the complete episode timeline.
+            output=backend.produce('video',json.dumps(shots,ensure_ascii=False),folder/'render-job',check,references=references)
         shutil.copyfile(output,folder/'animation.mp4');production_kind='animated_scenes'
     elif kind=='mix':
         data=json.loads((root/'voice/voices.json').read_text(encoding='utf-8'))

@@ -31,7 +31,33 @@ def execute_task(backend: str, *, character_id: str, action_id: str,
             "max_frame_diff": result["max_frame_diff"], "frames": len(files)}
 
 
+class TalkingSceneBackend:
+    """Holding `studio_runtime` animation aşaması için Universal Studio adaptörü.
+
+    ComfyUI yerine mevcut `scene_builder.build_talking_scene` motorunu çağırır.
+    Karakter/metin **yapılandırmadan** gelir; çekirdekte örnek isim yoktur.
+    """
+
+    def __init__(self, config: dict | None = None):
+        self.config = dict(config or {})
+
+    def produce(self, kind: str, prompt: str, out_dir, check, *, references=None):
+        from .scene_builder import build_talking_scene
+
+        if kind != "video":
+            raise ProductionError(f"TALKING_BACKEND_KIND_UNSUPPORTED: {kind}")
+        check()
+        text = str(self.config.get("text") or "Merhaba, bu bir studio sahnesidir.")
+        fps = int(self.config.get("fps", 24))
+        report = build_talking_scene(
+            text, out_dir, idle_frames=int(self.config.get("idle_frames", 12)),
+            walk_frames=int(self.config.get("walk_frames", 24)), fps=fps,
+            character_id=str(self.config.get("character_id", "TEST-PUPPET")))
+        check()
+        return Path(report["scene"])
+
 def validate_png_artifacts(files: list[str], *, expect_frames: int | None = None,
+
                            expect_size: tuple[int, int] | None = None) -> dict:
     """Gerçek PNG doğrulaması: açılabilir mi, boyut/kare sayısı doğru mu, hash var mı."""
     import hashlib
