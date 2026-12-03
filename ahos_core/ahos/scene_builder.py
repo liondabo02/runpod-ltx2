@@ -109,7 +109,12 @@ def build_talking_scene(text: str, out_dir: str | Path, *,
     clips = [idle_report["shots"][0]["video"], silent_speech["video"],
              walk_report["shots"][0]["video"]]
     listfile = root / "timeline.txt"
-    listfile.write_text("".join(f"file '{Path(c).name}'\n" for c in clips), encoding="utf-8")
+    # ffmpeg cwd=root ile çalışır; liste **göreli yollar** içermeli (alt klasörler dahil).
+    import os as _os
+
+    listfile.write_text(
+        "".join(f"file '{_os.path.relpath(c, root).replace(chr(92), '/')}'\n" for c in clips),
+        encoding="utf-8")
     scene = root / "talking-scene-silent.mp4"
     proc = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listfile),
                            "-c", "copy", str(scene)], capture_output=True, text=True, cwd=root)
@@ -246,7 +251,9 @@ def speaking_shot(text: str, out_dir: str | Path, *, character_id: str = "TEST-P
     cue_json = root / "visemes.json"
     generate_visemes(wav, cue_json)
     cues = list(_json.loads(cue_json.read_text(encoding="utf-8")).get("mouthCues") or [])
-    frames_needed = max(2, int(round(seconds * fps)))
+    import math as _math
+    # Video sesi KAPSAMALI: yuvarlama sesin son 20 ms'ini kesebiliyordu -> ceil.
+    frames_needed = max(2, int(_math.ceil(seconds * fps)))
     rig, layers = RR.test_puppet(character_id)
     mouth = RR.render_mouth(rig, cues, layers, root / "frames", fps=fps, size=canvas)
     files = [str(p) for p in sorted((root / "frames").glob("*.png"))]
