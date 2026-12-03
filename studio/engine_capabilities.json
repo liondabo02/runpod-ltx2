@@ -122,9 +122,16 @@
       "isci": "writers_room",
       "skill": "studio-screenwriting",
       "yetenek": "Çocuk programı yazım kalıpları ölçüsü (tekrar, çağrı-cevap, ödül anı)",
-      "kanit": [],
-      "test": [],
-      "not": "2D standardı §2.9; ölçü yok"
+      "kanit": [
+        {
+          "modul": "tools/script_quality.py",
+          "sembol": "child_patterns",
+          "not": "yaş <=10 hedef kitle; tekrar Jaccard>0.7, çağrı-cevap soru+yanıt beat çifti, ödül anahtar sözcüğü"
+        }
+      ],
+      "test": [
+        "tests/test_sen07_child_patterns.py"
+      ]
     },
     {
       "id": "SEN-08",
@@ -363,9 +370,16 @@
       "isci": "render",
       "skill": "studio-animation-acting",
       "yetenek": "Takip ve bindirme (saç, kulak, giysi gecikmesi)",
-      "kanit": [],
-      "test": [],
-      "not": "yalnız atış kolu takibi var (H3); genel takip/bindirme yok"
+      "kanit": [
+        {
+          "modul": "tools/shot_motion.py",
+          "sembol": "follow_through",
+          "not": "HAIR=0.08s EAR=0.05s CLOTH=0.12s gecikme sabitleri"
+        }
+      ],
+      "test": [
+        "tests/test_ani05_follow_through.py"
+      ]
     },
     {
       "id": "ANI-06",
@@ -373,9 +387,16 @@
       "isci": "render",
       "skill": "studio-animation-acting",
       "yetenek": "İkincil hareket (ana eylemi destekleyen küçük hareketler)",
-      "kanit": [],
-      "test": [],
-      "not": "2D standardı §2.1"
+      "kanit": [
+        {
+          "modul": "tools/shot_motion.py",
+          "sembol": "secondary_motion",
+          "not": "nefes 0.4 Hz, gövde sıçrama, el titremesi, omuz salınımı"
+        }
+      ],
+      "test": [
+        "tests/test_ani06_secondary_motion.py"
+      ]
     },
     {
       "id": "ANI-07",
@@ -1211,10 +1232,19 @@
       "isci": "standards",
       "skill": "studio-independent-qa",
       "yetenek": "Bilerek eklenmiş hataları yakalayan bağımsız QA",
-      "kanit": [],
-      "test": [],
-      "acik_gorev": [
-        "Q1"
+      "kanit": [
+        {
+          "modul": "tools/qa_adversarial.py",
+          "sembol": "run_adversarial",
+          "not": "5 adversarial vaka: boş ses, negatif süre, hayalet karakter, sıfır kare, geçersiz dil"
+        },
+        {
+          "modul": "tools/qa_adversarial.py",
+          "sembol": "_simulate_gate"
+        }
+      ],
+      "test": [
+        "tests/test_qa05_adversarial.py"
       ]
     },
     {

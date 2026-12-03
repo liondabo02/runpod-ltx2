@@ -196,6 +196,53 @@ def emotion_curve(beats):
                    {"valence_range": round(span, 3), "peak_late": late})
 
 
+def child_patterns(beats, age, fmt=None):
+    """SEN-07: Çocuk programı kalıpları (tekrar, çağrı-cevap, ödül anı).
+
+    age: izleyici yaşı üst sınırı (<=10 → çocuk programı; büyükse UYGULANMAZ)
+    Tekrar: benzer eylem/replik 2+ kez (formülün 'motif' etiketlisi sayılmaz)
+    Çağrı-cevap: beat'te '?' ve sonraki beat'te en az 1 sözcüklü cevap
+    Ödül anı: 'başardı/kazandı/yaptı/aferin/harika/bravo/tebrik' geçiyor mu
+    """
+    if age is None or age > 10:
+        return _na("UYGULANMAZ", "hedef kitle yetişkin")
+    if len(beats) < MIN_BEATS:
+        return _na("OLCULEMEDI", "beat sayısı yetersiz")
+
+    actions = [b.get("action", "") for b in beats]
+    stems_a = [_words(a)[:3] for a in actions if a]
+    repeat_count = sum(
+        1 for i, stem in enumerate(stems_a)
+        if any(_sim(stem, stems_a[j]) > 0.7 for j in range(i))
+    )
+    has_repeat = repeat_count >= 2
+
+    call_response = 0
+    for i in range(len(beats) - 1):
+        d  = str(beats[i].get("dialogue", "") or "")
+        nd = str(beats[i + 1].get("dialogue", "") or "")
+        if "?" in d and len(_words(nd)) >= 1:
+            call_response += 1
+    has_call_response = call_response >= 1
+
+    reward_words = {"başardı", "kazandı", "yaptı", "aferin", "harika", "bravo", "tebrik"}
+    has_reward = any(
+        any(w in _words(str(b.get("action", "")) + " " + str(b.get("dialogue", "") or ""))
+            for w in reward_words)
+        for b in beats
+    )
+
+    score = has_repeat * 4 + has_call_response * 3 + has_reward * 3
+    ok = has_repeat and has_call_response and has_reward
+    why_parts = (["tekrar kalıbı yok"] if not has_repeat else []) + \
+                (["çağrı-cevap yok"] if not has_call_response else []) + \
+                (["ödül anı yok"] if not has_reward else [])
+    return _result(score, ok, "; ".join(why_parts) if why_parts else "",
+                   data={"repeat_count": repeat_count,
+                         "call_response": call_response,
+                         "has_reward": has_reward})
+
+
 def evaluate(beats, bible=None, fmt=None):
     """Rubrik raporu. Girdi değiştirilmez."""
     beats = [b for b in (beats or []) if isinstance(b, dict)]
@@ -208,6 +255,8 @@ def evaluate(beats, bible=None, fmt=None):
     for key, fn in (("tekrar_replik", lambda: repeated_lines(beats, lines, fmt)), ("ses_dagilimi", lambda: voice_balance(beats, lines)),
                     ("replik_uzunlugu", lambda: line_length(lines, audience_age(bible, fmt)))):
         crit[key] = _na("UYGULANMAZ", "az diyaloglu tür (formül)") if quiet else fn()
+    age = audience_age(bible, fmt)
+    crit["child_patterns"] = child_patterns(beats, age, fmt)
     failed = sorted(k for k, r in crit.items() if r["status"] == "KALDI")
     unmeasured = sorted(k for k, r in crit.items() if r["status"] == "OLCULEMEDI")
     verdict = "REVIZYON" if failed else "EKSIK_VERI" if unmeasured else "OLCULEBILIR_ESIKLER_GECTI"

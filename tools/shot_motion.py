@@ -492,3 +492,71 @@ def camera_for(preset, cx, focus_h, beat_index, ph):
     off = (0.5 if beat_index % 2 == 0 else -0.5) * (1.0 if preset == "wide" else 0.5)
     d = dist * (1.0 - 0.08 * ph)
     return {"loc": [cx + off, -d, cz], "target": [cx, 0.0, tz], "lens": lens}
+
+
+# ---------------------------------------------------------------------------
+# ANI-05: Takip ve bindirme (saç, kulak, giysi gecikmesi)
+# ---------------------------------------------------------------------------
+_TRAIL_HAIR  = 0.08   # saniye: saç geri kalma
+_TRAIL_EAR   = 0.05
+_TRAIL_CLOTH = 0.12   # giysi/pelerin en çok geri kalır
+
+
+def follow_through(pose_fn, t, dur, seed, x0, x1, H, hip_z, **kw):
+    """ANI-05: Saç/kulak/giysi gecikme pozları.
+
+    pose_fn: shot_motion.pose_at gibi (kind, t, ...) → dict
+    Döndürür: {'hair_lag', 'ear_lag', 'cloth_lag', 'trail_active'}.
+    Lag değerleri normalize x sapması (a["x"] - b["x"]) / H.
+    """
+    kind = kw.get("kind", "idle")
+    p_now  = pose_fn(kind, t,                           dur, seed, x0, x1, H, hip_z)
+    p_hair = pose_fn(kind, max(0.0, t - _TRAIL_HAIR),  dur, seed, x0, x1, H, hip_z)
+    p_ear  = pose_fn(kind, max(0.0, t - _TRAIL_EAR),   dur, seed, x0, x1, H, hip_z)
+    p_clth = pose_fn(kind, max(0.0, t - _TRAIL_CLOTH), dur, seed, x0, x1, H, hip_z)
+
+    def _norm_diff(a, b):
+        return round((a["x"] - b["x"]) / max(0.01, H), 4)
+
+    return {
+        "hair_lag":     _norm_diff(p_now, p_hair),
+        "ear_lag":      _norm_diff(p_now, p_ear),
+        "cloth_lag":    _norm_diff(p_now, p_clth),
+        "trail_active": abs(p_now["x"] - p_clth["x"]) > 0.001 * H,
+    }
+
+
+# ---------------------------------------------------------------------------
+# ANI-06: İkincil hareket (ana eylemi destekleyen küçük hareketler)
+# ---------------------------------------------------------------------------
+def secondary_motion(kind, t, seed, acting=1.0):
+    """ANI-06: Ana eylemi destekleyen küçük hareketler.
+
+    Döndürür: {'body_bounce', 'hand_tremor', 'breath_cycle', 'shoulder_sway'}
+    Tüm değerler -1.0..1.0 normalize genlik.
+    """
+    s = (seed * 0.137 + 1.0) % 1.0
+    # Nefes döngüsü ~0.4 Hz
+    breath = math.sin(2 * math.pi * 0.4 * t + s * 2 * math.pi) * 0.3 * acting
+    # Beden sekme: yürüyüş/koşu
+    if kind in ("walk", "run"):
+        freq = 1.6 if kind == "walk" else 2.8
+        bounce = math.sin(2 * math.pi * freq * t) * 0.15 * acting
+    else:
+        bounce = 0.0
+    # El titremesi: beklerken hafif
+    if kind in ("idle", "look"):
+        tremor = math.sin(2 * math.pi * 7.3 * t + s) * 0.04 * acting
+    else:
+        tremor = 0.0
+    # Omuz salınımı: dans/gülme
+    if kind in ("dance", "laugh"):
+        sway = math.sin(2 * math.pi * 1.1 * t + s) * 0.25 * acting
+    else:
+        sway = 0.0
+    return {
+        "body_bounce":   round(bounce, 4),
+        "hand_tremor":   round(tremor, 4),
+        "breath_cycle":  round(breath, 4),
+        "shoulder_sway": round(sway, 4),
+    }
