@@ -109,7 +109,16 @@ def draw_profile(cv, des, pose, st, fx, fy, ppm, t, P):
             top = (top[0] + (fx - top[0]) * seat, top[1] + (torso_bot - top[1]) * seat)
         k = 1.0 if near else 0.80
         lw = des.get("lowerwear", "shorts"); lc = des.get("lower_color", shorts)
-        if cr > 0.5 and sit <= 1 and lw != "skirt":                        # bükülü bacak: diz yüz yönüne
+        if seat > 0.0 and lw != "skirt":                                    # H31c: oturuşta diz bükülmüş (kayan değil oturan)
+            shin_len = leg_h * 0.44                                          # baldır neredeyse dikey; seat ile kademeli bükülme
+            ankle = (foot[0], foot[1] - Hh * 0.025)
+            knee = (foot[0], foot[1] - shin_len * seat)                      # diz ayağın üzerinde yükselir
+            col_ = lc if lw == "pants" else skin
+            cv.capsule(top, knee, Hh * 0.054, Hh * 0.048, shade(col_, k), INK, ow)
+            cv.capsule(knee, ankle, Hh * 0.048, Hh * 0.043, shade(col_, k), INK, ow)
+            if lw != "pants":                                                # şort: uyluk kısmını kapla
+                cv.capsule(top, ((top[0] + knee[0]) / 2, (top[1] + knee[1]) / 2), Hh * 0.056, Hh * 0.052, shade(shorts, k), INK, ow)
+        elif cr > 0.5 and sit <= 1 and lw != "skirt":                       # bükülü bacak: çömelme sırasında diz yüz yönüne
             ankle = (foot[0], foot[1] - Hh * 0.025); knee = P._knee(top, ankle, leg_h, d)
             col_ = lc if lw == "pants" else skin
             cv.capsule(top, knee, Hh * 0.054, Hh * 0.048, shade(col_, k), INK, ow); cv.capsule(knee, ankle, Hh * 0.048, Hh * 0.043, shade(col_, k), INK, ow)
