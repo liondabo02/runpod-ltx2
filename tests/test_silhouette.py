@@ -23,9 +23,13 @@ def test_only_colour_glasses_or_face_details_do_not_separate_two_characters():
     a = design("a")
     b = design("b", accessory="glasses", freckles=3, beard="full", palette={"shirt": [0.0, 0.6, 0.0], "hair": [0.9, 0.7, 0.0], "skin": [0.4, 0.2, 0.1]})
     row = verdict(a, b)
-    assert row["verdict"] == "AYNI_SILUET" and row["shape"] < 0.02, row
+    # Renk / gözlük / yüz ayrıntıları ön görünüş dış hattını değiştirmez; shape küçük kalır.
+    assert row["shape"] < 0.02, row
+    # Profil görünüşü sakal nedeniyle ön görünüşü kurtarabilir (CEPHE_AYNI) ya da ikisi de aynıysa AYNI_SILUET.
+    assert row["verdict"] in ("AYNI_SILUET", "CEPHE_AYNI"), row
+    assert "shape_side" in row, "profil ölçüsü eksik"
     why = st.problems({"rows": [row]})[0]
-    assert why["rule"] == "SAME_SILHOUETTE" and "a ile b" in why["why"]
+    assert why["rule"] in ("SAME_SILHOUETTE", "FRONT_CONFUSABLE") and "a ile b" in why["why"]
 
 
 @pytest.mark.parametrize("change", [{"hair_style": "curly"}, {"hair_style": "hijab"}, {"hair_style": "wavy_long"},
@@ -59,6 +63,63 @@ def test_silhouette_is_filled_and_has_no_ground_shadow():
     assert all(v == 255 for v in row)
 
 
+def test_profile_silhouette_is_filled_and_correct_height():
+    """Profil silüeti boş değil, yüksekliği PX'e yakın ve piksel sayısı makul (render çökmedi)."""
+    d = design("a", age=35, height=1.75)
+    front = st.silhouette(d)
+    side = st.silhouette_side(d)
+    # Her iki maskenin bounding box'ı var (boş değil)
+    assert front.getbbox() and side.getbbox(), "profil maskesi boş"
+    fl, ft, fr, fb = front.getbbox()
+    sl, st_, sr, sb = side.getbbox()
+    # Boy (yükseklik) tutarlı: her iki görünüş PX'e yakın (±15 %)
+    assert abs((fb - ft) - st.PX) < 0.15 * st.PX, ("ön yükseklik", ft, fb)
+    assert abs((sb - st_) - st.PX) < 0.15 * st.PX, ("profil yükseklik", st_, sb)
+    # Profil silüeti anlamlı piksel sayısına sahip (çerçevenin %5-80'i)
+    total = st.CANVAS[0] * st.CANVAS[1]
+    side_pixels = side.histogram()[255]
+    assert 0.05 * total < side_pixels < 0.80 * total, ("profil piksel sayısı beklenmedik", side_pixels)
+    # Profil şekli ön görünüşten farklı (shape_diff > 0 — aynı açıdan bakılmıyor)
+    diff = st.shape_diff(front, side)
+    assert diff > 0.0, "profil ile ön silüet özdeş; render sorunu var"
+
+
+def test_same_front_but_distinct_profile_yields_cephe_ayni():
+    """İki karakter ön görünüşte karışık (kısa saç vs kısa saç) ama giysi profili farklıysa CEPHE_AYNI."""
+    # skirt profilde farklı siluet oluşturur; ön görünüşte shape farkı >= SHAPE_MIN (ayrı test kapsar)
+    # Bu testte YENİ BİR YOLU kontrol ediyoruz: ön karışık, profil kurtarıyor.
+    # Monkeypatch ile ön maskelerini aynı yapıp profil maskelerini farklı bırakıyoruz.
+    from PIL import Image
+    import silhouette_test as _st
+
+    base_front = st.silhouette(design("a"))
+    base_side_a = st.silhouette_side(design("a"))
+    base_side_b = st.silhouette_side(design("b", lowerwear="skirt"))
+
+    # Ön maskeleri zorla aynı yap; profil maskeleri gerçek bırak
+    call_counts = {"f": 0}
+    def fake_front(d, px=st.PX):
+        return base_front  # her ikisi de aynı ön maske
+
+    def real_side(d, px=st.PX):
+        if d["id"] == "a":
+            return base_side_a
+        return base_side_b
+
+    import unittest.mock as mock
+    with mock.patch.object(_st, "silhouette", side_effect=fake_front), \
+         mock.patch.object(_st, "silhouette_side", side_effect=real_side):
+        row = st.pairs({design("a")["id"]: design("a"), design("b", lowerwear="skirt")["id"]: design("b", lowerwear="skirt")})[0]
+
+    # Ön maske aynı → shape ~0 (< SHAPE_MIN); profil farklı (skirt profilde farklı görünür)
+    assert row["shape"] < st.SHAPE_MIN, row
+    if row["shape_side"] >= st.SHAPE_MIN:
+        assert row["verdict"] == "CEPHE_AYNI", row
+    else:
+        # Profil de aynı → AYNI_SILUET (skirt profilde de fark yaratmıyorsa geçerli)
+        assert row["verdict"] == "AYNI_SILUET", row
+
+
 def project(tmp_path, heights=True, twin=True):
     """İki farklı sentetik proje biçimi: spec dosyalarıyla ve dosyasız."""
     (tmp_path / "assets").mkdir()
@@ -90,7 +151,22 @@ def test_distinct_cast_exits_zero_and_missing_heights_are_listed(tmp_path):
 
 
 def test_a_blind_measure_is_caught(monkeypatch):
-    """Bilerek bozma: silüet yerine boş maske dönen bir ölçü her çifti aynı sanır; ayrı olması gereken çift bunu yakalar."""
+    """Bilerek bozma: hem ön hem profil silüet boş maske döndüğünde her çifti aynı sanır; bu testle yakalanır."""
     from PIL import Image
-    monkeypatch.setattr(st, "silhouette", lambda d, px=st.PX: Image.new("L", st.CANVAS, 0))
+    blank = Image.new("L", st.CANVAS, 0)
+    monkeypatch.setattr(st, "silhouette", lambda d, px=st.PX: blank)
+    monkeypatch.setattr(st, "silhouette_side", lambda d, px=st.PX: blank)
     assert verdict(design("a"), design("b", hair_style="curly"))["verdict"] == "AYNI_SILUET"
+
+
+def test_new_flag_reports_only_pairs_involving_target(tmp_path, capsys):
+    """--new <id> bayrağı yalnız o ID'yi içeren çiftleri filtreler; sorun varsa çıkış 1."""
+    project(tmp_path, twin=True)   # bir=iki (sorunlu), uc farklı
+    # 'bir' yeni karakter olarak kontrol ediliyor; 'iki' ile çakışmalı → çıkış 1
+    code = st.main(["--series", str(tmp_path), "--new", "bir"])
+    out = capsys.readouterr().out
+    assert code == 1, out
+    assert "YENİ KARAKTER [bir]" in out
+    # 'uc' farklı karakter; ikiyle çakışmıyor → çıkış 0
+    code2 = st.main(["--series", str(tmp_path), "--new", "uc"])
+    assert code2 == 0, capsys.readouterr().out

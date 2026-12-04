@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """Siluet testi: karakterler gölge halinde (tek renk) de birbirinden ayrılıyor mu?
 
-Ölçü gerçek çizimden çıkar (puppet2d.draw_character, ön görünüş, aynı duruş):
-  shape  : iki silüet aynı boya getirilip ayak ortasından üst üste konur; 1 - kesişim/birleşim (0 = aynı dış hat).
-  height : 1 - kısa boy / uzun boy (yan yana duran iki karakterin boy farkı).
-İkisi de eşiğin altındaysa çift AYNI_SILUET sayılır: yalnız renk, yüz ayrıntısı ya da gözlük gibi dış hattı
-değiştirmeyen özelliklerle ayrılıyorlar. Boyu spec dosyasında olmayan karakterde boy farkı SAYILMAZ (varsayılan boy
-uydurmadır) ve rapora yazılır. Bu bir rapordur; render kapısı değildir. Eşikler sezgiseldir, tasarım onayı insandadır.
+Ölçü gerçek çizimden çıkar (puppet2d.draw_character, ön ve profil görünüş, aynı duruş):
+  shape      : iki ön silüet aynı boya getirilip ayak ortasından üst üste konur; 1 - kesişim/birleşim (0 = aynı dış hat).
+  shape_side : aynı ölçü profil görünüşü (view="side") için.
+  height     : 1 - kısa boy / uzun boy (yan yana duran iki karakterin boy farkı).
+Çift AYNI_SILUET sayılır: ön VE profil birden eşiğin altındaysa ve boy da ayırt etmiyorsa. Yalnız ön görünüşte
+ayrılmayan ama profil tarafında ayrılan çift CEPHE_AYNI olarak işaretlenir (profil görünüşü kurtarıyor).
+Boyu spec dosyasında olmayan karakterde boy farkı SAYILMAZ (varsayılan boy uydurmadır) ve rapora yazılır.
+Bu bir rapordur; render kapısı değildir. Eşikler sezgiseldir, tasarım onayı insandadır.
 
-Kullanım:  python tools/silhouette_test.py --series series/<id> [--assets <dizin>] [--json r.json] [--sheet s.png]
-Çıkış kodu: 0 ayırt edilemeyen çift yok, 1 var, 2 okunamadı.  Yalnız depo kodu + Pillow; ağ ve harcama yok.
+Kullanım:
+  python tools/silhouette_test.py --series series/<id> [--assets <dizin>] [--json r.json] [--sheet s.png]
+  python tools/silhouette_test.py --series series/<id> --new <karakter-id>   # yeni karakteri mevcut kadroyla karşılaştır
+Çıkış kodu: 0 ayırt edilemeyen çift yok, 1 var (AYNI_SILUET veya --new ile CEPHE_AYNI dahil), 2 okunamadı.
+Yalnız depo kodu + Pillow; ağ ve harcama yok.
 """
 import argparse, json, os, sys
 
@@ -27,10 +32,25 @@ _KEY = (1, 254, 2)        # arka plan doldurma rengi (çizimde kullanılmayan)
 
 
 def silhouette(design, px=PX):
-    """Karakterin 'px' boyunda dolu silüeti ('L': 255 = karakter). Beyaz göz/giysi delik olmaz: dışarıdan bağlı zemin silinir."""
+    """Karakterin 'px' boyunda dolu ön silüeti ('L': 255 = karakter). Beyaz göz/giysi delik olmaz: dışarıdan bağlı zemin silinir."""
     cv = pp.Cv(CANVAS[0], CANVAS[1], 1)
     pose = pp._standing(0.0)
     pose.update(aL=[0.0, 0.25], aR=[0.0, -0.25], lL=0.0, lR=0.0, yaw=0.0, view="front", head=[0.0, 0.0, 0.0])
+    st = {"mouth": "X", "blink": 0, "emotion": "neutral", "hide": ("shadow",)}
+    pp.draw_character(cv, design, pose, st, FEET[0], FEET[1], px / design["height"], 0.0)
+    img = cv.img.convert("RGB")
+    ImageDraw.floodfill(img, (0, 0), _KEY, thresh=0)
+    r, g, b = img.split()
+    ground = ImageChops.multiply(ImageChops.multiply(r.point(lambda v: 255 if v == _KEY[0] else 0), g.point(lambda v: 255 if v == _KEY[1] else 0)),
+                                 b.point(lambda v: 255 if v == _KEY[2] else 0))
+    return ImageChops.invert(ground)
+
+
+def silhouette_side(design, px=PX):
+    """Karakterin 'px' boyunda dolu profil (view='side') silüeti. Aynı zemin-silme tekniği kullanılır."""
+    cv = pp.Cv(CANVAS[0], CANVAS[1], 1)
+    pose = pp._standing(0.0)
+    pose.update(aL=[0.0, 0.0], aR=[0.0, 0.0], lL=0.0, lR=0.0, yaw=1.0, view="side", head=[0.0, 0.0, 0.0])
     st = {"mouth": "X", "blink": 0, "emotion": "neutral", "hide": ("shadow",)}
     pp.draw_character(cv, design, pose, st, FEET[0], FEET[1], px / design["height"], 0.0)
     img = cv.img.convert("RGB")
@@ -48,20 +68,38 @@ def shape_diff(a, b):
 
 
 def pairs(designs, height_known=None):
-    """Bütün çiftlerin ölçümü, en benzerden başlayarak. height_known: {id: bool}; None -> hepsi biliniyor."""
+    """Bütün çiftlerin ön + profil ölçümü, en kötü önce. height_known: {id: bool}; None -> hepsi biliniyor.
+
+    Karar ağacı:
+      AYRI       — ön görünüş yeterince farklı (shape >= SHAPE_MIN) VEYA boy ayırıyor (gap >= HEIGHT_MIN)
+      CEPHE_AYNI — ön görünüş ve boy ayırt etmiyor, ancak profil görünüşü yeterince farklı
+      AYNI_SILUET— ön, profil VE boy; üçü de ayırt etmiyor → tasarımcıya bildirilmeli
+    """
     ids = sorted(designs)
-    masks = {i: silhouette(designs[i]) for i in ids}
+    masks_f = {i: silhouette(designs[i]) for i in ids}
+    masks_s = {i: silhouette_side(designs[i]) for i in ids}
     rows = []
     for n, a in enumerate(ids):
         for b in ids[n + 1:]:
             ha, hb = designs[a]["height"], designs[b]["height"]
             known = height_known is None or bool(height_known.get(a) and height_known.get(b))
-            shape = shape_diff(masks[a], masks[b])
+            shape = shape_diff(masks_f[a], masks_f[b])
+            shape_s = shape_diff(masks_s[a], masks_s[b])
             gap = 1.0 - min(ha, hb) / max(ha, hb) if known else None
-            same = shape < SHAPE_MIN and (gap is None or gap < HEIGHT_MIN)
-            rows.append({"a": a, "b": b, "shape": round(shape, 4), "height": None if gap is None else round(gap, 4),
-                         "verdict": "AYNI_SILUET" if same else "AYRI"})
-    return sorted(rows, key=lambda r: (r["verdict"] != "AYNI_SILUET", r["shape"], r["a"], r["b"]))
+            front_ok = shape >= SHAPE_MIN
+            height_ok = gap is not None and gap >= HEIGHT_MIN
+            side_ok = shape_s >= SHAPE_MIN
+            if front_ok or height_ok:
+                verd = "AYRI"
+            elif side_ok:
+                verd = "CEPHE_AYNI"   # ön görünüş aynı; profil kurtarıyor
+            else:
+                verd = "AYNI_SILUET"  # ön + profil + boy; hiçbiri ayırt etmiyor
+            rows.append({"a": a, "b": b,
+                         "shape": round(shape, 4), "shape_side": round(shape_s, 4),
+                         "height": None if gap is None else round(gap, 4),
+                         "verdict": verd})
+    return sorted(rows, key=lambda r: (r["verdict"] not in ("AYNI_SILUET", "CEPHE_AYNI"), r["verdict"] != "AYNI_SILUET", r["shape"], r["a"], r["b"]))
 
 
 def check(bible, assets_dir):
@@ -75,18 +113,37 @@ def check(bible, assets_dir):
                 known[cid] = "height_m" in json.load(f)
     rows = pairs(designs, known)
     same = [r for r in rows if r["verdict"] == "AYNI_SILUET"]
-    return {"characters": len(designs), "pairs": len(rows), "confusable": len(same),
+    cephe = [r for r in rows if r["verdict"] == "CEPHE_AYNI"]
+    return {"characters": len(designs), "pairs": len(rows),
+            "confusable": len(same), "confusable_front": len(cephe),
             "height_unknown": sorted(c for c, k in known.items() if not k),
             "thresholds": {"shape_min": SHAPE_MIN, "height_min": HEIGHT_MIN}, "rows": rows}
 
 
 def problems(report):
-    """Sade dille sorun listesi (kapı biçimi; şu an yalnız rapor)."""
-    return [{"engine": "character", "rule": "SAME_SILHOUETTE", "why":
-             f"{r['a']} ile {r['b']} gölge halinde ayrılmıyor (dış hat farkı %{100 * r['shape']:.1f}"
-             + (", boy bilinmiyor" if r["height"] is None else f", boy farkı %{100 * r['height']:.1f}")
-             + "): saç biçimi, şapka, yapı ya da boy ile ayrıştırılmalı"}
-            for r in report["rows"] if r["verdict"] == "AYNI_SILUET"]
+    """Sade dille sorun listesi (kapı biçimi; şu an yalnız rapor).
+
+    SAME_SILHOUETTE : ön + profil görünüşte ve boy farkında da ayrılmıyor → ciddi sorun.
+    FRONT_CONFUSABLE: ön görünüşte ayrılmıyor; profil kurtarıyor → uyarı.
+    """
+    out = []
+    for r in report["rows"]:
+        v = r.get("verdict", "")
+        shape_s = r.get("shape_side")
+        side_str = "" if shape_s is None else f", profil farkı %{100 * shape_s:.1f}"
+        if v == "AYNI_SILUET":
+            out.append({"engine": "character", "rule": "SAME_SILHOUETTE", "why":
+                        f"{r['a']} ile {r['b']} ön ve profil görünüşte gölge halinde ayrılmıyor "
+                        f"(ön farkı %{100 * r['shape']:.1f}{side_str}"
+                        + (", boy bilinmiyor" if r["height"] is None else f", boy farkı %{100 * r['height']:.1f}")
+                        + "): saç biçimi, şapka, yapı ya da boy ile ayrıştırılmalı"})
+        elif v == "CEPHE_AYNI":
+            out.append({"engine": "character", "rule": "FRONT_CONFUSABLE", "why":
+                        f"{r['a']} ile {r['b']} ön görünüşte gölge halinde ayrılmıyor "
+                        f"(ön farkı %{100 * r['shape']:.1f}{side_str}"
+                        + (", boy bilinmiyor" if r["height"] is None else f", boy farkı %{100 * r['height']:.1f}")
+                        + "): profil görünüşü yeterli; ön planda da ayrışması isteniyorsa dış hatta fark ekle"})
+    return out
 
 
 def sheet(designs, path, cols=6):
@@ -111,6 +168,9 @@ def main(argv=None):
     ap.add_argument("--assets")
     ap.add_argument("--json")
     ap.add_argument("--sheet")
+    ap.add_argument("--new", metavar="ID",
+                    help="Yeni karakter ID'si: yalnızca bu karakteri içeren çiftleri filtreler. "
+                         "AYNI_SILUET veya CEPHE_AYNI varsa çıkış kodu 1.")
     a = ap.parse_args(argv)
     assets = a.assets or os.path.join(a.series, "assets")
     try:
@@ -125,8 +185,19 @@ def main(argv=None):
             json.dump(report, f, ensure_ascii=False, indent=1)
     if a.sheet:
         sheet(pp.designs_for(bible, assets), a.sheet)
-    print("karakter %d | çift %d | ayırt edilemeyen %d | boyu bilinmeyen %d"
-          % (report["characters"], report["pairs"], report["confusable"], len(report["height_unknown"])))
+
+    if a.new:
+        # Yeni karakter kabulü: yalnız bu ID'yi içeren çiftleri göster
+        rows = [r for r in report["rows"] if r["a"] == a.new or r["b"] == a.new]
+        bad = [r for r in rows if r["verdict"] in ("AYNI_SILUET", "CEPHE_AYNI")]
+        print("YENİ KARAKTER [%s] | %d çift incelendi | %d sorunlu" % (a.new, len(rows), len(bad)))
+        for p in problems({"rows": rows})[:30]:
+            print(" -", p["why"].encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8", "replace"))
+        return 1 if bad else 0
+
+    print("karakter %d | çift %d | ayırt edilemeyen %d (ön+profil) | ön-only %d | boyu bilinmeyen %d"
+          % (report["characters"], report["pairs"], report["confusable"],
+             report["confusable_front"], len(report["height_unknown"])))
     for p in problems(report)[:30]:
         print(" -", p["why"].encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8", "replace"))
     return 1 if report["confusable"] else 0
