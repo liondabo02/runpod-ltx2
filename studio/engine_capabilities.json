@@ -19,7 +19,9 @@
           "sembol": "build"
         }
       ],
-      "test": []
+      "test": [
+        "tests/test_testsiz_5cap.py"
+      ]
     },
     {
       "id": "SEN-02",
@@ -345,7 +347,9 @@
           "desen": "squash"
         }
       ],
-      "test": [],
+      "test": [
+        "tests/test_testsiz_5cap.py"
+      ],
       "not": "yalnız zıplamada gövde ezmesi; ölçü/test yok"
     },
     {
@@ -410,7 +414,9 @@
           "sembol": "sway_envelope"
         }
       ],
-      "test": [],
+      "test": [
+        "tests/test_testsiz_5cap.py"
+      ],
       "not": "testi yok"
     },
     {
@@ -816,7 +822,9 @@
           "sembol": "whoosh"
         }
       ],
-      "test": [],
+      "test": [
+        "tests/test_testsiz_5cap.py"
+      ],
       "not": "testi yok"
     },
     {
@@ -886,7 +894,9 @@
           "desen": "light"
         }
       ],
-      "test": [],
+      "test": [
+        "tests/test_testsiz_5cap.py"
+      ],
       "not": "yalnız gün batımı rengi; testi yok"
     },
     {
