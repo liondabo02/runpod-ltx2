@@ -903,7 +903,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     bow = bow_of(pose)
     head_h *= 1.0 + BOW_HEAD_GROW * bow
     head_w = head_h * 1.12 * des.get("face_w", 1.0)
-    face = max(-1.0, min(1.0, pose["head"][2] * 0.7 + pose["yaw"] * 0.55))     # bakış/dönüş yönü
+    face = max(-1.0, min(1.0, pose["head"][2] * 0.7 + pose["yaw"] * 0.55 + st.get("watch_yaw", 0.0)))     # bakış/dönüş yönü; watch_yaw: eylem sırasında baş hedefe döner (H14)
     tilt = pose["head"][1] * 0.9 + pose["lean"] * 0.4
     nod = pose["head"][0]
     sway = math.sin(t * 2.2 + des["age"]) * Hh * 0.004
@@ -1092,7 +1092,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
                 cv.poly(clipped_ellipse(cv, cx, eye_y, rx, ery, open_, lid_), (255, 255, 255), INK, ow * 0.45)
             else:
                 cv.ellipse(cx, eye_y, rx, ery, (255, 255, 255), INK, ow * 0.45)
-            gx = cx + face * rx * 0.38 + st.get("gaze", 0) * rx * 0.25
+            gx = cx + face * rx * 0.38 + st.get("gaze", 0) * rx * (0.45 if st.get("watch_yaw") else 0.25)   # H14: izleme sırasında göz bebeği kayması büyütülür
             pr = rx * (0.46 if emo in ("surprise", "scared") else 0.62)           # korku/şaşkınlık: göz bebeği küçülür, beyaz görünür
             for rx_, ry_, col_ in ((pr, pr * 1.25, des["iris"]), (pr * 0.58, pr * 0.75, (15, 10, 15))):
                 if smile:

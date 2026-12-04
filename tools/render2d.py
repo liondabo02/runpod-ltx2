@@ -79,6 +79,7 @@ def blink_at(t, seed):
 
 LAUGH_PERIOD_S, LAUGH_SHUT_S = 2.4, 0.9        # gülen karakter gözünü dalga dalga kapatır; arada gülen gözle bakar
 ACTION_LOOK_LEAD_S, ACTION_LOOK_TAIL_S = 0.5, 0.3     # nesne eylemi: hazırlıktan temas/varış sonrasına kadar gözler açık
+WATCH_YAW_MAX = 0.35                                    # eylem sırasında baş hedefe döner; face yönüne eklenir (H14)
 
 
 def action_look(beat, lt):
@@ -1372,6 +1373,7 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
             gaze_ = 0.0
         if hear and hear["speaker"] in px and hear["emotion"] and not noted:          # dinleyen göz gezdirmez: konuşana bakar
             gaze_ = 0.9 if px[hear["speaker"]] > p["x"] else -0.9
+        watch_yaw_ = 0.0
         watch = action_look(beat, lt)
         if watch:                                                      # eylem sürerken herkes hedefe / eli işleyen ortağa bakar
             if watch[0] == "x":
@@ -1381,11 +1383,14 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
                 tx_ = others_[0] if others_ else None
             if tx_ is not None and abs(tx_ - p["x"]) > 0.05:
                 gaze_ = 0.9 if tx_ > p["x"] else -0.9
+                watch_yaw_ = WATCH_YAW_MAX if tx_ > p["x"] else -WATCH_YAW_MAX   # H14: baş hedefe döner
         blink_, open_ = eyes_state(emo, lt, m["seed"], blink_at(t, m["seed"]), bool(watch) or startled(beat, cid, lt) or bool(hear and cid == reaction_target(beat, t)))     # tepki planındaki ve yeni şaşıran yüz gözü kapalı yakalanmaz
         if act_ and act_["eyes"] == "closed":
             blink_, open_ = 1, False
         st = {"mouth": letters.get(cid, "X"), "blink": blink_, "emotion": emo, "eyes_open": open_,
               "gaze": gaze_, "brow": brow_, "pulse": e}
+        if watch_yaw_:
+            st["watch_yaw"] = watch_yaw_             # H14: puppet2d'e iletilir; baş + göz yönü okunabilirliği
         if states is not None:
             states[cid] = dict(st, watching=watch)
         body_ = lambda c, cm, d_=d, p_=p, st_=st: pp.draw_character(c, d_, p_, st_, cm.x(p_["x"]), cm.y(0.0), cm.s, t)
