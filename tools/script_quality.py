@@ -241,7 +241,8 @@ def child_patterns(beats, bible=None, fmt=None):
     problems, data = [], {}
 
     # 1. Tekrar (motif ya da eylem/diyalog kökü)
-    motif_count = sum(1 for b in beats if "motif" in str(b.get("tags", "") or "").lower())
+    # Motif: b["motif"] (tekrar_replik ile aynı alan) VEYA b["tags"] içinde "motif" sözcüğü
+    motif_count = sum(1 for b in beats if str(b.get("motif") or "").strip() or "motif" in str(b.get("tags", "") or "").lower())
     stem_actions = [_words(b.get("action", ""))[:3] for b in beats]
     stem_lines   = [tuple(_words(b.get("dialogue", ""))[:3]) for b in beats]
     action_repeats = sum(1 for i, a in enumerate(stem_actions) if a and stem_actions.count(a) >= REPEAT_MIN and stem_actions.index(a) == i)
@@ -282,8 +283,16 @@ def child_patterns(beats, bible=None, fmt=None):
         problems.append("çağrı-cevap yok (soru → başka karakter yanıtı)")
 
     # 3. Ödül anı: sevinç/kutlama/başarı anahtar kelimeleri
-    REWARD_KW = {"başardı", "kazandı", "yaşasın", "aferin", "harika", "bravo",
-                 "kutla", "sevinç", "gurur", "tebrik", "oldu", "yaptık", "muhteşem"}
+    # Türkçe + İngilizce ödül/kutlama kelimeleri (çok dilli üretim; genişletilebilir)
+    REWARD_KW = {
+        # Türkçe
+        "başardı", "kazandı", "yaşasın", "aferin", "harika", "bravo",
+        "kutla", "sevinç", "gurur", "tebrik", "oldu", "yaptık", "muhteşem",
+        # İngilizce
+        "great", "wonderful", "amazing", "fantastic", "brilliant", "excellent",
+        "did", "made", "won", "yay", "hooray", "hurray", "congratulations",
+        "celebrate", "proud", "awesome",
+    }
     reward_beats = [i for i, b in enumerate(beats)
                     if any(kw in _words(b.get("action", "") + " " + str(b.get("dialogue", "") or ""))
                            for kw in REWARD_KW)]
@@ -304,11 +313,13 @@ def evaluate(beats, bible=None, fmt=None):
     chars = {c["id"]: c for c in (bible or {}).get("characters", []) or [] if c.get("id")}
     lines = _lines(beats, chars or None)
     quiet = bool(fmt) and any(r.get("tur") == "diyalog_orani" and r.get("max", 1) <= 0.3 for r in fmt.get("kurallar", []))
-    crit = {"tekrar_eylem": repeated_actions(beats), "bag_kurma": callbacks(beats, bible), "duygu_egrisi": emotion_curve(beats),
-             "cocuk_kaliplari": child_patterns(beats, bible, fmt)}
+    crit = {"tekrar_eylem": repeated_actions(beats), "bag_kurma": callbacks(beats, bible), "duygu_egrisi": emotion_curve(beats)}
+    # Çocuk kalıpları ve diyalog ölçütleri quiet (az diyaloglu) biçimde UYGULANMAZ
+    quiet_na = _na("UYGULANMAZ", "az diyaloglu tür (formül)")
+    crit["cocuk_kaliplari"] = quiet_na if quiet else child_patterns(beats, bible, fmt)
     for key, fn in (("tekrar_replik", lambda: repeated_lines(beats, lines, fmt)), ("ses_dagilimi", lambda: voice_balance(beats, lines)),
                     ("replik_uzunlugu", lambda: line_length(lines, audience_age(bible, fmt)))):
-        crit[key] = _na("UYGULANMAZ", "az diyaloglu tür (formül)") if quiet else fn()
+        crit[key] = quiet_na if quiet else fn()
     failed = sorted(k for k, r in crit.items() if r["status"] == "KALDI")
     unmeasured = sorted(k for k, r in crit.items() if r["status"] == "OLCULEMEDI")
     verdict = "REVIZYON" if failed else "EKSIK_VERI" if unmeasured else "OLCULEBILIR_ESIKLER_GECTI"

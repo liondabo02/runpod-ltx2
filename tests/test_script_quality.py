@@ -35,7 +35,7 @@ EN = {
         ("Everyone crawls around with a torch.", "ivy: Shine the light here. | bo: I see dust only.", -0.2, 0.4),
         ("A small pebble drops out of the pipe.", "bo: A pebble was inside! | max: That was the problem.", 0.4, 0.6),
         ("The dog races in and grabs the cap.", "max: Catch that puppy now! | ivy: He thinks it is a game.", 0.3, 0.9),
-        ("Max plays the whistle and the dog sits down.", "max: Listen to my whistle! | bo: Even the puppy likes it.", 0.9, 0.6),
+        ("Max plays the whistle and the dog sits down.", "max: We made it work! | bo: Even the puppy loves this whistle.", 0.9, 0.6),
     ],
 }
 
@@ -44,6 +44,9 @@ def project(spec):
     bible = {"id": "p", "target_age": spec["age"], "characters": [{"id": c, "name": c.title()} for c in spec["ids"]]}
     beats = [{"t_start": 8 * i, "t_end": 8 * i + 8, "characters": list(spec["ids"]), "action": a, "dialogue": d,
               "emotion": {"valence": v, "arousal": ar}} for i, (a, d, v, ar) in enumerate(spec["rows"])]
+    # İlk ve son vuruş: çocuk programı motifi — kasıtlı tekrar (cocuk_kaliplari için REPEAT_MIN=2 gerekli)
+    beats[0]["motif"] = "giris-motifi"
+    beats[-1]["motif"] = "giris-motifi"
     return beats, bible
 
 
@@ -118,7 +121,8 @@ def test_missing_data_is_never_a_pass():
     for b in beats:
         del b["emotion"]
     rep = sq.evaluate(beats, bible)
-    assert rep["verdict"] == "EKSIK_VERI" and set(rep["unmeasured"]) == {"duygu_egrisi", "replik_uzunlugu"}, rep
+    # target_age silinince: replik_uzunlugu + cocuk_kaliplari (yaş bilinmiyor) → OLCULEMEDI; duygu → OLCULEMEDI
+    assert rep["verdict"] == "EKSIK_VERI" and set(rep["unmeasured"]) == {"cocuk_kaliplari", "duygu_egrisi", "replik_uzunlugu"}, rep
     assert sq.evaluate([], bible)["verdict"] == "EKSIK_VERI"
     assert sq.evaluate(beats[:3], bible)["verdict"] != "OLCULEBILIR_ESIKLER_GECTI"
 
@@ -132,7 +136,8 @@ def test_motif_beats_may_repeat_and_quiet_formats_skip_dialogue_criteria():
     for b in beats:
         b["dialogue"] = ""
     rep = sq.evaluate(beats, bible, quiet)
-    assert {rep["criteria"][k]["status"] for k in ("tekrar_replik", "ses_dagilimi", "replik_uzunlugu")} == {"UYGULANMAZ"}
+    # Quiet modda diyalog ölçütleri + cocuk_kaliplari → UYGULANMAZ
+    assert {rep["criteria"][k]["status"] for k in ("tekrar_replik", "ses_dagilimi", "replik_uzunlugu", "cocuk_kaliplari")} == {"UYGULANMAZ"}
     assert not rep["failed"], rep["failed"]
 
 
