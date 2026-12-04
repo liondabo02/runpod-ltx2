@@ -546,7 +546,7 @@ CHEST_HOLD_FLOOR_K = 0.90     # yüzden kaçınmak için el en çok bu kadar ine
 
 def chest_hold_height(des, pose, hand_dx, shoulder_h, prop, scale):
     """Göğüste tutan elin yüksekliği: göğüs hizası; nesnenin ÇİZİLEN üstü yüze binecekse el o kadar iner (yüzü kapatan ya da ağza
-    dayanan nesne 'su içiyor' okunur). Uzun nesnede alt sınır geçerlidir (o durum bu kuralla çözülmez)."""
+    dayanan nesne 'su içiyor' okunur). Uzun nesneler için önce _chest_hold_works() ile kontrol edilmeli."""
     arm = des["height"] * 0.27
     below, above, half = props2d.extent(prop, scale)
     grip = object_state.grip_of(prop, scale)
@@ -555,6 +555,20 @@ def chest_hold_height(des, pose, hand_dx, shoulder_h, prop, scale):
     if lim is not None:
         h = min(h, lim - max(0.0, above - grip))
     return max(shoulder_h - CHEST_HOLD_FLOOR_K * arm, h)
+
+
+def _chest_hold_works(des, pose, hand_dx, shoulder_h, prop, scale):
+    """Göğüs tutuşu nesneyi yüzden uzak tutabiliyor mu? Uzun nesnede (taban sınırında bile yüze biniyorsa) False döner.
+    C3a: balon, uçurtma, mikrofon ayağı gibi uzun nesneler → yüzden kaçınmak için yan tutuş gerekir."""
+    arm = des["height"] * 0.27
+    below, above, half = props2d.extent(prop, scale)
+    grip = object_state.grip_of(prop, scale)
+    floor_h = shoulder_h - CHEST_HOLD_FLOOR_K * arm
+    lim = pp.below_face(des, pose, hand_dx - half, hand_dx + half)
+    if lim is None:
+        return True   # nesne x-aralığı yüzle çakışmıyor: sorun yok
+    # Taban sınırında tutulursa nesne tepesi = floor_h + max(0, above - grip)
+    return floor_h + max(0.0, above - grip) <= lim + 1e-6
 
 
 def carry_info(beat, cid, lt):
@@ -1074,12 +1088,15 @@ def _base_pose(plan, designs, beat, cid, t, px):
                 p[ha][0] = -0.35; p[ha][1] = sg_ * 0.25
                 p["head"][1] += -sg_ * adj["side_tilt"]
                 if st_["stationary"] and ci["weight"] < 1.5 and ci["style"] != "two_hand_front":
-                    # duran kişi hafif nesneyi kalça hizasında sallamaz: dirseği bükük, nesne göğüs hizasında önde tutar (boy ve kola göre; çocuk yüzüyle aynı hizaya düşmez)
+                    # duran kişi hafif nesneyi kalça hizasında sallamaz: dirseği bükük, nesne göğüs hizasında önde tutar (boy ve kola göre)
+                    # C3a: balon/uçurtma/mikrofon gibi uzun nesneler taban sınırında bile yüzü kapatır → göğüs tutuşu atlanır, kol yan konumda kalır
                     gz_ = ((beat.get("choreo") or {}).get("gaze") or {}).get(cid)
                     dn = (1.0 if px[gz_] > px[cid] else -1.0) if gz_ in px and gz_ != cid else (1.0 if ci["hand"] == "R" else -1.0)
                     ln_ = Hm * 0.27; shx_, shh_ = pp.shoulder_offset(d, p, ci["hand"])
                     tx_ = shx_ + dn * 0.12 * ln_
-                    pp.arm_toward(d, p, ci["hand"], tx_, chest_hold_height(d, p, tx_, shh_, ci["prop"], ci["scale"]))
+                    if _chest_hold_works(d, p, tx_, shh_, ci["prop"], ci["scale"]):
+                        pp.arm_toward(d, p, ci["hand"], tx_, chest_hold_height(d, p, tx_, shh_, ci["prop"], ci["scale"]))
+                    # else: uzun nesne yüzü kapatır → kol yan konumda kalır (yukarı uzanan nesne yüzün önüne girmez)
     look = 0.0
     gz = ((beat.get("choreo") or {}).get("gaze") or {}).get(cid)       # yönetmen bakışı: konuşulan kişiye/nesneye
     act_ = acting_notes.state(beat, cid, lt)                   # senaryonun oyunculuk notu (duruş + bakış)
