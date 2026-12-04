@@ -10,6 +10,7 @@ import math, re
 W = 2 * math.pi
 MOVE_FADE_S = 0.2        # yürüyüşe özgü ek salınımların açılma süresi (sn)
 SWAY_IN_S = 1.5          # bekleme/bakınma salınımı bu sürede açılır: plan başında çizilen konum = plan durumu
+REV_TA_K = 1.8           # H6b: ters yön dönüşünde hazırlık süresi çarpanı (yaw sıçramasını giderir)
 
 KINDS = [  # öncelik sırasıyla (ilk eşleşen kazanır)
     ("run", r"koş|kaç|fırla|süzül\w* hız"),
@@ -162,7 +163,7 @@ def sway_envelope(t, dur):
     return smooth(t / SWAY_IN_S) * smooth((dur - t) / SWAY_IN_S)
 
 
-def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False, acting=1.0):
+def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False, acting=1.0, prev_dir=0):
     prof = _stp.current() if _stp else {"gait": True, "speak_acting": True, "energy": 1.0}
     carry = (kind == "carry")                          # nesne taşıyarak yürüme: yürüyüş + kollar önde, daha ağır adım
     if carry:
@@ -195,17 +196,28 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False, acting=1.0):
         ta = (0.26 if kind == "run" else 0.16) * (0.8 if kid else 1.0) * (1.35 if pers == 2 else 1.0)
         tr = (0.50 if kind == "run" else 0.30) * (0.85 if kid else 1.0) * (1.3 if pers == 2 else 1.0)
         ta = min(ta, 0.2 * te); tr = min(tr, max(0.05, dur - te))
-        mv = smooth((t - ta) / max(1e-6, te - ta))
-        p["x"] = x0 + (x1 - x0) * mv
         direction = 1.0 if x1 >= x0 else -1.0
-        if t < ta:
-            yaw_k = 0.2 + (0.60 if run_ else 0.55) * smooth(t / ta)    # gövde gidilecek yöne dönmeye başlar
+        # H6b: ters yön geçişinde ta uzatılır; yaw önceki yönden yeni yöne yumuşak geçer
+        reversal = (prev_dir != 0) and (prev_dir * direction < 0)
+        ta_eff = min(ta * (REV_TA_K if reversal else 1.0), 0.28 * te)
+        mv = smooth((t - ta_eff) / max(1e-6, te - ta_eff))
+        p["x"] = x0 + (x1 - x0) * mv
+        if reversal and t < ta_eff:
+            # yaw: önceki yön * 0.2'den yeni yön * peak_yaw'a kademeli geçiş (t=0'da sıçrama yok)
+            alpha = smooth(t / max(1e-6, ta_eff))
+            yaw_signed = prev_dir * 0.2 * (1.0 - alpha) + direction * (0.60 if run_ else 0.55) * alpha
+            p["yaw"] = yaw_signed
+            yaw_k = abs(yaw_signed)
+        elif t < ta_eff:
+            yaw_k = 0.2 + (0.60 if run_ else 0.55) * smooth(t / max(1e-6, ta_eff))   # gövde gidilecek yöne dönmeye başlar
+            p["yaw"] = direction * yaw_k
         elif t < te:
             yaw_k = 0.80 if run_ else 0.75                       # koşu: tam profil, yürüyüş: üç-çeyrek
+            p["yaw"] = direction * yaw_k
         else:
             yaw_k = 0.2 + (0.60 if run_ else 0.55) * (1.0 - smooth((t - te) / tr))  # durunca yüzünü sahneye çevirir
-        p["yaw"] = direction * yaw_k
-        p["view"] = "side" if yaw_k * 1.25 >= 0.95 else ("three_quarter" if yaw_k * 1.25 >= 0.45 else "front")   # görünüş, adım salınımından bağımsız (kare kare titremez)
+            p["yaw"] = direction * yaw_k
+        p["view"] = "side" if abs(p["yaw"]) * 1.25 >= 0.95 else ("three_quarter" if abs(p["yaw"]) * 1.25 >= 0.45 else "front")   # görünüş, adım salınımından bağımsız (kare kare titremez)
         # ADIM = KAT EDİLEN MESAFE: temas eden ayak dünyada sabit kalır (ayak kayması yok). Faz süreden değil gidilen yoldan gelir.
         run_ = (kind == "run")
         D0 = (1.05 if run_ else 0.62) * H * (0.88 if kid else 1.0) * (0.85 if pers == 2 else 1.0)      # doğal adım çevrimi (sol+sağ) boyu, m
@@ -235,10 +247,10 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False, acting=1.0):
         p["sq"] = 1.0 - dip * (env - bob)                                                # adım temasında hafif ezilme; dururken yok
         p["lean"] = 0.04 if kind == "walk" else 0.20
         run_k = 1.0 if run_ else 0.5
-        if t < ta:                                           # hazırlık: geri yaslan, çömel, kollar geri — sonra bırakılır
-            a_ant = smooth(t / ta)
+        if t < ta_eff:                                       # hazırlık: geri yaslan, çömel, kollar geri — sonra bırakılır
+            a_ant = smooth(t / max(1e-6, ta_eff))
         else:
-            a_ant = math.exp(-(t - ta) / 0.22)
+            a_ant = math.exp(-(t - ta_eff) / 0.22)
         p["lean"] -= 0.12 * run_k * a_ant; p["sq"] -= 0.05 * run_k * a_ant
         if not carry:
             for k_ in ("aL", "aR"):
@@ -256,7 +268,7 @@ def pose_at(kind, t, dur, seed, x0, x1, H, hip_z, speaking=False, acting=1.0):
                 arm_fwd(p, side_, 0.95); arm_out(p, side_, 0.30)
             p["lean"] = -0.05; p["head"][0] += 0.10
         # yürürken eklenen salınım ve duruş farkı: hareket başında açılır, durunca toparlanma süresinde söner (tek karede açılıp kapanmaz)
-        mk = smooth((t - ta) / MOVE_FADE_S) * (1.0 - smooth((t - te) / tr))
+        mk = smooth((t - ta_eff) / MOVE_FADE_S) * (1.0 - smooth((t - te) / tr))
         if mk > 0.0:
             p["z"] += mk * bob * H * ((0.025 if kid else 0.0) + (0.03 if pers == 3 else 0.0))     # sekme
             p["yaw"] += mk * direction * 0.07 * sw * (2.0 if pers == 1 else 1.0)                                # omuz/kalça salınımı

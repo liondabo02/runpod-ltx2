@@ -1038,11 +1038,23 @@ def _base_pose(plan, designs, beat, cid, t, px):
     args = (kind_e, 0, dur_e, m["seed"], m["x0"], m["x1"], Hm, Hm * 0.45)
     spk = (cid == speaker)
     en_ = acting_notes.energy(beat, cid)                       # senaryonun tempo notu: jest genliği
-    p = sm.pose_at(args[0], lte, *args[2:], speaking=spk, acting=en_)
+    # H6b: yön dönüşünde yaw sıçramasını gidermek için önceki vuruşun hareket yönü
+    prev_dir = 0
+    for bi, b in enumerate(plan["beats"]):
+        if b is beat:
+            if bi > 0:
+                pb = plan["beats"][bi - 1]
+                pm = pb.get("motion", {}).get(cid)
+                if pm and pm.get("kind") in ("walk", "run", "carry"):
+                    dx = float(pm.get("x1", pm.get("x0", 0))) - float(pm.get("x0", 0))
+                    if abs(dx) > 0.02:
+                        prev_dir = 1.0 if dx > 0 else -1.0
+            break
+    p = sm.pose_at(args[0], lte, *args[2:], speaking=spk, acting=en_, prev_dir=prev_dir)
     ground_feet(p, beat["motion"][cid], st_, lt, beat["t_end"] - beat["t_start"], Hm)
     # takip (follow-through): kollar gövdeden, kafa da biraz geriden gelir
-    pa = sm.pose_at(args[0], max(0.0, lte - 0.11), *args[2:], speaking=spk, acting=en_)
-    ph_ = sm.pose_at(args[0], max(0.0, lte - 0.05), *args[2:], speaking=spk, acting=en_)
+    pa = sm.pose_at(args[0], max(0.0, lte - 0.11), *args[2:], speaking=spk, acting=en_, prev_dir=prev_dir)
+    ph_ = sm.pose_at(args[0], max(0.0, lte - 0.05), *args[2:], speaking=spk, acting=en_, prev_dir=prev_dir)
     p["aL"], p["aR"], p["head"] = list(pa["aL"]), list(pa["aR"]), list(ph_["head"])
     ci = st_["carry"]
     if ci:                                                     # taşıma: ağırlık + taşıma biçimi (yük önde/yanda/omuzda) -> denge, kol pozu
