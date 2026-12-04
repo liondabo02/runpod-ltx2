@@ -1341,9 +1341,6 @@
       ],
       "test": [
         "tests/test_qa07_chunk_continuity.py"
-      ],
-      "acik_gorev": [
-        "Q11"
       ]
     },
     {

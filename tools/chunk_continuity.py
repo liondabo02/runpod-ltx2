@@ -10,9 +10,12 @@ Kullanım: python tools/chunk_continuity.py --chunks c1.mp4 c2.mp4 c3.mp4 --out 
 """
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+_RMS_RE = re.compile(r"mean_volume:\s*([-\d.]+)\s*dB")
 
 
 def probe(path: str | Path) -> dict:
@@ -56,6 +59,19 @@ def get_fps(path: str | Path) -> float:
     return 24.0
 
 
+def get_audio_rms(path: str | Path) -> float | None:
+    """ffmpeg volumedetect ile ortalama ses seviyesi (dBFS); ölçülemezse None."""
+    cmd = ["ffmpeg", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        m = _RMS_RE.search(r.stdout + r.stderr)
+        if m:
+            return float(m.group(1))
+    except Exception:
+        pass
+    return None
+
+
 def check_chunks(chunks: list[str]) -> tuple[list[str], list[str], int]:
     """
     Parçaları denetle.
@@ -67,6 +83,7 @@ def check_chunks(chunks: list[str]) -> tuple[list[str], list[str], int]:
     warnings: list[str] = []
     total_frames = 0
     cumulative_time = 0.0
+    prev_rms: float | None = None
 
     for i, chunk in enumerate(chunks):
         p = Path(chunk)
@@ -86,6 +103,17 @@ def check_chunks(chunks: list[str]) -> tuple[list[str], list[str], int]:
                 errors.append(
                     f"SES_GAP: parça {i} sınırında {gap_ms:.1f} ms boşluk"
                 )
+
+        # Ses seviyesi sürekliliği: ardışık parçalar arası ±2 dB (Q11)
+        rms = get_audio_rms(p)
+        if rms is not None and prev_rms is not None:
+            diff = abs(rms - prev_rms)
+            if diff > 2.0:
+                errors.append(
+                    f"SES_SEVIYE_ATLAMASI: parça {i} sınırında {diff:.1f} dB fark"
+                )
+        if rms is not None:
+            prev_rms = rms
 
         total_frames += frames
         cumulative_time += dur
