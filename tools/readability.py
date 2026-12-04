@@ -20,10 +20,16 @@ import shot_cuts
 
 DEFAULTS = {
     "object_visible": 0.60,       # nesne piksellerinin kadrajda + örtülmemiş oranı (örnek başına)
+                                  # C3g gerekçesi: izleyicinin nesneyi tanıması için en az 3/5'i görünmeli;
+                                  # e900 devir bulgusu (%33 görünürlük) bu eşiğin altında → sahneleme uyarısı.
+                                  # Gerçek spec boylarıyla (küçük toddler + uzun yetişkin) nesne kısa oyuncunun
+                                  # elinde yüksek oyuncunun gövdesinin arkasında kalabilir; ölçü bunu yakalar.
     "hand_visible": 0.60,         # temas eden elin görünür oranı
     "actor_visible": 0.55,        # temasa katılan oyuncunun görünür oranı
     "target_visible": 0.60,       # hedef ağzının (atış/bırakma) görünür oranı
     "pass_ratio": 0.85,           # penceredeki örneklerin en az bu oranı her ölçütü sağlamalı
+                                  # C3g gerekçesi: %85 oran, el değiştirme anındaki kısa örtmeye (1-2 kare)
+                                  # izin verir ama pencere boyunca süren örtmeyi (örn. %33 × 10 kare) yakalar.
     "min_object_px": 14,          # nesnenin ekrandaki uzun kenarı (1280x720)
     "max_cuts": 0,                # pencere içinde kamera sıçraması sayısı
     # temassız anlarda oyuncular arası örtme (bloklama)
