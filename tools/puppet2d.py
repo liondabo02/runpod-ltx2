@@ -451,6 +451,21 @@ def face_ellipse(des, pose):
     return (cx, cy, head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52)
 
 
+def head_half_width(des, pose):
+    """Çizilen baş yarı genişliği (m); draw_character ile aynı kod yolunu izler (C2b dahil). Siluet düzlüğü ölçüsü için."""
+    Hh = des["height"]; cls = des["class"]
+    head_h = Hh - LEG_K[cls] * Hh - TORSO_K[cls] * Hh + Hh * 0.05
+    head_h *= 1.0 + BOW_HEAD_GROW * bow_of(pose)
+    head_w = head_h * 1.12 * des.get("face_w", 1.0)
+    if view_of(pose) == "side" and not turning(pose):  # C2b: erken dönüş yolu → profil baş genişliği
+        head_w = head_h * 1.0
+    else:
+        side_mix = pose.get("side_mix", 0.0)
+        if side_mix > 0:  # C2b: dönüş sırasında karışım (ön 1.12 → profil 1.0)
+            head_w = head_w * (1.0 - side_mix) + head_h * 1.0 * side_mix
+    return head_w * 0.52  # baş elipsinin yatay yarıçapı (çizimle aynı)
+
+
 def bow_sink(des, pose):
     """Öne eğilmenin çeneyi ne kadar indirdiği (m): kadraj ve yüz ölçüsü çizilen başı okur."""
     if bow_of(pose) <= 0.0:
@@ -871,7 +886,7 @@ def leg_lines(pose, fx, fy, Hh, leg_h, torso_h, torso_w, torso_bot, jump, sit):
 
 def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     """fx,fy: ayak ortası (ekran px). ppm: piksel/metre. st: {'mouth':harf,'blink':0/1,'emotion':str,'dir':-1..1}"""
-    if view_of(pose) == "side":
+    if view_of(pose) == "side" and not turning(pose):  # C2b: dönüş sırasında erken dönme; karışım aşağıda
         import puppet_side
         return puppet_side.draw_profile(cv, des, pose, st, fx, fy, ppm, t, sys.modules[__name__])
     Hh = des["height"] * ppm
@@ -892,7 +907,9 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     squash *= sq_
     torso_w /= max(0.7, sq_) ** 0.5            # hacim korunur: ezilince genişler, uzayınca incelir
     bturn = max(-1.0, min(1.0, pose.get("yaw", 0.0) * 1.25))   # gövde dönüşü: yürürken/dönerken üç-çeyrek görünüm
-    torso_w *= 1.0 - 0.30 * abs(bturn)                          # dönen gövde ekrana daha dar bakar
+    side_mix = pose.get("side_mix", 0.0)                         # C2b: 0=ön/üç-çeyrek, 1=tam profil (turning() sırasında)
+    torso_w_bturn = torso_w * (1.0 - 0.30 * abs(bturn))         # üç-çeyrek genişlik
+    torso_w = torso_w_bturn * (1.0 - side_mix) + torso_w * 0.90 * side_mix  # C2b: profil yönünde genişlik azalır
     pulse = float(st.get("pulse", 0.0))   # vurgu/şaşkınlıkta ezilip esneme (squash & stretch)
     if st.get("emotion") in ("surprise", "laugh"):
         pulse = max(pulse, 0.6 + 0.3 * math.sin(t * 9))
@@ -903,6 +920,8 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     bow = bow_of(pose)
     head_h *= 1.0 + BOW_HEAD_GROW * bow
     head_w = head_h * 1.12 * des.get("face_w", 1.0)
+    if side_mix > 0:  # C2b: baş genişliği profil değerine geçer (ön 1.12 → profil 1.0)
+        head_w = head_w * (1.0 - side_mix) + head_h * 1.0 * side_mix
     face = max(-1.0, min(1.0, pose["head"][2] * 0.7 + pose["yaw"] * 0.55 + st.get("watch_yaw", 0.0)))     # bakış/dönüş yönü; watch_yaw: eylem sırasında baş hedefe döner (H14)
     tilt = pose["head"][1] * 0.9 + pose["lean"] * 0.4
     nod = pose["head"][0]
@@ -962,6 +981,12 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         cv.ellipse(hx, head_cy + head_h * 0.06, head_w * 0.64, head_h * 0.66, sc_, INK, ow)
 
     cv.spin = None
+    # H31b: oturuşta sarkan el ayakkabıya inmesin.
+    # Çömelme+devir durumunda keep_hand_off_feet render2d'de çağrılıyor; burada yalnız saf oturuş.
+    if sit > 0.0 and view_of(pose) != "side" and crouch_of(des, pose) == 0.0:
+        _sw = sit_weight(sit, Hh)
+        for _s in "LR":
+            keep_hand_off_feet(des, pose, _s, _sw)
     # ---- kollar (uzak kol gövdeden ÖNCE, yani arkada; yakın kol gövdeden sonra, yani önde)
     arm_len = Hh * 0.27
 
@@ -1073,8 +1098,9 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
     hide = st.get("hide", ())          # yalnız ölçüm: yüz öğesini çizmeden aynı kare (face_visibility.py)
     outline = ((hx - face * head_w * 0.02, head_cy, head_w * 0.52, head_h * 0.50) if species == "hedgehog"
                else (hx - face * head_w * 0.03, head_cy, head_w * 0.52 * (1.0 - 0.07 * abs(face)), head_h * 0.52))
+    far_k = FAR_EYE_K * (1.0 - side_mix)  # C2b: dönüşte uzak göz solar (tam profilde tek göz)
     placed = eyes_inside_head({sg_: (hx + sg_ * ex * (1.0 - 0.16 * abs(face)) + face * head_w * 0.19,
-                                     erx * (FAR_EYE_K if far_eye(sg_, face) else 1.0)) for sg_ in (-1, 1)}, eye_y, ery, outline, ow)
+                                     erx * (far_k if far_eye(sg_, face) else 1.0)) for sg_ in (-1, 1)}, eye_y, ery, outline, ow)
     for sg in (-1, 1):
         cx, rx = placed[sg]
         eyes_x[sg] = cx
@@ -1242,6 +1268,14 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         if eyes_x[-1] + gr < eyes_x[1] - gr:
             cv.line([(eyes_x[-1] + gr, eye_y), (eyes_x[1] - gr, eye_y)], INK, ow)
     draw_nose()
+    if side_mix > 0 and "nose" not in st.get("hide", ()):  # C2b: dönüş sırasında profil burnu yavaşça belirsin
+        import puppet_side as _ps
+        d_ns = 1.0 if pose.get("yaw", 0.0) >= 0 else -1.0
+        ns_y = head_cy + head_h * _ps.NOSE_V
+        cv.ellipse(hx + d_ns * head_w * _ps.NOSE_U * side_mix, ns_y,
+                   head_w * 0.065 * side_mix, head_h * 0.065 * side_mix, skin, INK, ow)
+        cv.ellipse(hx + d_ns * head_w * (_ps.NOSE_U - 0.040) * side_mix, ns_y,
+                   head_w * 0.048 * side_mix, head_h * 0.046 * side_mix, skin, None, 0)
     if acc == "hat":
         brim_y = min(top + head_h * 0.06, hw_limit - head_h * 0.10)
         cv.ellipse(hx, brim_y, head_w * 0.62, head_h * 0.10, shade(des["accent"], 0.85), INK, ow)

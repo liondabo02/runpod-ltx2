@@ -155,6 +155,54 @@ def test_snapping_the_turn_is_caught_and_blocks(tmp_path, monkeypatch):
     assert any("profil" in b["why"] for b in rd.pose_jump_problems(rows))
 
 
+# ---------------------------------------------------------------- ön <-> profil dönüşünde baş/gövde silueti (C2b)
+def _head_width_steps(plan, des, monkeypatch_turning=None):
+    """Actor 'a' için 96fps'te çizilen baş yarı-genişliği (kol boyu biriminde) fark listesi: [(t, adım)]."""
+    if monkeypatch_turning is not None:
+        monkeypatch_turning()
+    d = des["a"]
+    n = 0.27 * d["height"]
+    fps = rd.DEFAULTS["jump_fps"]
+    end = max(b["t_end"] for b in plan["beats"])
+    prev_hw, steps = None, []
+    for k in range(int(end * fps)):
+        t = k / fps
+        beat = next((b for b in plan["beats"] if b["t_start"] <= t < b["t_end"]), None)
+        if beat is None:
+            prev_hw = None
+            continue
+        pose = next(i for i in r2.poses_at(plan, des, t) if i[0] == "a")[2]
+        hw = pp.head_half_width(d, pose) / n
+        if prev_hw is not None:
+            steps.append((round(t, 4), abs(hw - prev_hw)))
+        prev_hw = hw
+    return steps
+
+
+@pytest.mark.parametrize("name", sorted(TURNS))
+def test_front_profile_turn_has_no_single_frame_head_width_jump(tmp_path, name):
+    """C2b: dönüş boyunca çizilen baş genişliği tek karede değişmez (baş silueti düzlüğü).
+    Ölçü: pp.head_half_width() draw_character ile aynı kodu izler; 96fps'te ardışık kare farkı jump_step altında."""
+    plan, des = build(tmp_path, **TURNS[name])[:2]
+    steps = _head_width_steps(plan, des)
+    worst = max(steps, key=lambda ts: ts[1], default=(None, 0.0))
+    assert worst[1] <= rd.DEFAULTS["jump_step"], (
+        f"C2b: baş yarı-genişliği t={worst[0]} sn tek karede {worst[1]:.4f} kol boyu atladı "
+        f"(eşik {rd.DEFAULTS['jump_step']})"
+    )
+
+
+def test_snapping_head_body_turn_is_caught(tmp_path, monkeypatch):
+    """Bilerek bozma: C2b karışımı olmadan (turning() her zaman False) baş genişliği tek karede değişir.
+    head_half_width() turning()==False → profil yolunu alır; bu geçiş tek karede olduğunda adım büyük."""
+    plan, des = build(tmp_path, kind="run")[:2]
+    steps = _head_width_steps(plan, des, lambda: monkeypatch.setattr(pp, "turning", lambda pose: False))
+    worst = max(steps, key=lambda ts: ts[1], default=(None, 0.0))
+    assert worst[1] > rd.DEFAULTS["jump_step"], (
+        f"C2b karışımı olmadan baş sıçraması yakalanmalıydı; en büyük adım={worst[1]:.4f} t={worst[0]}"
+    )
+
+
 def test_render_stops_before_drawing_when_a_turn_snaps(tmp_path, monkeypatch):
     _p, _d, root, ep, bible = build(tmp_path, kind="run")
     monkeypatch.setattr(pose_blend, "side_weight", lambda side_at, t, window=0.25, depth=0: 1.0 if side_at(t) else 0.0)
