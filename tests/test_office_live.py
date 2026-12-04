@@ -61,7 +61,7 @@ class Events(unittest.TestCase):
                     we.note("adım"); raise ValueError("bozuk")
             with we.working("render", "x"):
                 pass
-            open(self.p, "a").write('{"yarım')
+            open(self.p, "a", encoding="utf-8").write('{"yarım')
             rows = we.read()
         self.assertEqual([(r["worker"], r["kind"]) for r in rows],
                          [("voice", "start"), ("voice", "note"), ("voice", "failed"), ("render", "start"), ("render", "failed")])

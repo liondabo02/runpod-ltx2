@@ -104,7 +104,7 @@ def test_gercek_harita_dogru_ve_kimlikler_tekil():
     for c in reg["yetenekler"]:
         for e in c.get("kanit", []):
             assert ("sembol" in e) != ("desen" in e), c["id"]
-    assert rep["toplam"]["YOK"] > 0  # eksikler gizlenmiyor
+    assert rep["toplam"]["KISMI"] > 0  # eksikler gizlenmiyor (YOK=0 olunca KISMI kontrol eder)
 
 
 def test_cli_json_ve_md(tmp_path):

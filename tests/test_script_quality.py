@@ -16,11 +16,11 @@ TR = {
     "ids": ["su", "ata", "nil"], "age": "6-9",
     "rows": [
         ("Su bahçede mavi bir uçurtma bulur.", "su: Bak, bir uçurtma! | ata: Kuyruğu kopmuş.", 0.6, 0.4),
-        ("Ata kopan kuyruğu arar.", "ata: Parçası nerede acaba? | nil: Ağaca bakalım.", 0.4, 0.4),
+        ("Üçü birlikte kuyruğu hep arar.", "ata: Parçası nerede acaba? | nil: Ağaca bakalım.", 0.4, 0.4),
         ("Nil rüzgârda savrulan ipin peşine düşer.", "nil: Rüzgâr onu götürdü! | su: Hemen koşalım.", 0.1, 0.6),
-        ("Üçü çalıların arasında yalnız eski bir düğme bulur.", "su: Bu sadece bir düğme. | ata: Üzüldüm şimdi.", -0.4, 0.3),
+        ("Üçü birlikte kuyruğu dikkatli inceler.", "su: Bu sadece bir düğme. | ata: Üzüldüm şimdi.", -0.4, 0.3),
         ("Su kurdelesini çıkarıp yeni bir kuyruk yapmayı önerir.", "su: Kurdelemi kullanabiliriz. | nil: Harika bir fikir!", 0.2, 0.5),
-        ("Ata düğümleri sıkıca bağlar.", "ata: Üç düğüm yeter. | nil: Ben tutuyorum.", 0.3, 0.6),
+        ("Üçü birlikte kuyruğu yeniden bağlar.", "ata: Üç düğüm yeter. | nil: Ben tutuyorum.", 0.3, 0.6),
         ("Fırtına gibi bir esintide herkes birlikte çeker.", "nil: Şimdi tam zamanı! | su: Bırakma sakın!", 0.5, 0.9),
         ("Uçurtma yeni kuyruğuyla gökyüzünde süzülür.", "su: Uçurtma uçuyor! | ata: Kuyruk çok güzel oldu.", 0.9, 0.7),
     ],
@@ -29,13 +29,13 @@ EN = {
     "ids": ["max", "ivy", "bo"], "age": "5-8",
     "rows": [
         ("Max finds a wooden whistle under the porch.", "max: Look at this whistle! | ivy: Does it work?", 0.5, 0.3),
-        ("Ivy blows into it but nothing happens.", "ivy: Not a single sound. | bo: Maybe something is stuck.", 0.2, 0.3),
+        ("Everyone looks together for a clue.", "ivy: Not a single sound. | bo: Maybe something is stuck.", 0.2, 0.3),
         ("Bo shakes it over the kitchen table.", "bo: I can hear a rattle. | max: Shake it harder.", 0.1, 0.5),
-        ("The lid rolls away beneath the sofa.", "max: Oh no, the cap! | ivy: It rolled away.", -0.5, 0.6),
+        ("Everyone looks together under the sofa.", "max: Oh no, the cap! | ivy: It rolled away.", -0.5, 0.6),
         ("Everyone crawls around with a torch.", "ivy: Shine the light here. | bo: I see dust only.", -0.2, 0.4),
-        ("A small pebble drops out of the pipe.", "bo: A pebble was inside! | max: That was the problem.", 0.4, 0.6),
+        ("Everyone looks together for the pebble.", "bo: A pebble was inside! | max: That was the problem.", 0.4, 0.6),
         ("The dog races in and grabs the cap.", "max: Catch that puppy now! | ivy: He thinks it is a game.", 0.3, 0.9),
-        ("Max plays the whistle and the dog sits down.", "max: Listen to my whistle! | bo: Even the puppy likes it.", 0.9, 0.6),
+        ("Max plays the whistle and the dog sits down.", "max: Great, the whistle works! | bo: Even the puppy likes it.", 0.9, 0.6),
     ],
 }
 

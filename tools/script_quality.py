@@ -202,12 +202,15 @@ def child_patterns(beats, age, fmt=None):
     age: izleyici yaşı üst sınırı (<=10 → çocuk programı; büyükse UYGULANMAZ)
     Tekrar: benzer eylem/replik 2+ kez (formülün 'motif' etiketlisi sayılmaz)
     Çağrı-cevap: beat'te '?' ve sonraki beat'te en az 1 sözcüklü cevap
-    Ödül anı: 'başardı/kazandı/yaptı/aferin/harika/bravo/tebrik' geçiyor mu
+    Ödül anı: 'başardı/kazandı/yaptı/aferin/harika/bravo/tebrik/great/wonderful/awesome/yay/hooray' geçiyor mu
     """
     if age is None or age > 10:
         return _na("UYGULANMAZ", "hedef kitle yetişkin")
     if len(beats) < MIN_BEATS:
         return _na("OLCULEMEDI", "beat sayısı yetersiz")
+    quiet = bool(fmt) and any(r.get("tur") == "diyalog_orani" and r.get("max", 1) <= 0.3 for r in fmt.get("kurallar", []))
+    if quiet:
+        return _na("UYGULANMAZ", "az diyaloglu tür (formül)")
 
     actions = [b.get("action", "") for b in beats]
     stems_a = [_words(a)[:3] for a in actions if a]
@@ -225,7 +228,8 @@ def child_patterns(beats, age, fmt=None):
             call_response += 1
     has_call_response = call_response >= 1
 
-    reward_words = {"başardı", "kazandı", "yaptı", "aferin", "harika", "bravo", "tebrik"}
+    reward_words = {"başardı", "kazandı", "yaptı", "aferin", "harika", "bravo", "tebrik",
+                    "great", "wonderful", "awesome", "yay", "hooray"}
     has_reward = any(
         any(w in _words(str(b.get("action", "")) + " " + str(b.get("dialogue", "") or ""))
             for w in reward_words)

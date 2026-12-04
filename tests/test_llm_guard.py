@@ -28,7 +28,9 @@ def test_izin_ve_ucretsiz_liste():
 
 
 def test_yazarlar_odasi_ucretli_modelde_aga_cikmadan_durur(monkeypatch):
-    monkeypatch.setenv("AHOS_LLM_MODEL", "gpt-4o"); monkeypatch.delenv("AHOS_ALLOW_PAID", raising=False)
+    monkeypatch.setenv("AHOS_LLM_MODEL", "gpt-4o")
+    monkeypatch.delenv("AHOS_ALLOW_PAID", raising=False)
+    monkeypatch.delenv("AHOS_ALLOW_PAID_LLM", raising=False)
     def yasak(*a, **k): raise AssertionError("ağ çağrısı yapıldı")
     monkeypatch.setattr(writers_room.urllib.request, "urlopen", yasak)
     with pytest.raises(RuntimeError, match="LLM_ODENEK_ENGELI"):

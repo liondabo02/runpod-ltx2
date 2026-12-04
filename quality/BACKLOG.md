@@ -18,8 +18,9 @@ Durum kodları: `[ ]` açık · `[x]` kanıtlı tamam · `[~]` devam ediyor · `
 
 ## P1 — Yüksek
 
-- [~] **Q99-006 Test kapsamı**: ölçüldü — toplam %83; kritik modüller %83-88. `local_ollama` %0→%73,
-      `daemon` %74→%83. Kalan: `owner_cli` ve `source_context` 0%. Kanıt: `quality/evidence/Q99-006.md`.
+- [x] **Q99-006 Test kapsamı**: ölçüldü — toplam %83; kritik modüller %83-88. `local_ollama` %0→%73,
+      `daemon` %74→%83. `owner_cli` + `source_context` %0→%100 (30 test, b1f3ac25).
+      Kanıt: `quality/evidence/Q99-006.md`.
 - [x] **Q99-007 Codex–DeepSeek görev sözleşmesi**: `taskboard.py` + CLI; tek sahip, lease/heartbeat,
       kanıtsız kapanmayan görev; 11 test. Kanıt: `quality/evidence/Q99-007.md`.
       Kalan: konsol/daemon entegrasyonu ve diğer ajanın benimsemesi.
