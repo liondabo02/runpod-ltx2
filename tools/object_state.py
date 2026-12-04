@@ -5,12 +5,13 @@ Yasak: sırasız zaman, bilinmeyen sahip, aynı sahibe ikinci kez 'al', yerden y
 Motorlar: render (konum), hareket (uzanma pencereleri, ağırlık pozu), ses (temas olayları SFX'e), QA (süreklilik ölçümü)."""
 import math
 
-# Nesne kataloğu: ağırlık (kg-benzeri), boy (m, çizim ölçeği 0.55 ile), tutuş yüksekliği (tabandan, m), taşıma biçimi ipucu
+# Nesne kataloğu: ağırlık (kg-benzeri), boy (m, props2d.prop_above_world ile çizimden türetilir — elle değiştirme; test doğrular), tutuş yüksekliği (tabandan, m)
+# C3h: len değerleri props2d.extent(kind, scale=1.0)[1]'den güncellendi (04.12.2026).
 PROPS = {
-    "bottle": {"w": 0.4, "len": 0.31, "grip": 0.12}, "stone": {"w": 2.5, "len": 0.25, "grip": 0.08}, "shovel": {"w": 1.8, "len": 1.30, "grip": 0.55},
-    "hat": {"w": 0.1, "len": 0.20, "grip": 0.02}, "flower": {"w": 0.1, "len": 0.40, "grip": 0.10}, "seed": {"w": 0.05, "len": 0.12, "grip": 0.05},
-    "mic": {"w": 0.3, "len": 0.25, "grip": 0.08}, "balloon": {"w": 0.02, "len": 0.50, "grip": 0.02}, "lantern": {"w": 0.8, "len": 0.35, "grip": 0.25},
-    "kite": {"w": 0.1, "len": 0.80, "grip": 0.05},
+    "bottle": {"w": 0.4, "len": 0.57, "grip": 0.12}, "stone": {"w": 2.5, "len": 0.21, "grip": 0.08}, "shovel": {"w": 1.8, "len": 0.60, "grip": 0.55},
+    "hat": {"w": 0.1, "len": 0.27, "grip": 0.02}, "flower": {"w": 0.1, "len": 0.21, "grip": 0.10}, "seed": {"w": 0.05, "len": 0.33, "grip": 0.05},
+    "mic": {"w": 0.3, "len": 1.11, "grip": 0.08}, "balloon": {"w": 0.02, "len": 1.10, "grip": 0.02}, "lantern": {"w": 0.8, "len": 0.33, "grip": 0.25},
+    "kite": {"w": 0.1, "len": 1.50, "grip": 0.05},
 }
 WEIGHT = {k: v["w"] for k, v in PROPS.items()}
 
@@ -25,9 +26,10 @@ def grip_of(prop, scale=0.55):
 
 
 def carry_style(prop, hand_count=1):
-    """Taşıma biçimi: ağırlık ve boydan. 'one_hand' (yan), 'two_hand_front' (önde iki el, ağır), 'shoulder' (uzun alet omuzda/yanda)."""
+    """Taşıma biçimi: katalog boyundan (çizimden türetilir). 'one_hand' (yan), 'two_hand_front' (önde iki el, ağır), 'shoulder' (uzun nesne — boy ≥ 1.0 m).
+    Eşik 1.0 m: props2d.extent ölçümlerine göre güncellendi (C3h, 04.12.2026)."""
     p = PROPS.get(prop, {"w": 0.5, "len": 0.3})
-    if p["len"] >= 0.9:
+    if p["len"] >= 1.0:
         return "shoulder"
     if p["w"] >= 1.5:
         return "two_hand_front"

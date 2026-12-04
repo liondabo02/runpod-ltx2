@@ -49,6 +49,11 @@ def extent(kind, scale=1.0):
     return _EXTENT[key]
 
 
+def prop_above_world(kind):
+    """Nesnenin yerleşim noktası üstüne uzandığı mesafe (m, dünya koordinatı). C3h: katalog len eşleşme ölçüsü."""
+    return extent(kind, scale=1.0)[1]
+
+
 def draw(cv, cam, kind, wx, wy, t, k=0, scale=1.0):
     ow = _o(cam); s = cam.s * scale
     x, y = cam.x(wx), cam.y(wy)

@@ -105,11 +105,15 @@ def test_draw_order_object_after_holder_and_fingers_after_object():
 
 def test_weight_balance_depends_on_carry_style_not_one_effect():
     st = {p: O.carry_style(p) for p in PROPS}
-    assert st["stone"] == "two_hand_front" and st["shovel"] == "shoulder" and st["bottle"] == "one_hand"
+    # C3h (04.12.2026): katalog boy güncellendi (çizimden). Kürek artık 'two_hand_front' (ağır, kısa çizim=0.60m<1.0m);
+    # mikrofon/balon/uçurtma 'shoulder' (çizimde >1.0m uzunluk).
+    assert st["stone"] == "two_hand_front" and st["shovel"] == "two_hand_front" and st["bottle"] == "one_hand"
+    # mic/kite PROPS listesinde yok — doğrudan kontrol:
+    assert O.carry_style("mic") == "shoulder" and O.carry_style("balloon") == "shoulder" and O.carry_style("kite") == "shoulder"
     a = O.carry_adjust(O.weight_of("stone"), "two_hand_front", 0.25); b = O.carry_adjust(O.weight_of("stone"), "two_hand_front", 0.10)
-    s = O.carry_adjust(O.weight_of("shovel"), "shoulder"); o = O.carry_adjust(O.weight_of("bottle"), "one_hand")
+    s = O.carry_adjust(O.weight_of("shovel"), "two_hand_front"); o = O.carry_adjust(O.weight_of("bottle"), "one_hand")
     assert a["lean"] < b["lean"] < 0                    # yük gövdeden uzaklaştıkça daha çok geri yaslanma (ağırlık merkezi)
-    assert s["lean"] > 0 and o["arms"] == "one_side" and a["arms"] == "both_front" and s["arms"] == "one_up"
+    assert s["arms"] == "both_front" and o["arms"] == "one_side" and a["arms"] == "both_front"
     assert abs(o["lean"]) < abs(a["lean"])             # hafif tek elde yük, ağır iki elde yükten çok az denge değiştirir
 
 def test_continuity_metric_catches_teleport_between_hands():
