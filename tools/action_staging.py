@@ -159,21 +159,38 @@ def head_sep_m(a, b):
     return OCCL_SEP_K * (a["height"] + b["height"]) / 2
 
 
-def _long_overlap(ma, mb, a, b, dur):
-    """İki hareket, gerekli aralıktan OCCL_MAX_S'den uzun süre daha yakın mı? Dönüş: en uzun kesintisiz süre (sn) ya da 0."""
+def _merge_busy(spans):
+    """Birbirine dokunan ya da örtüşen zaman aralıklarını birleştir: [(t0,t1), ...]."""
+    if not spans:
+        return []
+    spans = sorted(spans)
+    merged = [list(spans[0])]
+    for a, b in spans[1:]:
+        if a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return [tuple(s) for s in merged]
+
+
+def _long_overlap(ma, mb, a, b, dur, busy=()):
+    """İki hareket, gerekli aralıktan OCCL_MAX_S'den uzun süre daha yakın mı? Dönüş: en uzun kesintisiz süre (sn) ya da 0.
+    busy: [(t0,t1)] — temas pencereleri; bu aralıklarda ölçüm atlanır ve süre sayacı sıfırlanır."""
     need = head_sep_m(a, b); step = 1.0 / OCCL_FPS; run = worst = 0
     for k in range(int(dur * OCCL_FPS)):
         t = (k + 0.5) * step
+        if any(lo <= t <= hi for lo, hi in busy):
+            run = 0; continue
         close = abs(sm.motion_x(ma, t, dur, a["height"]) - sm.motion_x(mb, t, dur, b["height"])) < need - 1e-9
         run = run + 1 if close else 0
         worst = max(worst, run)
     return worst * step if worst * step > OCCL_MAX_S + 1e-9 else 0.0
 
 
-def _blocked_pairs(motion, designs, dur):
+def _blocked_pairs(motion, designs, dur, busy=()):
     ids = sorted(c for c in motion if c in designs)
     return [(a, b) for i, a in enumerate(ids) for b in ids[i + 1:]
-            if needs_head_sep(designs[a], designs[b]) and _long_overlap(motion[a], motion[b], designs[a], designs[b], dur)]
+            if needs_head_sep(designs[a], designs[b]) and _long_overlap(motion[a], motion[b], designs[a], designs[b], dur, busy)]
 
 
 def _shifted(m, dx, which, p, heights, cid, free):
@@ -193,25 +210,31 @@ def _shifted(m, dx, which, p, heights, cid, free):
 
 
 def separate(motion, objects, designs, prev_x, kind, dur, react=None, locked=()):
-    """TEMASSIZ planda yüz örtmesini bloklama KENDİSİ çözer: çizim sırasının kurtaramadığı (eşit/yakın boy) iki oyuncu OCCL_MAX_S'den uzun
+    """Yüz örtmesini bloklama KENDİSİ çözer: çizim sırasının kurtaramadığı (eşit/yakın boy) iki oyuncu OCCL_MAX_S'den uzun
     süre üst üste kalıyorsa birinin işareti en az kaydırmayla ayrılır. Duran seyirci yürüyenden, nesnesiz oyuncu nesne tutandan önce oynatılır;
-    sağ-sol sırası, süreklilik (önceki bitişten yürüyerek) ve yürüyüş yönü korunur. Temas olaylı planlara dokunmaz. motion yerinde değişir.
+    sağ-sol sırası, süreklilik (önceki bitişten yürüyerek) ve yürüyüş yönü korunur. Temas olaylı planlarda temas katılımcıları oynatılmaz;
+    seyirciler (katılımcı olmayan oyuncular) temassız anlarda hâlâ ayrılır. motion yerinde değişir.
     Çözülemeyen çift 'unresolved' notu alır; son sözü piksel ölçüsüne dayanan render kapısı söyler."""
-    if any(object_state.events(ob.get("track") or []) for ob in objects or []):
+    all_events = [e for ob in (objects or []) for e in object_state.events(ob.get("track") or [])]
+    act = participants(objects)        # temas katılımcıları: oynatılmaz
+    # Temas olaylı planda: yalnız seyirci (katılımcı olmayan) oyuncu varsa devam et; yoksa dön.
+    if all_events and not any(c for c in motion if c not in act):
         return []
+    # Temas pencerelerini hesapla; temassız anlarda overlap kontrolü için kullan
+    busy_s = _merge_busy([(max(0.0, e["t_start"] - HOLD_LEAD), min(dur, e["t"] + HOLD_TAIL)) for e in all_events])
     free = kind in continuity.FREE or not prev_x
     prev_x = {} if free else {c: float(v) for c, v in prev_x.items() if c in motion}
     heights = {c: designs[c]["height"] for c in motion if c in designs}
     holders = participants(objects)
     notes = []
     for _round in range(len(motion)):
-        pairs = _blocked_pairs(motion, designs, dur)
+        pairs = _blocked_pairs(motion, designs, dur, busy=busy_s)
         if not pairs:
             return notes
         a, b = pairs[0]
         options = []
         for cid in (a, b):
-            if cid in locked:                               # süreklilik çelişkisi olan oyuncu oynatılmaz: çelişki notu silinmeden kapıya gider
+            if cid in locked or cid in act:               # kilitlenen ve temas katılımcısı oyuncu oynatılmaz
                 continue
             m = motion[cid]
             if m["kind"] in continuity.MOVING:
@@ -240,7 +263,7 @@ def separate(motion, objects, designs, prev_x, kind, dur, react=None, locked=())
                            * (sm.motion_x(cand, t, dur, heights[cid]) - sm.motion_x(motion[o], t, dur, heights[o])) < 0
                            for o in heights if o != cid for t in (0.0, dur)):      # sağ-sol sırası plan başında ve sonunda aynı kalır
                         continue
-                    left = _blocked_pairs(trial, designs, dur)
+                    left = _blocked_pairs(trial, designs, dur, busy=busy_s)
                     if len(left) < len(pairs) and not set(left) - set(pairs):
                         best = (cid, which, cand); break
                 if best:
@@ -256,7 +279,7 @@ def separate(motion, objects, designs, prev_x, kind, dur, react=None, locked=())
         other = b if cid == a else a
         notes.append({"rule": "blocking", "kind": "adjusted", "actor": cid, "intent_x": round(old, 3), "to": round(float(cand[key]), 3),
                       "why": f"{cid} ile {other} {OCCL_MAX_S:.1f} sn'den uzun üst üste kalıp yüz örtüyordu: {cid} {'yürüyüş hedefi' if which == 'end' else 'işareti'} {old:.2f} → {float(cand[key]):.2f} m"})
-    for a, b in _blocked_pairs(motion, designs, dur):
+    for a, b in _blocked_pairs(motion, designs, dur, busy=busy_s):
         notes.append({"rule": "blocking", "kind": "unresolved", "actor": a, "why": f"{a} ve {b} yüz örtmeyecek aralığa ayrılamadı: plan bölünmeli ya da bloklama yeniden yazılmalı"})
     return notes
 
