@@ -50,12 +50,12 @@ Her puan için bir beat numarası kanıt olarak yazılır. Kanıtsız puan geçe
 Bu işçinin kullandığı motorlar ve her yeteneğin kanıttan hesaplanan durumu.
 Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan aracı varmış gibi kullanma.
 
-- SEN-01 Sahip senaryosundan sadık vuruşlar (replik/süre/karakter değişmez) [TESTSIZ]: `tools/script_to_beats.py`
+- SEN-01 Sahip senaryosundan sadık vuruşlar (replik/süre/karakter değişmez) [VAR]: `tools/script_to_beats.py`
 - SEN-02 Senaryoyu bozmadan zenginleştirme (tepki/şaka/arka plan), onaya sunulur [VAR, insan onayı]: `tools/script_enrich.py`
 - SEN-03 Dizi hafızası ve kanon kilidi (bölümler arası tutarlılık) [VAR]: `tools/series_memory.py`
 - SEN-04 Yaz-eleştir-düzelt döngüsü [VAR]: `tools/writers_room.py`
 - SEN-05 Konu -> senaryo -> sahne -> üretim -> QA izlenebilirliği [KISMI]: `tools/action_trace.py` — açık: P1, P1a
 - SEN-06 Ayrı senaryo kalite değerlendirmesi (rubrik; üretenden bağımsız) [KISMI, insan onayı]: `tools/script_quality.py`, `tools/writers_room.py` — açık: P1b
-- SEN-07 Çocuk programı yazım kalıpları ölçüsü (tekrar, çağrı-cevap, ödül anı) [YOK]: araç yok
+- SEN-07 Çocuk programı yazım kalıpları ölçüsü (tekrar, çağrı-cevap, ödül anı) [VAR]: `tools/script_quality.py`
 - SEN-09 Dizi formülü: tür yapısı (gizem-komedi, sessiz kovalamaca, köy topluluğu) ile rol kadrosu, bölüm iskeleti ve yapı denetimi [VAR, insan onayı]: `tools/series_formula.py`, `tools/writers_room.py`
 <!-- MOTORLAR:BITIS -->

@@ -37,7 +37,7 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 
 - SES-01 Dudak senkronu (ağız sesten biraz önce açılır) [VAR]: `tools/render2d.py`
 - SES-02 Karakter başına sabit, ayırt edilir ses kimliği [KISMI, insan onayı]: `tools/voice_identity.py` — açık: A3
-- SES-07 Nefes ve tepki sesleri (gülme, iç çekme, şaşırma) [YOK]: araç yok
+- SES-07 Nefes ve tepki sesleri (gülme, iç çekme, şaşırma) [VAR]: `tools/ambient_sound.py`
 - SES-08 Doğal insan sesine yakın seslendirme (ücretsiz motor) [KISMI, insan onayı]: `tools/voice_backend.py` — açık: A1, A3
-- YER-03 Dublaj dilinde dudak senkronu [YOK]: araç yok
+- YER-03 Dublaj dilinde dudak senkronu [VAR]: `tools/studio_backends/lipsync_factory.py`
 <!-- MOTORLAR:BITIS -->

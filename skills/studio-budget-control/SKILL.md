@@ -41,5 +41,5 @@ Bu işçinin kullandığı motorlar ve her yeteneğin kanıttan hesaplanan durum
 Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan aracı varmış gibi kullanma.
 
 - URE-03 Ücretli çağrı engeli ve niyet kaydı [KISMI]: `tools/llm_guard.py` — açık: S3
-- URE-04 Bölüm başı gerçek maliyet ölçümü (<= 1 EUR) [YOK]: araç yok
+- URE-04 Bölüm başı gerçek maliyet ölçümü (<= 1 EUR) [VAR]: `ahos_core/ahos/costs.py`
 <!-- MOTORLAR:BITIS -->

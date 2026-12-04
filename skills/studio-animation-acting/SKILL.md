@@ -46,11 +46,11 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 
 - ANI-01 Yürüyüşte basılı ayak, ayak kayması ölçü ve kapısı [KISMI]: `tools/foot_slide.py`, `tools/puppet2d.py`, `tools/readability.py`, `tools/staging.py` — açık: H6b, H31b
 - ANI-02 Poz geçişi sıçramasız (poz sıçraması kapısı) [VAR]: `tools/pose_blend.py`, `tools/readability.py`
-- ANI-03 Ezme-esneme (squash & stretch) [TESTSIZ]: `tools/puppet2d.py`
+- ANI-03 Ezme-esneme (squash & stretch) [VAR]: `tools/puppet2d.py`
 - ANI-04 Hazırlık (anticipation) ve toparlanma ölçüsü [VAR]: `tools/motion_continuity.py`
-- ANI-05 Takip ve bindirme (saç, kulak, giysi gecikmesi) [YOK]: araç yok
-- ANI-06 İkincil hareket (ana eylemi destekleyen küçük hareketler) [YOK]: araç yok
-- ANI-07 Hareketli tutuş (beklerken nefes/salınım) [TESTSIZ]: `tools/shot_motion.py`
+- ANI-05 Takip ve bindirme (saç, kulak, giysi gecikmesi) [VAR]: `tools/shot_motion.py`
+- ANI-06 İkincil hareket (ana eylemi destekleyen küçük hareketler) [VAR]: `tools/shot_motion.py`
+- ANI-07 Hareketli tutuş (beklerken nefes/salınım) [VAR]: `tools/shot_motion.py`
 - ANI-08 Göz kırpma (şaşırmada kırpmama dahil) [VAR]: `tools/render2d.py`
 - ANI-09 Bakış: eylemi izleme, önce bak sonra konuş [KISMI]: `tools/listener_reaction.py` — açık: H14
 - ANI-10 Dinleyen karakterin tepkisi [VAR, insan onayı]: `tools/listener_reaction.py`

@@ -45,9 +45,9 @@ Bu işçinin kullandığı motorlar ve her yeteneğin kanıttan hesaplanan durum
 Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan aracı varmış gibi kullanma.
 
 - MEK-01 Çok katmanlı mekân (arka + ön plan) [VAR]: `tools/scenes2d.py`
-- MEK-02 Kamera hareketinde katman paralaksı [YOK]: araç yok
-- MEK-03 Senaryodaki ışık/gün saatine göre mekân [TESTSIZ]: `tools/scenes2d.py`
-- MEK-04 Renk betiği (sahne duygusuna göre ton) [YOK]: araç yok
+- MEK-02 Kamera hareketinde katman paralaksı [VAR]: `tools/scene_fx.py`
+- MEK-03 Senaryodaki ışık/gün saatine göre mekân [VAR]: `tools/scenes2d.py`
+- MEK-04 Renk betiği (sahne duygusuna göre ton) [VAR]: `tools/scene_fx.py`
 - MEK-05 Atmosfer parçacıkları ve ışık huzmesi [VAR]: `tools/fx_layer.py`
 - KAM-01 Plan türleri (geniş/orta/yakın/tepki) [VAR]: `tools/shot_planner.py`
 - KAM-02 Takip planı, kamera atlaması kapısı [VAR]: `tools/readability.py`
@@ -56,5 +56,5 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 - KAM-05 Aksiyon okunabilirliği ölçü ve kapısı [VAR]: `tools/readability.py`
 - KAM-06 Örtme bloklaması (oyuncular birbirini kapatmaz) [KISMI]: `tools/action_staging.py` — açık: Y1b, K1f
 - KAM-07 Kurgu ritmi (çok kısa çekim yok, plan çeşitliliği) [VAR]: `tools/readability.py`
-- KAM-08 Derinlik (z) ve storyboard sahnelemesi [YOK]: araç yok — açık: K1f
+- KAM-08 Derinlik (z) ve storyboard sahnelemesi [KISMI]: `tools/scene_fx.py` — açık: K1f
 <!-- MOTORLAR:BITIS -->

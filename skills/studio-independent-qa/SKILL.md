@@ -40,6 +40,6 @@ Eksik yetenek için önce açık görevi Yazılım Şirketi'ne bildir; olmayan a
 
 - QA-03 Diyalog kapsama kapısı (her replik seslendirildi) [KISMI]: `tools/dialogue_check.py` — açık: Q12
 - QA-04 Sahne sözleşmesi ve süreklilik kapısı [KISMI]: `tools/continuity.py`, `tools/scene_contract.py` — açık: S1
-- QA-05 Bilerek eklenmiş hataları yakalayan bağımsız QA [YOK]: araç yok — açık: Q1
+- QA-05 Bilerek eklenmiş hataları yakalayan bağımsız QA [VAR]: `tools/qa_adversarial.py`
 - QA-06 2D kalite standardı ölçümü [VAR]: `tools/studio_standards_check.py`
 <!-- MOTORLAR:BITIS -->
