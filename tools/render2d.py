@@ -503,6 +503,74 @@ def apply_handoff_reach(beat, items, lt):
                 pp.arm_blend(des, p, side, mx - xs_, mh, w)
 
 
+WALK_HANDOFF_X_K = 0.30   # C3b: yürürken devir: el buluşma noktası hareket yönüne bu kadar kayar (kol boyu oranı)
+WALK_HANDOFF_YAW_MIN = 0.25   # C3b: dönüş sırasında yaw bu eşiğin altında olunca ek uzatma sönümlenir
+
+
+def _handoff_motion_dir(beat, cid):
+    """C3b: Devir sırasında karakterin hareket yönü (+1 sağ, -1 sol, 0 duruyor).
+    Yürüyen/koşan/taşıyan karakterlerde x1-x0 işaretinden türetilir."""
+    mo = (beat.get("motion") or {}).get(cid)
+    if mo is None or mo.get("kind") not in ("walk", "run", "carry"):
+        return 0.0
+    x0 = float(mo.get("x0", 0))
+    x1 = float(mo.get("x1", x0))
+    return 0.0 if abs(x1 - x0) < 0.02 else (1.0 if x1 > x0 else -1.0)
+
+
+def walk_handoff_reach(beat, items, lt):
+    """C3b: Yürürken ve dönerken devir — el buluşma noktasını yürüyüş yönüne göre ayarlar.
+    apply_handoff_reach SONRASI çağrılır; hareket yönünde ek kol uzatması ile dönüş söndürmesi ekler.
+    - Yürüyen karakter: kolu hareket yönüne WALK_HANDOFF_X_K * kol_boyu kadar kaydırır.
+    - Dönüş sırasında (yaw ters işaretliyse): ek kaydırma WALK_HANDOFF_YAW_MIN * |yaw| ile sönümlenir;
+      böylece dönüşün ortasında kol pozisyon sıçraması yapmaz.
+    - Profil (view='side') görünüşünde atlanır (apply_handoff_reach ile aynı politika)."""
+    by = {i[0]: i for i in items}
+    for ob in (beat.get("choreo") or {}).get("objects", []):
+        for e in object_state.events(ob.get("track") or []):
+            if e["type"] != "handoff" or e["by"] not in by or e["to"] not in by:
+                continue
+            ts, tc = e["t_start"], e["t"]
+            D = max(0.2, tc - ts)
+            t0, t1 = ts - 0.4, tc + 0.4
+            if not (t0 <= lt <= t1):
+                continue
+            # Devir ağırlığı (apply_handoff_reach ile aynı zarf)
+            if lt < ts + 0.3 * D:
+                w = pp_smooth((lt - t0) / (0.4 + 0.3 * D))
+            elif lt <= tc - 0.3 * D:
+                w = 1.0
+            else:
+                w = 1.0 - pp_smooth((lt - (tc - 0.3 * D)) / (0.3 * D + 0.4))
+            if w <= 0.0:
+                continue
+            for who_key in (e["by"], e["to"]):
+                if who_key not in by:
+                    continue
+                cid_, des_, p_, *_ = by[who_key]
+                if pp.view_of(p_) == "side":
+                    continue
+                direction = _handoff_motion_dir(beat, cid_)
+                if direction == 0.0:
+                    continue   # duruyor: statik devir, standart apply_handoff_reach yeterli
+                arm = des_["height"] * 0.27
+                # Dönüş söndürmesi: yaw ters işaretliyse (H6b reversal ortasındaysa) ek uzatmayı azalt
+                yaw = p_.get("yaw", 0.0)
+                if direction * yaw < 0 and abs(yaw) > 1e-3:
+                    # Dönüş ortasında: yaw hedef yönde değil; söndürme katsayısı abs(yaw) büyüdükçe artar
+                    yaw_fade = max(0.0, 1.0 - abs(yaw) / max(WALK_HANDOFF_YAW_MIN, abs(yaw)))
+                else:
+                    yaw_fade = 1.0
+                if yaw_fade <= 0.0:
+                    continue
+                # Ek kol uzatması: hareket yönünde shoulder + dx konumuna hafif blend
+                side = pick_hand(beat, cid_)
+                sx, sh = pp.shoulder_offset(des_, p_, side)
+                dx = direction * WALK_HANDOFF_X_K * arm
+                # apply_handoff_reach zaten ana uzanmayı yaptı; biz daha küçük bir ek blend ekliyoruz
+                pp.arm_blend(des_, p_, side, sx + dx, sh - 0.15 * arm, w * 0.40 * yaw_fade)
+
+
 SWING_RELEASE_LEAD_S = 0.15
 
 
@@ -1332,6 +1400,7 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
     apply_hand_swap(beat, items, lt)                     # önceki vuruştan başka elde gelen nesne görünür biçimde el değiştirir
     apply_throw_swing(beat, items, lt)                   # atışta kol savurma
     apply_handoff_reach(beat, items, lt)                 # el değiştirmede eller buluşma noktasına uzanır
+    walk_handoff_reach(beat, items, lt)                  # C3b: yürürken/dönerken devir kolu
     pointing.apply(beat, designs, items, lt)             # hedefli gösterme jesti: kol hedefe uzanır
     if poses_only:
         return items
