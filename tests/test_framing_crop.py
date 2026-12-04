@@ -86,7 +86,7 @@ def test_old_framing_is_caught_and_blocks_the_render(tmp_path, name, monkeypatch
     assert why["engine"] == "camera" and why["shot"] == "p1"
     monkeypatch.setattr(r2, "render_window", lambda *a, **k: pytest.fail("kapı geçildi"))
     out = render_worker.run(str(ep), bible, 0, DUR, str(root))
-    assert out["status"] == "BLOCKED" and out["error"] == "KADRAJ_ALTTAN_KESIK", out
+    assert out["status"] == "BLOCKED" and out["error"] == "KADRAJ_KESIK", out
     assert json.load(open(ep / "render" / "framing_crop.json", encoding="utf-8"))["violations"]
 
 

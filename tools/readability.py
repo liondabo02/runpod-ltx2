@@ -35,6 +35,7 @@ DEFAULTS = {
     "crop_fps": 4,
     "crop_leg_tol": 0.85,         # odakta olmayan oyuncuda alt kenar kalça yüksekliğinin en az bu katında olmalı (benzer boy payı); odakta kalçanın üstünde
     "crop_object_margin_px": 20,  # yakın planda odağın tuttuğu nesnenin alt kenarı ekran altından en az bu kadar yukarıda
+    "crop_side_margin_px": 10,   # gövde/nesne yan kenarının ekran dışına taşabileceği en büyük pay (px)
     "close_tight_slack": 0.95,    # tam boy 'yakın' plan, o anın orta planından gerçek kesme eşiği x bu pay kadar dar olmalı (oyuncular çekim içinde yürür)
     # tepki planı: kamera dinleyene kesiyorsa o planda gerçekten tepki görünmeli
     "react_face_min": 0.015,      # planın ilerisindeki karede yüz, aynı pozun ifadesiz yüzünden baş kutusu piksellerinin en az bu oranında farklı
@@ -76,6 +77,9 @@ DEFAULTS = {
 }
 SENT = (1, 2, 3)
 W, H = pp.W, pp.H
+# Gövde yan genişlik katsayıları (shoulder_offset ile aynı kaynak: puppet2d.py~529)
+TORSO_W_K = {"infant": 0.30, "toddler": 0.28, "child": 0.25, "adult": 0.22}
+SHOULDER_K = 0.52   # omuz konumu / (gövde genişliği) = torso_w * 0.52
 
 
 def _mask(draw, cam):
@@ -904,6 +908,17 @@ def crop_frame(plan, designs, t, cfg=DEFAULTS):
             need = r2.hip_height(d) * (1.0 if focus else cfg["crop_leg_tol"])
             if bottom < need - 1e-6:
                 out.append({"rule": "ALTTAN_KAZARA_KESIK", "who": cid, "cut_m": round(bottom, 3), "hip_m": round(r2.hip_height(d), 3)})
+    # YANDAN_KAZARA_KESIK: gövde yan kenardan ekran dışına taşıyor (odak dışı / merkezi çerçeve dışında karakterler hariç)
+    for cid, d, p, *_ in tr["items"]:
+        if cid not in tr["drawn"] or not 0 <= cam.x(p["x"]) <= W:
+            continue
+        half_w_m = d["height"] * TORSO_W_K.get(d.get("class", "adult"), 0.22) * SHOULDER_K
+        half_w_px = half_w_m * cam.s
+        x_px = cam.x(p["x"])
+        side_mg = cfg.get("crop_side_margin_px", 10)
+        if x_px - half_w_px < -side_mg or x_px + half_w_px > W + side_mg:
+            out.append({"rule": "YANDAN_KAZARA_KESIK", "who": cid,
+                        "x_px": round(x_px, 1), "half_w_px": round(half_w_px, 1)})
     if close and (beat.get("choreo") or {}).get("objects"):
         for ob, x, y, _st, own, _h in r2._objects_now(beat, tr["items"], lt, tr["items_at"]):
             if own is None or own != tr["focus"]:
@@ -911,6 +926,14 @@ def crop_frame(plan, designs, t, cfg=DEFAULTS):
             low_px = cam.y(y - props2d.extent(ob.get("prop", ""), ob.get("scale", 0.55))[0])
             if low_px > H - cfg["crop_object_margin_px"] + 0.5:
                 out.append({"rule": "KONU_NESNE_ALTTAN_KESIK", "who": own, "prop": ob.get("prop"), "bottom_px": round(low_px, 1)})
+            ext = props2d.extent(ob.get("prop", ""), ob.get("scale", 0.55))
+            if ext[2] > 0:
+                obj_half_w_px = ext[2] * cam.s
+                x_px_ob = cam.x(x)
+                side_mg = cfg.get("crop_side_margin_px", 10)
+                if x_px_ob - obj_half_w_px < -side_mg or x_px_ob + obj_half_w_px > W + side_mg:
+                    out.append({"rule": "KONU_NESNE_YANDAN_KESIK", "who": own,
+                                "prop": ob.get("prop"), "x_px": round(x_px_ob, 1)})
     return out, tr.get("crop"), tr["preset"]
 
 
@@ -941,7 +964,10 @@ def measure_crop(plan, designs, cfg=DEFAULTS):
 
 def crop_problems(report):
     return [{"engine": "camera", "rule": v["rule"], "shot": v["shot"],
-             "why": f"{v['who']}: {v['t0']:.2f}-{v['t1']:.2f} sn " + (f"alt kadraj kenarı bacak ortasından geçiyor ({v['cut_m']} m, kalça {v['hip_m']} m)" if v["rule"] == "ALTTAN_KAZARA_KESIK"
-                    else f"'yakın' plan tam boya açık: orta plandan yalnız x{v['tightness']} dar (boy/kare {v['height_over_frame']})" if v["rule"] == "YAKIN_PLAN_YAKIN_DEGIL"
-                    else f"alt kadraj kenarı tutulan '{v.get('prop')}' nesnesini kesiyor")}
+             "why": f"{v['who']}: {v['t0']:.2f}-{v['t1']:.2f} sn " + (
+                 f"alt kadraj kenarı bacak ortasından geçiyor ({v['cut_m']} m, kalça {v['hip_m']} m)" if v["rule"] == "ALTTAN_KAZARA_KESIK"
+                 else f"'yakın' plan tam boya açık: orta plandan yalnız x{v['tightness']} dar (boy/kare {v['height_over_frame']})" if v["rule"] == "YAKIN_PLAN_YAKIN_DEGIL"
+                 else f"yan kadraj kenarı gövdeyi kesiyor (merkez {v['x_px']} px, yarı genişlik {v['half_w_px']} px)" if v["rule"] == "YANDAN_KAZARA_KESIK"
+                 else f"yan kadraj kenarı tutulan '{v.get('prop')}' nesnesini kesiyor" if v["rule"] == "KONU_NESNE_YANDAN_KESIK"
+                 else f"alt kadraj kenarı tutulan '{v.get('prop')}' nesnesini kesiyor")}
             for v in report["violations"]]

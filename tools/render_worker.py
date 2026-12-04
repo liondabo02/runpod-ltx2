@@ -170,7 +170,7 @@ def run(episode_dir, bible, t0, t1, series_dir, engine="2d", samples=16, runner=
         json.dump(dict(_crop, thresholds={k: v for k, v in readability.DEFAULTS.items() if k.startswith("crop_")}),
                   open(os.path.join(rdir, "framing_crop.json"), "w", encoding="utf-8"), ensure_ascii=False)
         if _crop["violations"]:
-            return {"status": "BLOCKED", "error": "KADRAJ_ALTTAN_KESIK",
+            return {"status": "BLOCKED", "error": "KADRAJ_KESIK",
                     "problems": [f"[{x['engine']}] {x['rule']} {x['shot']}: {x['why']}" for x in readability.crop_problems(_crop)]}
     if engine == "2d":                                   # gösterme kapısı: gösterilen hedef jest boyunca görünür ve kol ona bakar
         import readability
