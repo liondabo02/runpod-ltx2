@@ -36,7 +36,7 @@ def test_two_shots_are_concatenated_in_order(tmp_path):
                         {"shot_id": "s2", "text": "Ikinci sahne.", "character_id": "char-b"}])
     backend = TalkingSceneBackend({"idle_frames": 4, "walk_frames": 4, "fps": 24})
     output = backend.produce("video", shots, tmp_path / "multi", lambda: None)
-    assert output.name == "animation.mp4" and output.is_file()
+    assert output.name == "animation-silent.mp4" and output.is_file()
     assert (tmp_path / "multi" / "shot0").is_dir() and (tmp_path / "multi" / "shot1").is_dir()
 
 
@@ -67,3 +67,24 @@ def test_runtime_animation_stage_is_config_gated():
     assert "config.get('studio',{}).get('engine','comfy')" in source
     assert "if engine=='universal':" in source
     assert "from .studio_executor import TalkingSceneBackend" in source
+def _streams(path):
+    import subprocess
+    import json as _json
+    proc = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json",
+                           "-show_streams", str(path)], capture_output=True, text=True)
+    return [s["codec_type"] for s in _json.loads(proc.stdout)["streams"]]
+
+
+def test_single_audio_source_default(tmp_path):
+    """Varsayilan: animasyon sessiz (tek ses kaynagi mix.wav)."""
+    backend = TalkingSceneBackend({"idle_frames": 4, "walk_frames": 4, "fps": 24})
+    out = backend.produce("video", ONE, tmp_path / "ext", lambda: None)
+    assert "audio" not in _streams(out), "animasyonda ses olmamali"
+    assert "video" in _streams(out)
+
+
+def test_embedded_audio_mode_keeps_tts(tmp_path):
+    backend = TalkingSceneBackend({"idle_frames": 4, "walk_frames": 4, "fps": 24,
+                                   "audio": "embedded"})
+    out = backend.produce("video", ONE, tmp_path / "emb", lambda: None)
+    assert "audio" in _streams(out), "embedded modda TTS sesi korunmali"

@@ -86,16 +86,26 @@ class TalkingSceneBackend:
             clips.append(Path(report["scene"]))
         check()
         if len(clips) == 1:
-            return clips[0]
-        listfile = root / "shots.txt"
-        listfile.write_text("".join(f"file '{Path(c).relative_to(root).as_posix()}'\n" for c in clips), encoding="utf-8")
-        target = root / "animation.mp4"
-        proc = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listfile),
-                               "-c", "copy", str(target)], capture_output=True, text=True,
-                              cwd=root)
-        if not target.is_file() or target.stat().st_size == 0:
-            raise ProductionError(f"ANIMATION_CONCAT_FAILED: {proc.stderr[-200:]}")
-        return target
+            produced = clips[0]
+        else:
+            listfile = root / "shots.txt"
+            listfile.write_text("".join(f"file '{Path(c).relative_to(root).as_posix()}'\n"
+                                        for c in clips), encoding="utf-8")
+            produced = root / "animation.mp4"
+            proc = subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0",
+                                   "-i", str(listfile), "-c", "copy", str(produced)],
+                                  capture_output=True, text=True, cwd=root)
+            if not produced.is_file() or produced.stat().st_size == 0:
+                raise ProductionError(f"ANIMATION_CONCAT_FAILED: {proc.stderr[-200:]}")
+        # Tek ses kaynağı: final ses `mix.wav`; animasyonun TTS sesi varsayılan olarak atılır.
+        if str(self.config.get("audio", "external")) == "external":
+            silent = root / "animation-silent.mp4"
+            proc = subprocess.run(["ffmpeg", "-y", "-i", str(produced), "-c", "copy", "-an",
+                                   str(silent)], capture_output=True, text=True)
+            if not silent.is_file() or silent.stat().st_size == 0:
+                raise ProductionError(f"ANIMATION_STRIP_AUDIO_FAILED: {proc.stderr[-200:]}")
+            return silent
+        return produced
 
 def validate_png_artifacts(files: list[str], *, expect_frames: int | None = None,
 
