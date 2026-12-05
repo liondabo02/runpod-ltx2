@@ -56,18 +56,19 @@ class TalkingSceneBackend:
         for index, shot in enumerate(data):
             text = str(shot.get("text") or shot.get("speech") or "").strip()
             character = str(shot.get("character_id") or "").strip()
-            if not text:
-                raise ProductionError(f"SHOT_TEXT_MISSING: çekim {index}")
+            voice_wav = str(shot.get("voice_wav") or "").strip()
+            if not voice_wav:
+                raise ProductionError(f"SHOT_VOICE_MISSING: çekim {index}")
             if not character:
                 raise ProductionError(f"SHOT_CHARACTER_MISSING: çekim {index}")
             shots.append({"id": str(shot.get("shot_id") or shot.get("scene_id") or index),
-                          "text": text, "character_id": character})
+                          "text": text, "character_id": character, "voice_wav": voice_wav})
         return shots
 
     def produce(self, kind: str, prompt: str, out_dir, check, *, references=None):
         import subprocess
 
-        from .scene_builder import build_talking_scene
+        from .scene_builder import speaking_from_wav
 
         if kind != "video":
             raise ProductionError(f"TALKING_BACKEND_KIND_UNSUPPORTED: {kind}")
@@ -76,14 +77,20 @@ class TalkingSceneBackend:
         root.mkdir(parents=True, exist_ok=True)
         fps = int(self.config.get("fps", 24))
         clips: list[Path] = []
+        provenance: list[dict] = []
         for index, shot in enumerate(shots):
             check()
-            report = build_talking_scene(
-                shot["text"], root / f"shot{index}",
-                idle_frames=int(self.config.get("idle_frames", 12)),
-                walk_frames=int(self.config.get("walk_frames", 24)), fps=fps,
-                character_id=shot["character_id"])
-            clips.append(Path(report["scene"]))
+            wav = str(shot.get("voice_wav") or "").strip()
+            if not wav:
+                raise ProductionError(f"SHOT_VOICE_MISSING: çekim {index} (voice WAV yok)")
+            report = speaking_from_wav(
+                wav, root / f"shot{index}", fps=fps, character_id=shot["character_id"],
+                framing_scale=float(self.config.get("framing_scale", 1.25)))
+            clips.append(Path(report["video"]))
+            provenance.append({"shot": shot["id"], "wav": report["wav"],
+                               "wav_sha256": report["wav_sha256"],
+                               "cue_count": report["cue_count"],
+                               "cue_frame_offset_max": report["cue_frame_offset_max"]})
         check()
         if len(clips) == 1:
             produced = clips[0]

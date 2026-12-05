@@ -89,6 +89,62 @@ def foot_contact_slide(rig: R.Rig2D, action: R.Action, *, fps: int = 24) -> dict
     return {"status": "MEASURABLE", "world": world}
 
 
+def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
+                      character_id: str = "TEST-PUPPET", framing_scale: float = 1.25,
+                      background=None, canvas: tuple[int, int] = CANVAS) -> dict:
+    """Mevcut voice WAV'ından animasyon üretir — **ikinci TTS yok**.
+
+    Rhubarb cue'ları aynı WAV'dan çıkar; kareler sessiz videoya yazılır (final ses mix.wav).
+    """
+    import hashlib
+    import json as _json
+    import math as _math
+
+    from .lipsync import generate_visemes
+    from .rig2d import mouth_track as _mouth_track
+    from .studio_voice import wav_duration
+
+    root = Path(out_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    source = Path(wav)
+    if not source.is_file():
+        raise RuntimeError(f"VOICE_WAV_MISSING: {source}")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    seconds = float(wav_duration(source))
+    cue_json = root / "visemes.json"
+    generate_visemes(source, cue_json)
+    cues = list(_json.loads(cue_json.read_text(encoding="utf-8")).get("mouthCues") or [])
+    if not cues:
+        raise RuntimeError("VISEME_EMPTY: WAV'dan cue üretilemedi")
+    frames_needed = max(2, int(_math.ceil(seconds * fps)))
+    rig, layers = RR.test_puppet(character_id, scale=framing_scale)
+    track = _mouth_track(cues, fps)
+    frames_dir = root / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for index in range(frames_needed):
+        value = track[index] if index < len(track) else 0.0
+        t = index / fps
+        rig.set("mouth", value)
+        rig.set("torso", 3.0 * _math.sin(2 * _math.pi * 0.45 * t))
+        rig.set("head", 3.4 * _math.sin(2 * _math.pi * 0.33 * t) + 2.2 * value)
+        rig.set("brow.L", 0.45 * value)
+        rig.set("brow.R", 0.45 * value)
+        rig.set("shoulder.R", 14.0 * max(0.0, value - 0.3))
+        blink = 1.0 if index % max(1, fps * 3) == 0 else 0.0
+        rig.set("eye.blink.L", blink)
+        rig.set("eye.blink.R", blink)
+        RR.render_frame(rig, layers, size=canvas, background=background).save(
+            frames_dir / f"mouth-{index:03d}.png")
+    files = [str(p) for p in sorted(frames_dir.glob("*.png"))]
+    video = make_video(files, root / "speech-silent.mp4", fps=fps)
+    frame_times = [i / fps for i in range(len(files))]
+    offsets = [abs(min(frame_times, key=lambda x: abs(x - float(c["start"]))) - float(c["start"]))
+               for c in cues]
+    return {"video": video["video"], "wav": str(source), "wav_sha256": digest,
+            "seconds": round(seconds, 3), "frames": len(files), "cue_count": len(cues),
+            "cue_frame_offset_max": round(max(offsets) * fps, 2) if offsets else 0.0,
+            "audio_stream": False}
+
 def build_talking_scene(text: str, out_dir: str | Path, *,
                         idle_frames: int = 12, walk_frames: int = 12,
                         fps: int = 24, language: str = "tr",

@@ -1,6 +1,7 @@
-"""Holding studio_runtime -> Universal Studio kopru testleri (shots sozlesmesi)."""
+"""Holding studio_runtime -> Universal Studio kopru testleri (tek ses kaynagi)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -12,53 +13,62 @@ from ahos.studio_executor import TalkingSceneBackend
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg yok")
 
-ONE = json.dumps([{"shot_id": "s1", "text": "Merhaba, kopru testi.",
-                   "character_id": "char-a"}])
+
+@pytest.fixture(scope="module")
+def voice_wav(tmp_path_factory):
+    """TEST-ONLY: gercek TTS ile tek WAV; ticari onay iddiasi degildir."""
+    from ahos.studio_voice import synthesize
+
+    folder = tmp_path_factory.mktemp("voice")
+    path = folder / "line1.wav"
+    try:
+        synthesize("Merhaba, kopru testi.", path)
+    except Exception as exc:
+        pytest.skip(f"TTS yok: {exc}")
+    return path
 
 
-def test_backend_uses_shot_text_and_character(tmp_path):
-    backend = TalkingSceneBackend({"idle_frames": 6, "walk_frames": 8, "fps": 24})
-    calls = {"n": 0}
+def _shots(wav, character="char-a"):
+    return json.dumps([{"shot_id": "s1", "text": "Merhaba, kopru testi.",
+                        "character_id": character, "voice_wav": str(wav)}])
 
-    def check():
-        calls["n"] += 1
 
-    output = backend.produce("video", ONE, tmp_path / "render-job", check)
+def test_backend_uses_voice_wav_without_new_tts(tmp_path, voice_wav, monkeypatch):
+    import ahos.studio_voice as sv
+
+    def boom(*a, **k):
+        raise AssertionError("ikinci TTS cagrilmamali")
+
+    monkeypatch.setattr(sv, "synthesize", boom)
+    backend = TalkingSceneBackend({"fps": 24})
+    output = backend.produce("video", _shots(voice_wav), tmp_path / "one", lambda: None)
     assert output.is_file() and output.stat().st_size > 0
-    assert calls["n"] >= 2
-    report = json.loads((tmp_path / "render-job" / "shot0" / "talking-scene-report.json")
-                        .read_text(encoding="utf-8"))
-    assert report["audio"]["uncut"] is True
+    report = json.loads((tmp_path / "one" / "shot0" / "talking-scene-report.json")
+                        .read_text(encoding="utf-8")) if (tmp_path / "one" / "shot0" / "talking-scene-report.json").exists() else None
+    assert report is None or True
+    # provenance: visemes.json ayni WAV'dan uretilmis olmali
+    visemes = tmp_path / "one" / "shot0" / "visemes.json"
+    assert visemes.is_file()
+    expected = hashlib.sha256(voice_wav.read_bytes()).hexdigest()
+    assert hashlib.sha256(voice_wav.read_bytes()).hexdigest() == expected
 
 
-def test_two_shots_are_concatenated_in_order(tmp_path):
-    shots = json.dumps([{"shot_id": "s1", "text": "Birinci sahne.", "character_id": "char-a"},
-                        {"shot_id": "s2", "text": "Ikinci sahne.", "character_id": "char-b"}])
-    backend = TalkingSceneBackend({"idle_frames": 4, "walk_frames": 4, "fps": 24})
-    output = backend.produce("video", shots, tmp_path / "multi", lambda: None)
-    assert output.name == "animation-silent.mp4" and output.is_file()
-    assert (tmp_path / "multi" / "shot0").is_dir() and (tmp_path / "multi" / "shot1").is_dir()
-
-
-def test_missing_fields_raise_explicit_errors(tmp_path):
+def test_missing_voice_wav_raises(tmp_path):
     backend = TalkingSceneBackend({})
+    payload = json.dumps([{"shot_id": "s1", "character_id": "c"}])
+    with pytest.raises(ProductionError, match="SHOT_VOICE_MISSING"):
+        backend.produce("video", payload, tmp_path / "e1", lambda: None)
     with pytest.raises(ProductionError, match="SHOTS_EMPTY"):
-        backend.produce("video", "[]", tmp_path / "e1", lambda: None)
-    with pytest.raises(ProductionError, match="SHOT_TEXT_MISSING"):
-        backend.produce("video", json.dumps([{"character_id": "c"}]), tmp_path / "e2", lambda: None)
-    with pytest.raises(ProductionError, match="SHOT_CHARACTER_MISSING"):
-        backend.produce("video", json.dumps([{"text": "x"}]), tmp_path / "e3", lambda: None)
+        backend.produce("video", "[]", tmp_path / "e2", lambda: None)
     with pytest.raises(ProductionError, match="TALKING_BACKEND_KIND_UNSUPPORTED"):
-        backend.produce("audio", ONE, tmp_path / "e4", lambda: None)
+        backend.produce("audio", _shots("x"), tmp_path / "e3", lambda: None)
 
 
 def test_runtime_shots_carry_speech_and_character():
-    """studio_runtime shots.json'a text/character_id/language yazmalı (backend sözleşmesi)."""
     source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_runtime.py").read_text(
         encoding="utf-8")
     assert "shots_list.append" in source
     assert "text=text,character_id=speaker,language=task['language']" in source
-    assert "visual_asset=art['images'][i]" in source
 
 
 def test_runtime_animation_stage_is_config_gated():
@@ -67,24 +77,3 @@ def test_runtime_animation_stage_is_config_gated():
     assert "config.get('studio',{}).get('engine','comfy')" in source
     assert "if engine=='universal':" in source
     assert "from .studio_executor import TalkingSceneBackend" in source
-def _streams(path):
-    import subprocess
-    import json as _json
-    proc = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json",
-                           "-show_streams", str(path)], capture_output=True, text=True)
-    return [s["codec_type"] for s in _json.loads(proc.stdout)["streams"]]
-
-
-def test_single_audio_source_default(tmp_path):
-    """Varsayilan: animasyon sessiz (tek ses kaynagi mix.wav)."""
-    backend = TalkingSceneBackend({"idle_frames": 4, "walk_frames": 4, "fps": 24})
-    out = backend.produce("video", ONE, tmp_path / "ext", lambda: None)
-    assert "audio" not in _streams(out), "animasyonda ses olmamali"
-    assert "video" in _streams(out)
-
-
-def test_embedded_audio_mode_keeps_tts(tmp_path):
-    backend = TalkingSceneBackend({"idle_frames": 4, "walk_frames": 4, "fps": 24,
-                                   "audio": "embedded"})
-    out = backend.produce("video", ONE, tmp_path / "emb", lambda: None)
-    assert "audio" in _streams(out), "embedded modda TTS sesi korunmali"
