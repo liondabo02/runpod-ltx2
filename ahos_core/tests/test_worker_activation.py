@@ -1,0 +1,171 @@
+"""Roster işçilerinin gerçek motor + merkezi kuyruk bağlantısı (yeni framework yok)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from ahos import central_bridge as B
+from ahos import studio_executor as SE
+from ahos import studio_workforce as W
+
+QA_SCRIPT = Path(W.QA_WORKER_SCRIPT)
+PKG_ROOT = str(Path(W.__file__).resolve().parents[1])
+
+
+def _qa(request: dict, out_dir: Path) -> dict:
+    """qa_worker.py'ı **ayrı süreçte** çalıştırır ve kanıtı döndürür."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    req = out_dir / "qa-request.json"
+    ev = out_dir / "qa-evidence.json"
+    req.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = PKG_ROOT + (os.pathsep + env["PYTHONPATH"]
+                                    if env.get("PYTHONPATH") else "")
+    proc = subprocess.run([sys.executable, str(QA_SCRIPT), str(req), str(ev)],
+                          capture_output=True, text=True, env=env, timeout=600)
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(ev.read_text(encoding="utf-8"))
+
+
+def test_activation_matrix_covers_every_roster_worker():
+    roster = W.load_roster()
+    ids = [worker["id"] for worker in roster["workers"]]
+    matrix = W.activation_matrix(roster)
+    assert [row["worker_id"] for row in matrix] == ids
+    assert len(ids) == 15
+    for row in matrix:
+        assert row["status"] in {"ACTIVE", "ACTIVE_ENGINE_ONLY", "BLOCKED"}
+        assert row["engine"]
+        if row["status"] == "BLOCKED":
+            assert row["reason"], row["worker_id"]
+    active = {row["worker_id"] for row in matrix if row["status"] == "ACTIVE"}
+    engine_only = {row["worker_id"] for row in matrix if row["status"] == "ACTIVE_ENGINE_ONLY"}
+    assert active == {"animation", "qa"}  # uçtan uca testli tek üretim hattı
+    assert engine_only == {"rig", "render"}
+    for worker_id in active:
+        binding = W.worker_binding(worker_id)
+        assert binding["entry"] is not None or worker_id == "qa"
+        assert binding["task_types"]
+
+
+def test_unknown_worker_is_rejected():
+    with pytest.raises(KeyError, match="WORKER_UNKNOWN"):
+        W.worker_binding("boyle-bir-isci-yok")
+
+
+def test_blocked_worker_does_not_touch_central_queue(tmp_path):
+    db = tmp_path / "central.db"
+    log = tmp_path / "tasks.jsonl"
+    record = W.run_worker_task(db, worker_id="voice", production_id="film-blk",
+                               scene_id="s1", shot_id="sh1", stage="voice",
+                               objective="tts", out_dir=tmp_path / "out",
+                               character_id="char-blk", tasks_log=log)
+    assert record["status"] == "BLOCKED_WORKER"
+    assert record["reason"]
+    assert record["evidence_ok"] is False
+    assert B.read_state(B.open_queue(db), "film-blk:s1:sh1:voice") == {}
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["status"] == "BLOCKED_WORKER"
+
+
+def test_animation_worker_reaches_completed_with_independent_qa(tmp_path):
+    """Gerçek görev: submit -> claim -> motor -> ayrı süreçte QA -> COMPLETED."""
+    db = tmp_path / "central.db"
+    log = tmp_path / "tasks.jsonl"
+    out = tmp_path / "anim"
+    record = W.run_worker_task(db, worker_id="animation", production_id="film-wf",
+                               scene_id="s1", shot_id="sh1", stage="animation",
+                               objective="yürüme çevrimi", out_dir=out,
+                               character_id="char-wf", action_id="walk", frames=12,
+                               fps=12, qa_worker="qa-01", tasks_log=log)
+    assert record["status"] == "COMPLETED", record
+    assert record["evidence_ok"] is True
+    assert record["claim"]["lease_owner"] == "animation"
+    assert record["files"] == 13  # 12 PNG + 1 mp4
+    assert record["missing"] == []
+    clip = out / "animation.mp4"
+    assert clip.is_file() and clip.stat().st_size > 0
+
+    # QA gerçekten ayrı süreçte çalıştı
+    assert record["qa"]["exit_code"] == 0
+    assert record["qa_pid"] and record["qa_pid"] != record["producer_pid"]
+
+    evidence = json.loads((out / "qa-evidence.json").read_text(encoding="utf-8"))
+    assert evidence["schema"] == "qa-evidence/1"
+    assert evidence["qa_worker"] == "qa-01"
+    assert evidence["producer_worker"] == "animation"
+    assert evidence["mission_id"] == record["mission_id"]
+    assert evidence["qa_passed"] is True
+    assert evidence["valid"] is True
+    assert evidence["failed_checks"] == []
+    # QA dosyaları kendi açtı: kanıttaki hash sayısı = artefakt sayısı
+    assert len(evidence["artifact_hashes"]) == record["files"]
+    assert all(Path(path).is_file() for path in evidence["artifact_hashes"])
+    checks = {check["name"]: check for check in evidence["checks"]}
+    assert checks["motion_ok"]["ok"] is True
+    assert float(checks["motion_ok"]["value"]) >= 0.02  # gerçek motor hareketi
+    assert checks["duration_ok"]["ok"] is True
+
+    state = B.read_state(B.open_queue(db), record["mission_id"])
+    assert state["status"] == "COMPLETED"
+    assert state["attempts"] >= 1  # görev tamamlanınca kira bırakılır (lease_owner boşalır)
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["status"] == "COMPLETED"
+    assert rows[-1]["qa_valid"] is True
+
+
+def test_engine_only_worker_runs_but_cannot_fake_completion(tmp_path):
+    """`rig` motoru artefakt üretir; QA kapısı geçmezse COMPLETED yazılmaz (fail-closed)."""
+    db = tmp_path / "rig.db"
+    out = tmp_path / "rig"
+    record = W.run_worker_task(db, worker_id="rig", production_id="film-rig",
+                               scene_id="s1", shot_id="sh1", stage="rig",
+                               objective="iskelet kur", out_dir=out,
+                               character_id="char-rig", action_id="idle")
+    assert W.worker_binding("rig")["status"] == "ACTIVE_ENGINE_ONLY"
+    assert record["files"] == 2 and record["missing"] == []  # layers.json + poz PNG
+    assert (out / "layers.json").is_file() and (out / "rig-pose.png").is_file()
+    assert record["status"] != "COMPLETED"
+    assert record["qa_valid"] is False
+    assert any(problem.startswith("VIDEO_MISSING") for problem in record["problems"])
+
+
+def test_qa_rejects_tampered_hash_and_completion_is_blocked(tmp_path):
+    """Negatif test: hash uyuşmazsa kanıt geçersiz, merkezi görev COMPLETED olmaz."""
+    produced = SE.execute_task("rig2d-test", character_id="char-neg", action_id="walk",
+                               out_dir=tmp_path / "frames", frames=6)
+    clip = SE.make_video(produced["files"], tmp_path / "clip.mp4", fps=12)
+    artifacts = list(produced["files"]) + [clip["video"]]
+    expected = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                for path in artifacts}
+    tampered = dict(expected)
+    tampered[artifacts[0]] = "0" * 64
+
+    db = tmp_path / "neg.db"
+    queue = B.open_queue(db)
+    submission = B.submit(queue, production_id="film-neg", scene_id="s1", shot_id="sh1",
+                          stage="animation", objective="negatif")
+    job = B.claim(queue, owner="animation", lease_seconds=60,
+                  mission_id_filter=submission["mission_id"])
+    assert job is not None
+
+    evidence = _qa({"production_id": "film-neg", "mission_id": submission["mission_id"],
+                    "artifacts": artifacts, "expected_hashes": tampered,
+                    "qa_worker": "qa-01", "producer_worker": "animation",
+                    "video": clip["video"], "expected_seconds": 0.5,
+                    "expects_voice": False, "profile": "single-shot"},
+                   tmp_path / "qa")
+    assert evidence["valid"] is False
+    assert any(problem.startswith("HASH_MISMATCH") for problem in evidence["problems"])
+
+    done = B.finish(queue, job, owner="animation", artifacts=artifacts,
+                    evidence=evidence, reason="QA_REJECTED")
+    assert done["evidence_ok"] is False
+    assert B.read_state(queue, submission["mission_id"])["status"] != "COMPLETED"
+
