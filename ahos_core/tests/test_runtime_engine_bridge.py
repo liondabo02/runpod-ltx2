@@ -71,6 +71,16 @@ def test_runtime_shots_carry_speech_and_character():
     assert "text=text,character_id=speaker,language=task['language']" in source
 
 
+def test_voice_artifact_carries_provenance():
+    """voices.json kaydı scene_id/production_id/wav_sha256 taşımalı (tek kaynak zinciri)."""
+    source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_runtime.py").read_text(
+        encoding="utf-8")
+    assert "scene_id=s['scene_id']" in source
+    assert "production_id=ident" in source
+    assert "wav_sha256=hashlib.sha256(path.read_bytes()).hexdigest()" in source
+    assert "text_sha256=hashlib.sha256(line['text'].encode()).hexdigest()" in source
+
+
 def test_runtime_animation_stage_is_config_gated():
     source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_runtime.py").read_text(
         encoding="utf-8")

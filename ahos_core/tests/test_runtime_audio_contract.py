@@ -30,5 +30,6 @@ def test_talking_backend_audio_is_not_used_downstream():
     backend_source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_executor.py").read_text(
         encoding="utf-8")
     assert "class TalkingSceneBackend" in backend_source
-    assert "build_talking_scene" in backend_source
+    assert "speaking_from_wav" in backend_source
+    assert "-an" in backend_source  # animasyon sesi atilir
     # Final mux animasyonun sesini almıyor: yukarıdaki test bunu garanti eder.
