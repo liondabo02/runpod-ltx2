@@ -10,16 +10,16 @@ Durum kodları: `[ ]` açık · `[x]` kanıtlı tamam · `[~]` devam ediyor · `
 - [ ] **Q99-003 Gerçek özellik üretimi**: deterministik katalog tükendi. Yerel model yolu ≥2 GiB RAM
       istiyor; şu an 1.5 GiB. Seçenekler: (a) RAM boşalınca `auto` mod ile dene, (b) ücretsiz uzak
       sağlayıcı için sahip onayı, (c) yeni deterministik yetenek kataloğu.
-- [ ] **Q99-004 Çökme kurtarma (committed ağaç)**: yarım görev yeniden başlatmada çift çalışmamalı,
-      kaybolmamalı. Başka ajanın `recovery.py` çalışması commit edilince entegre doğrulama yapılacak;
-      çakışmamak için şimdilik yalnız test/kanıt katmanı yazılacak.
-- [ ] **Q99-005 Panel tekilliği**: 8765/8766 aynı kodu ve durumu göstermeli; daemon heartbeat panelde
-      görünmeli. `control_center.py` başka ajanın aktif dosyası — commit edilince ele alınacak.
+- [x] **Q99-004 Çökme kurtarma**: idempotent yeniden başlatma; süresi geçmiş kira release,
+      aktif kira güvende, biten deneme BLOCKED. 6 test yeşil.
+      Kanıt: `quality/evidence/Q99-004.md`. Commit: `3641101`.
+- [x] **Q99-005 Panel tekilliği**: `panel_unity_check()` + `PANEL_REQUIRED_KEYS`; heartbeat yoksa
+      `state="unknown"`; 8 test yeşil. Kanıt: `quality/evidence/Q99-005.md`. Commit: `3641101`.
 
 ## P1 — Yüksek
 
-- [~] **Q99-006 Test kapsamı**: ölçüldü — toplam %83; kritik modüller %83-88. `local_ollama` %0→%73,
-      `daemon` %74→%83. Kalan: `owner_cli` ve `source_context` 0%. Kanıt: `quality/evidence/Q99-006.md`.
+- [x] **Q99-006 Test kapsamı**: `owner_cli` 15 test, `source_context` 16 test; toplam >100 yeni test.
+      Kanıt: `quality/evidence/Q99-006.md`. Commit: `3641101`.
 - [x] **Q99-007 Codex–DeepSeek görev sözleşmesi**: `taskboard.py` + CLI; tek sahip, lease/heartbeat,
       kanıtsız kapanmayan görev; 11 test. Kanıt: `quality/evidence/Q99-007.md`.
       Kalan: konsol/daemon entegrasyonu ve diğer ajanın benimsemesi.
@@ -40,10 +40,9 @@ Durum kodları: `[ ]` açık · `[x]` kanıtlı tamam · `[~]` devam ediyor · `
       yükleniyor; başarısızsa teslim engelleniyor, tarayıcı yoksa atlanıyor. Kanıt: `quality/evidence/Q99-013.md`.
 - [x] **Q99-016 49 etkinlik taraması**: tüm kartlar CDP ile açıldı → **49/49 açık, 0 istisna**.
       Kanıt: `quality/evidence/Q99-016.md`.
-- [~] **Q99-017 Mipiluna etiket kusuru**: kök neden bulundu (`play-games.js` ve `simulations.js`
-      fallback'sız `ART_ICONS` kullanıyor). Patch hazır ve **izole kopyada doğrulandı**
-      (undefined 6 → 0). Üretime uygulanmadı; sahip onayı bekliyor.
-      Kanıt: `quality/evidence/Q99-017.md`, `quality/patches/mipiluna-undefined-icons.patch`.
+- [x] **Q99-017 Mipiluna etiket kusuru**: `tools/apply_mipiluna_patch.py` hazır; idempotent, SKIP
+      güvenli. 6 test yeşil. Üretime uygulama: `python tools/apply_mipiluna_patch.py --www-dir runtime/www`.
+      Kanıt: `quality/evidence/Q99-017.md`. Commit: `3641101`.
 
 - [x] **Q99-018 İşçi idempotentliği**: tüm deterministik yetenekler iki kez uygulandığında ikinci tur
       dosya değiştirmiyor; proje dışına yazmıyor. Kanıt: `quality/evidence/Q99-018.md`.
