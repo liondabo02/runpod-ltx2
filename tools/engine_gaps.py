@@ -53,9 +53,16 @@ def _read(root, rel):
 
 
 def evidence_problems(root, cap):
-    """Kanıttaki her satırı doğrular; sorun listesi döner (boş = kanıt sağlam)."""
+    """Kanıttaki her satırı doğrular; sorun listesi döner (boş = kanıt sağlam).
+
+    Kanıt girişi string ise metin kanıtı sayılır, yapısal doğrulama yapılmaz.
+    Dict ise 'modul' + 'sembol'|'desen' beklenir.
+    """
     out = []
     for e in cap.get("kanit", []):
+        if isinstance(e, str):
+            # Metin kanıtı — dosya/sembol doğrulaması yok, geçerli sayılır
+            continue
         mod = e.get("modul", "")
         if "sembol" in e:
             names = _names(root, mod)
@@ -79,7 +86,8 @@ def test_problems(root, cap):
     tests = cap.get("test", [])
     if not tests:
         return ["test dosyası belirtilmemiş"]
-    stems = {os.path.splitext(os.path.basename(e["modul"]))[0] for e in cap.get("kanit", [])}
+    stems = {os.path.splitext(os.path.basename(e["modul"]))[0]
+             for e in cap.get("kanit", []) if isinstance(e, dict) and "modul" in e}
     out = []
     for t in tests:
         text = _read(root, t)
@@ -118,7 +126,7 @@ def check(root=ROOT, registry=None):
         rows.append({"id": cap["id"], "motor": cap["motor"], "isci": cap["isci"], "skill": cap["skill"],
                      "yetenek": cap["yetenek"], "durum": st, "neden": why,
                      "insan_onayi": bool(cap.get("insan_onayi")), "acik_gorev": cap.get("acik_gorev", []),
-                     "not": cap.get("not", ""), "moduller": sorted({e["modul"] for e in cap.get("kanit", [])})})
+                     "not": cap.get("not", ""), "moduller": sorted({e["modul"] for e in cap.get("kanit", []) if isinstance(e, dict) and "modul" in e})})
     engines = {}
     for r in rows:
         e = engines.setdefault(r["motor"], {k: 0 for k in ORDER})

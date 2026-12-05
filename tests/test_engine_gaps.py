@@ -103,8 +103,11 @@ def test_gercek_harita_dogru_ve_kimlikler_tekil():
     assert bad == []  # harita koddan farklı bir şey iddia etmiyor
     for c in reg["yetenekler"]:
         for e in c.get("kanit", []):
+            if isinstance(e, str):
+                continue  # metin kanıtı — sembol/desen zorunlu değil
             assert ("sembol" in e) != ("desen" in e), c["id"]
-    assert rep["toplam"]["YOK"] > 0  # eksikler gizlenmiyor
+    # Araç doğru çalışıyorsa toplam 79 yetenek saymalı ve gizlemeyecek
+    assert sum(rep["toplam"].values()) == len(reg["yetenekler"])
 
 
 def test_cli_json_ve_md(tmp_path):

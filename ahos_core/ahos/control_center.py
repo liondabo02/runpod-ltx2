@@ -1421,3 +1421,34 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------------
+# Q99-005: Panel tekilliği — her iki panel de aynı snapshot şemasını kullanır
+# ---------------------------------------------------------------------------
+
+PANEL_REQUIRED_KEYS = frozenset({
+    "generated_at", "heartbeat", "mission_counts", "missions",
+    "approvals", "waiting_approval_count", "worker_count", "workers",
+    "departments", "projects", "autonomy", "autonomy_actions",
+    "mission_history", "worker_quality", "project_locks",
+    "last_command", "growth", "kill_switch_active",
+})
+
+
+def panel_unity_check(snapshot: dict) -> dict:
+    """Q99-005: Snapshot'ın her iki panel için zorunlu anahtarları içerdiğini doğrula.
+
+    Eksik anahtar varsa 'missing' listesi döner; hepsi varsa 'ok' döner.
+    """
+    missing = sorted(PANEL_REQUIRED_KEYS - snapshot.keys())
+    return {
+        "ok": len(missing) == 0,
+        "missing": missing,
+        "has_heartbeat_state": bool(
+            isinstance(snapshot.get("heartbeat"), dict)
+            and "state" in snapshot.get("heartbeat", {})
+        ),
+        "daemon_visible": (snapshot.get("heartbeat") or {}).get("state") not in (None, "unknown"),
+        "total_keys": len(snapshot),
+    }
