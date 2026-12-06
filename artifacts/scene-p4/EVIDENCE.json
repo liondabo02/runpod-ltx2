@@ -1,0 +1,54 @@
+{
+  "video": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\scene-p4\\scene-p4.mp4",
+  "video_sha256": "9fc925a45f470f4bde3d122eddb854ee8db972e94cd045aba1b4848b0613b3f8",
+  "video_bytes": 233945,
+  "duration_s": 16.043,
+  "resolution": [
+    640,
+    360
+  ],
+  "audio_stream": {
+    "codec_name": "aac",
+    "sample_rate": "24000",
+    "channels": 1
+  },
+  "characters": [
+    "aden-rigged.blend",
+    "kaan-rigged.blend"
+  ],
+  "shots": 2,
+  "cues": {
+    "kaan": 53,
+    "aden": 38
+  },
+  "tts": {
+    "aden": "tr-TR-EmelNeural",
+    "kaan": "tr-TR-AhmetNeural"
+  },
+  "quality": {
+    "motion_shot1": 0.0022,
+    "motion_shot2": 0.00019,
+    "cut_jump": 0.13097,
+    "mouth_motion_mean": 0.0,
+    "lip_sync_correlation": 0.0,
+    "foot_slide_proxy_px": 97.5,
+    "identity_drift_shot2": 0.00015,
+    "audio": {
+      "peak": 0.641,
+      "rms_dbfs": -21.76,
+      "clipped": false,
+      "duration_s": 16.0,
+      "silent_samples_ratio": 0.738
+    },
+    "frames": {
+      "shot1": 192,
+      "shot2": 192
+    }
+  },
+  "status": "PARTIAL_TECHNICAL",
+  "notes": [
+    "agiz hareketi ses zarfindan (phoneme viseme degil)",
+    "modeller prosedurel; profesyonel kalite onayi degil",
+    "ffmpeg build adelay/amix filtreleri yok -> miks Python tarafinda"
+  ]
+}

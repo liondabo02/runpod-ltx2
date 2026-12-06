@@ -1,0 +1,327 @@
+"""Phase 4 hattı: TTS → zarf ipuçları → Blender sahne → mux → QA → EVIDENCE.
+
+Gerçek dosyalar üretir; her ölçüm FFprobe/PIL ile yapılır. Görsel sağlayıcı
+kullanılmaz (kota tüketilmez), ücretli servis yoktur.
+"""
+from __future__ import annotations
+
+import array
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import wave
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+ART = Path(r"C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d")
+ADEN = ART / "aden-rig" / "built" / "aden-rigged.blend"
+KAAN = ART / "kaan-rig" / "built" / "kaan-rigged.blend"
+OUT = REPO / "artifacts" / "scene-p4"
+BLENDER = Path(r"C:\actions-runner\_work\blender-4.5.16-windows-x64\blender.exe")
+SCENE_SCRIPT = REPO / "tools" / "scene3d" / "build_two_shot.py"
+PY = sys.executable
+
+FPS = 24
+DURATION = 16.0
+LINES = {
+    "kaan": {"text": "Aden, buraya gel! Işıklar hâlâ yanıyor.",
+             "voice": "tr-TR-AhmetNeural", "start": 1.0},
+    "aden": {"text": "Geliyorum! Bu lunapark hiç kapanmamış.",
+             "voice": "tr-TR-EmelNeural", "start": 9.0},
+}
+
+
+def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, **kwargs)
+
+
+def tts_lines() -> dict:
+    OUT.mkdir(parents=True, exist_ok=True)
+    rows = {}
+    for speaker, spec in LINES.items():
+        mp3 = OUT / f"{speaker}.mp3"
+        run([PY, "-m", "edge_tts", "--voice", spec["voice"], "--text", spec["text"],
+             "--write-media", str(mp3)], timeout=120)
+        if not mp3.is_file() or mp3.stat().st_size < 1000:
+            raise SystemExit(f"TTS_FAILED:{speaker}")
+        wav = OUT / f"{speaker}.wav"
+        run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+             "-ac", "1", "-ar", "24000", str(wav)])
+        rows[speaker] = {"wav": str(wav), "mp3": str(mp3), "start": spec["start"],
+                         "voice": spec["voice"], "text": spec["text"]}
+    return rows
+
+
+def build_mix(rows: dict) -> Path:
+    """Saf Python miks: 16 sn sessiz taban + replikler (ffmpeg filtresi gerekmez)."""
+    mix = OUT / "mix.wav"
+    rate = 24000
+    total = int(DURATION * rate)
+    buffer = array.array("h", [0] * total)
+    placed = 0
+    for speaker, row in rows.items():
+        with wave.open(str(row["wav"]), "rb") as handle:
+            sample_rate = handle.getframerate()
+            data = handle.readframes(handle.getnframes())
+        samples = array.array("h")
+        samples.frombytes(data[: len(data) - len(data) % 2])
+        if sample_rate != rate:
+            ratio = sample_rate / rate
+            samples = array.array("h", (samples[int(i * ratio)]
+                                        for i in range(int(len(samples) / ratio))))
+        offset = int(float(row["start"]) * rate)
+        for index, value in enumerate(samples):
+            target = offset + index
+            if target >= total:
+                break
+            mixed = buffer[target] + value
+            buffer[target] = max(-32768, min(32767, mixed))
+        placed += 1
+    if not placed:
+        raise SystemExit("MIX_FAILED:no_lines")
+    with wave.open(str(mix), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(rate)
+        handle.writeframes(buffer.tobytes())
+    return mix
+
+
+def envelope_cues(wav_path: Path, *, window: float = 0.04,
+                  threshold: float = 0.18) -> tuple[list[dict], list[float]]:
+    with wave.open(str(wav_path), "rb") as handle:
+        frames = handle.readframes(handle.getnframes())
+        rate = handle.getframerate()
+    samples = array.array("h")
+    samples.frombytes(frames[: len(frames) - len(frames) % 2])
+    step = max(1, int(rate * window))
+    values: list[float] = []
+    for start in range(0, len(samples), step):
+        chunk = samples[start:start + step]
+        if not chunk:
+            break
+        rms = math.sqrt(sum(float(v) * v for v in chunk) / len(chunk)) / 32768.0
+        values.append(rms)
+    peak = max(values) if values else 0.0
+    if peak <= 0:
+        return [], values
+    normalized = [min(1.0, v / peak) for v in values]
+    cues = []
+    for index, value in enumerate(normalized):
+        if value >= threshold:
+            cues.append({"t": round(index * window, 3), "v": round(value, 3)})
+    return cues, normalized
+
+
+def cue_document(rows: dict) -> dict:
+    document = {}
+    for speaker, row in rows.items():
+        cues, _ = envelope_cues(Path(row["wav"]))
+        offset = float(row["start"])
+        document[speaker] = [{"t": round(offset + cue["t"], 3), "v": cue["v"]}
+                             for cue in cues]
+    (OUT / "cues.json").write_text(json.dumps(document, ensure_ascii=False, indent=2),
+                                   encoding="utf-8")
+    return document
+
+
+def render_scene() -> dict:
+    log = OUT / "render.log"
+    with log.open("w", encoding="utf-8") as handle:
+        proc = subprocess.run(
+            [str(BLENDER), "-b", str(ADEN), "--factory-startup", "--python",
+             str(SCENE_SCRIPT), "--", str(KAAN), str(OUT / "cues.json"),
+             str(OUT / "render")],
+            stdout=handle, stderr=subprocess.STDOUT, text=True, timeout=1800)
+    text = log.read_text(encoding="utf-8", errors="replace")
+    if "SCENE_OK" not in text:
+        raise SystemExit("SCENE_FAILED:" + text[-400:])
+    return {"returncode": proc.returncode,
+            "line": next((row for row in text.splitlines() if "SCENE_OK" in row), "")}
+
+
+def frame_files() -> list[Path]:
+    shots = []
+    for name in ("shot1", "shot2"):
+        folder = OUT / "render" / name
+        shots.extend(sorted(folder.glob("*.png")))
+    return shots
+
+
+def encode(frames: list[Path], mix: Path) -> Path:
+    listing = OUT / "frames.txt"
+    listing.write_text("".join(f"file '{frame.as_posix()}'\nduration {1 / FPS:.6f}\n"
+                               for frame in frames) + f"file '{frames[-1].as_posix()}'\n",
+                       encoding="utf-8")
+    video = OUT / "scene-p4.mp4"
+    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+         "-i", str(listing), "-i", str(mix), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-strict", "-2", "-shortest", str(video)], timeout=600)
+    if not video.is_file() or video.stat().st_size < 10000:
+        raise SystemExit("ENCODE_FAILED")
+    return video
+
+
+def probe(video: Path) -> dict:
+    result = run(["ffprobe", "-v", "error", "-show_streams", "-show_format",
+                  "-of", "json", str(video)])
+    return json.loads(result.stdout)
+
+
+def _load_gray(path: Path):
+    from PIL import Image
+
+    with Image.open(path) as image:
+        return image.convert("L")
+
+
+def _diff(a, b, box=None) -> float:
+    from PIL import ImageChops
+
+    left, right = (a.crop(box), b.crop(box)) if box else (a, b)
+    diff = ImageChops.difference(left, right)
+    hist = diff.histogram()
+    total = sum(value * count for value, count in enumerate(hist))
+    pixels = sum(hist) or 1
+    return round(total / pixels / 255.0, 5)
+
+
+def _centroid_bottom(image) -> tuple[float, int]:
+    width, height = image.size
+    pixels = image.load()
+    background = pixels[width - 1, height - 1]
+    min_x, max_x, max_y = width, 0, 0
+    for y in range(height):
+        for x in range(width):
+            value = pixels[x, y]
+            if abs(value - background) > 18:
+                min_x, max_x = min(min_x, x), max(max_x, x)
+                max_y = max(max_y, y)
+    if max_x <= min_x:
+        return width / 2.0, 0
+    band = range(max(0, max_y - 7), max_y + 1)
+    xs = []
+    for y in band:
+        for x in range(width):
+            if abs(pixels[x, y] - background) > 18:
+                xs.append(x)
+    return (sum(xs) / len(xs) if xs else (min_x + max_x) / 2.0), max_y
+
+
+def _pearson(xs: list[float], ys: list[float]) -> float:
+    n = min(len(xs), len(ys))
+    if n < 3:
+        return 0.0
+    xs, ys = xs[:n], ys[:n]
+    mx, my = sum(xs) / n, sum(ys) / n
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    den = math.sqrt(sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys))
+    return round(num / den, 3) if den else 0.0
+
+
+def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
+    from PIL import ImageChops
+
+    shot1 = sorted((OUT / "render" / "shot1").glob("*.png"))
+    shot2 = sorted((OUT / "render" / "shot2").glob("*.png"))
+    gray1 = [_load_gray(path) for path in shot1[::24]]
+    gray2 = [_load_gray(path) for path in shot2[::24]]
+    motion1 = [_diff(gray1[i - 1], gray1[i]) for i in range(1, len(gray1))]
+    motion2 = [_diff(gray2[i - 1], gray2[i]) for i in range(1, len(gray2))]
+    cut = _diff(_load_gray(shot1[-1]), _load_gray(shot2[0]))
+
+    width, height = gray1[0].size
+    mouth_box = (int(width * 0.30), int(height * 0.22), int(width * 0.70),
+                 int(height * 0.55))
+    mouth_motion: list[float] = []
+    for i in range(1, len(gray2)):
+        mouth_motion.append(_diff(gray2[i - 1], gray2[i], box=mouth_box))
+    window_start = int(9.0 * FPS / 24)
+    window_end = min(len(mouth_motion), window_start + int(4.0 * FPS / 24))
+    aden_cues = [cue["v"] for cue in cues.get("aden", [])]
+    cue_window = aden_cues[: window_end - window_start]
+    lip_sync = _pearson(mouth_motion[window_start:window_end], cue_window)
+
+    centers = []
+    for frame in shot1[::12]:
+        image = _load_gray(frame)
+        center, _ = _centroid_bottom(image)
+        centers.append(center)
+    drift = 0.0
+    if len(centers) > 2:
+        mean = sum(centers) / len(centers)
+        drift = round(max(abs(value - mean) for value in centers), 1)
+
+    with wave.open(str(mix), "rb") as handle:
+        raw = handle.readframes(handle.getnframes())
+        rate = handle.getframerate()
+    samples = array.array("h")
+    samples.frombytes(raw[: len(raw) - len(raw) % 2])
+    peak = max((abs(v) for v in samples), default=0) / 32768.0
+    rms = math.sqrt(sum(float(v) * v for v in samples[::7]) /
+                    max(1, len(samples[::7]))) / 32768.0
+    dbfs = round(20 * math.log10(max(rms, 1e-9)), 2)
+    silent = sum(1 for v in samples[::rate // 10] if abs(v) < 200) if samples else 0
+    identity = _diff(gray2[0], gray2[-1])
+    return {"motion_shot1": round(sum(motion1) / max(1, len(motion1)), 5),
+            "motion_shot2": round(sum(motion2) / max(1, len(motion2)), 5),
+            "cut_jump": cut, "mouth_motion_mean": round(
+                sum(mouth_motion) / max(1, len(mouth_motion)), 5),
+            "lip_sync_correlation": lip_sync,
+            "foot_slide_proxy_px": drift,
+            "identity_drift_shot2": identity,
+            "audio": {"peak": round(peak, 3), "rms_dbfs": dbfs,
+                      "clipped": peak >= 0.999, "duration_s": round(len(samples) / rate, 2),
+                      "silent_samples_ratio": round(silent / max(1, len(samples[::rate // 10])), 3)},
+            "frames": {"shot1": len(shot1), "shot2": len(shot2)}}
+
+
+def main() -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for path in (ADEN, KAAN):
+        if not path.is_file():
+            raise SystemExit(f"ASSET_MISSING:{path}")
+    rows = tts_lines()
+    mix = build_mix(rows)
+    cues = cue_document(rows)
+    scene = render_scene()
+    frames = frame_files()
+    if len(frames) < FPS * 15:
+        raise SystemExit(f"FRAMES_TOO_FEW:{len(frames)}")
+    video = encode(frames, mix)
+    info = probe(video)
+    streams = {row["codec_type"]: row for row in info.get("streams", [])}
+    quality_row = quality(frames, cues, mix)
+    payload = {
+        "video": str(video),
+        "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+        "video_bytes": video.stat().st_size,
+        "duration_s": float(info["format"]["duration"]),
+        "streams": {"video": {k: streams["video"].get(k) for k in ("width", "height", "codec_name")},
+                    "audio": {k: streams["audio"].get(k) for k in ("codec_name", "sample_rate", "channels")}},
+        "characters": [str(ADEN), str(KAAN)],
+        "tts": {speaker: {k: row[k] for k in ("voice", "text", "start")}
+                for speaker, row in rows.items()},
+        "cues": {speaker: len(values) for speaker, values in cues.items()},
+        "scene": scene, "quality": quality_row,
+        "mp4_local_path": str(video),
+        "status": "PARTIAL_TECHNICAL",
+        "notes": ["ağız hareketi ses zarfından (phoneme viseme değil)",
+                  "kamera planları sabit, geçiş kesme ile",
+                  "modeller prosedürel; profesyonel kalite onayı değildir"]}
+    (OUT / "EVIDENCE.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                                       encoding="utf-8")
+    print("P4_DONE", json.dumps({"duration": payload["duration_s"],
+                                 "size": [payload["streams"]["video"]["width"],
+                                          payload["streams"]["video"]["height"]],
+                                 "qa": quality_row}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
