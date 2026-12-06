@@ -235,9 +235,21 @@ def run(run_dir: str | Path = REPO / "artifacts" / "scene-p4", *, fps: int = FPS
     root = Path(run_dir)
     render = root / "render"
     cues = load_json(root / "cues.json")
-    plans = {"aden": {"shot": 2, "track": "mouth-track-medium.json",
-                      "feet": ["feet-medium.json", "feet-wide.json"]},
-             "kaan": {"shot": 1, "track": "mouth-track-wide.json",
+    if not isinstance(cues, dict) or len(cues) != 2:
+        raise QAError("TWO_CHARACTER_CUES_REQUIRED")
+    # The scene contract gives shot 1 to the second speaker and shot 2
+    # to the first character. IDs are read from the generated scene manifest.
+    manifest = load_json(render / "scene-manifest.json")
+    cast = manifest.get("characters", {})
+    # Old manifests stored Blender object names rather than logical IDs.
+    # Legacy dialogue order is second speaker then first speaker.
+    ids = list(cast) if isinstance(cast, dict) else list(reversed(list(cues)))
+    if len(ids) != 2 or set(ids) != set(cues):
+        raise QAError("SCENE_CHARACTER_CUE_MISMATCH")
+    first, second = ids
+    plans = {first: {"shot": 2, "track": "mouth-track-medium.json",
+                     "feet": ["feet-medium.json", "feet-wide.json"]},
+             second: {"shot": 1, "track": "mouth-track-wide.json",
                       "feet": ["feet-wide.json", "feet-medium.json"]}}
     result: dict = {"run_dir": str(root), "fps": fps, "characters": {}}
     for character, plan in plans.items():

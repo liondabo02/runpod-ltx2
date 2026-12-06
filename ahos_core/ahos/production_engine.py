@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import subprocess
 import sys
 import uuid
@@ -226,7 +228,12 @@ class RunStore:
 
     def __init__(self, run_id: str | None = None, root: Path | None = None):
         self.run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
-        self.root = (root or RUNS) / self.run_id
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}", self.run_id):
+            raise ValueError(f"RUN_ID_INVALID:{self.run_id}")
+        base = (root if root is not None else RUNS).resolve()
+        self.root = (base / self.run_id).resolve()
+        if self.root.parent != base:
+            raise ValueError("RUN_PATH_OUTSIDE_ROOT")
         self.root.mkdir(parents=True, exist_ok=True)
         self.state_path = self.root / "run.json"
 
@@ -281,8 +288,8 @@ def default_plan(episode: str, characters: list[str]) -> ActingPlan:
     calm = EmotionState("curious", 0.3, 0.45, 0.6)
     happy = EmotionState("joy", 0.8, 0.6, 0.7)
     lines = (
-        DialogueLine(other, "Aden, buraya gel! Işıklar hâlâ yanıyor.", 0.0, happy),
-        DialogueLine(lead, "Geliyorum! Bu lunapark hiç kapanmamış.", 4.2, calm),
+        DialogueLine(other, "Buraya gel! Işıklar hâlâ yanıyor.", 1.0, happy),
+        DialogueLine(lead, "Geliyorum! Burası gerçekten çok ilginç.", 9.0, calm),
     )
     states = (
         CharacterState(lead, calm,
@@ -358,8 +365,28 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     scene_dir = store.root / "scene"
     scene_dir.mkdir(parents=True, exist_ok=True)
     store.mark("render", "RUNNING", out_dir=str(scene_dir))
+    env = os.environ.copy()
+    asset_spec = env.get("AHOS_CHARACTER_BLENDS", "").strip()
+    if asset_spec:
+        requested = [part.partition("=")[0].strip() for part in asset_spec.split(",")]
+        if requested != characters or len(characters) != 2:
+            store.mark("render", "BLOCKED", reason="CHARACTER_ASSET_MAPPING_MISMATCH")
+            return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
+    elif characters != ["aden", "kaan"]:
+        store.mark("render", "BLOCKED", reason="CHARACTER_ASSET_MAPPING_REQUIRED")
+        return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
+    if len(characters) != 2:
+        store.mark("render", "BLOCKED", reason="TWO_CHARACTER_PILOT_ONLY")
+        return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
+    voices = ("tr-TR-EmelNeural", "tr-TR-AhmetNeural")
+    dialogue = {characters[1]: {"text": plan.dialogue[0].text, "start": 1.0, "voice": voices[1]},
+                characters[0]: {"text": plan.dialogue[1].text, "start": 9.0, "voice": voices[0]}}
+    dialogue_path = store.root / "dialogue.json"
+    dialogue_path.write_text(json.dumps(dialogue, ensure_ascii=False, indent=2), encoding="utf-8")
+    store.artifact("dialogue", dialogue_path)
+    env["AHOS_DIALOGUE_JSON"] = str(dialogue_path)
     proc = subprocess.run([sys.executable, str(pipeline), str(scene_dir)],
-                          capture_output=True, text=True, timeout=3600)
+                          capture_output=True, text=True, timeout=3600, env=env)
     log_path = store.root / "logs" / "render.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""),
@@ -391,6 +418,9 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
                 qa = json.loads(qa_run.stdout.strip().splitlines()[-1])
             except ValueError:
                 qa = {"status": "UNVERIFIED", "error": "QA_OUTPUT_INVALID"}
+    qa_status = qa.get("status", "UNVERIFIED")
+    store.mark("qa", "COMPLETED" if qa_status == "PASS" else "FAILED",
+               qa_status=qa_status)
     evidence = {"run_id": store.run_id, "video": str(video),
                 "qa": qa, "stages": store.load()["stages"]}
     evidence_path = store.root / "evidence" / "evidence.json"
@@ -398,7 +428,6 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2),
                              encoding="utf-8")
     store.artifact("evidence", evidence_path)
-    store.mark("qa", "COMPLETED", qa_status=qa.get("status", "UNVERIFIED"))
     store.mark("evidence", "COMPLETED", path=str(evidence_path))
     status = "PARTIAL" if qa.get("status") in {"FAIL", "UNVERIFIED", None} else "COMPLETED"
     return {"run_id": store.run_id, "status": status, "video": str(video),
@@ -423,7 +452,8 @@ def main(argv: list[str] | None = None) -> int:
     summary = {key: result[key] for key in ("run_id", "status", "shotlist", "script",
                                             "stage", "problems") if key in result}
     print(json.dumps(summary, ensure_ascii=False))
-    return 0 if result["status"] in {"PLAN_READY", "COMPLETED", "PARTIAL"} else 1
+    # A rendered video with failing QA is not a successful release.
+    return 0 if result["status"] in {"PLAN_READY", "COMPLETED"} else 2 if result["status"] == "PARTIAL" else 1
 
 
 if __name__ == "__main__":

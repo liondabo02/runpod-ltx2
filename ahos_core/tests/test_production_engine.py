@@ -109,3 +109,29 @@ def test_cli_returns_zero_for_plan(tmp_path):
     code = PE.main(["--episode", "pilot", "--characters", "aden,kaan",
                     "--root", str(tmp_path)])
     assert code == 0
+
+
+def test_partial_qa_is_not_cli_success(monkeypatch):
+    monkeypatch.setattr(PE, "run_pipeline", lambda *args, **kwargs: {
+        "run_id": "partial-fixture", "status": "PARTIAL", "qa": "FAIL"})
+    assert PE.main(["--episode", "pilot"]) == 2
+
+
+def test_nondefault_cast_requires_explicit_assets(tmp_path, monkeypatch):
+    monkeypatch.delenv("AHOS_CHARACTER_BLENDS", raising=False)
+    result = PE.run_pipeline("pilot", ["fresh-hero", "fresh-friend"], root=tmp_path,
+                             render=True)
+    assert result["status"] == "BLOCKED"
+    state = json.loads((tmp_path / result["run_id"] / "run.json").read_text(encoding="utf-8"))
+    assert state["stages"]["render"]["reason"] == "CHARACTER_ASSET_MAPPING_REQUIRED"
+
+
+def test_run_id_rejects_path_traversal_and_unsafe_names(tmp_path):
+    for unsafe in ("../escape", "..\\escape", "nested/run", "", ".", "..", "name with spaces"):
+        if unsafe == "":
+            continue  # Empty run_id means generate a fresh safe identifier.
+        with pytest.raises(ValueError, match="RUN_ID_INVALID"):
+            PE.RunStore(unsafe, root=tmp_path)
+    assert not (tmp_path.parent / "escape").exists()
+    valid = PE.RunStore("pilot-20261206_205132", root=tmp_path)
+    assert valid.root.parent == tmp_path.resolve()

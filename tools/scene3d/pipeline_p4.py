@@ -33,49 +33,58 @@ DURATION = 16.0
 
 
 def character_blends() -> dict[str, Path]:
-    """AHOS_CHARACTER_BLENDS="id=path,id=path" ile yeni ID'ler kodsuz bağlanır."""
+    """Select exactly two character assets; never silently replace invalid requested IDs."""
     spec = os.environ.get("AHOS_CHARACTER_BLENDS", "").strip()
-    if spec:
-        rows: dict[str, Path] = {}
-        for part in spec.split(","):
-            character_id, _, path = part.partition("=")
-            candidate = Path(path.strip())
-            if character_id.strip() and candidate.is_file():
-                rows[character_id.strip()] = candidate
-        if len(rows) >= 2:
-            return rows
-    return {"aden": ADEN, "kaan": KAAN}
+    if not spec:
+        return {"aden": ADEN, "kaan": KAAN}  # Legacy pilot fixture only.
+    rows: dict[str, Path] = {}
+    for part in spec.split(","):
+        character_id, sep, path = part.partition("=")
+        character_id = character_id.strip()
+        candidate = Path(path.strip())
+        if not sep or not character_id or not candidate.is_file() or character_id in rows:
+            raise ValueError(f"CHARACTER_ASSET_INVALID:{character_id}")
+        rows[character_id] = candidate
+    if len(rows) != 2:
+        raise ValueError(f"TWO_CHARACTER_PILOT_REQUIRED:{len(rows)}")
+    return rows
 
 
-def dialogue_lines() -> dict:
-    """İlk iki karakter için replikler; ses kimliği karakter sırasına göre atanır."""
-    ids = list(character_blends())
-    voices = {"first": "tr-TR-EmelNeural", "second": "tr-TR-AhmetNeural"}
-    return {
-        ids[1]: {"text": "Aden, buraya gel! Işıklar hâlâ yanıyor.",
-                 "voice": voices["second"], "start": 1.0},
-        ids[0]: {"text": "Geliyorum! Bu lunapark hiç kapanmamış.",
-                 "voice": voices["first"], "start": 9.0},
-    }
-
-
-LINES = dialogue_lines()
-LINES = {
-    "kaan": {"text": "Aden, buraya gel! Işıklar hâlâ yanıyor.",
-             "voice": "tr-TR-AhmetNeural", "start": 1.0},
-    "aden": {"text": "Geliyorum! Bu lunapark hiç kapanmamış.",
-             "voice": "tr-TR-EmelNeural", "start": 9.0},
-}
+def dialogue_lines(blends: dict[str, Path]) -> dict:
+    """Pilot dialogue; optional JSON maps arbitrary character IDs to TTS specs."""
+    ids = list(blends)
+    spec_path = os.environ.get("AHOS_DIALOGUE_JSON", "").strip()
+    if spec_path:
+        source = json.loads(Path(spec_path).read_text(encoding="utf-8"))
+        if set(source) != set(ids):
+            raise ValueError("DIALOGUE_CAST_MISMATCH")
+        lines = source
+    else:
+        lines = {
+            ids[1]: {"text": "Buraya gel! Işıklar hâlâ yanıyor.",
+                     "voice": "tr-TR-AhmetNeural", "start": 1.0},
+            ids[0]: {"text": "Geliyorum! Burası gerçekten çok ilginç.",
+                     "voice": "tr-TR-EmelNeural", "start": 9.0},
+        }
+    for cid, row in lines.items():
+        if not isinstance(row, dict) or not isinstance(row.get("text"), str) or not row["text"].strip():
+            raise ValueError(f"DIALOGUE_TEXT_INVALID:{cid}")
+        if not isinstance(row.get("voice"), str) or not row["voice"].strip():
+            raise ValueError(f"DIALOGUE_VOICE_INVALID:{cid}")
+        start = float(row.get("start", -1))
+        if not math.isfinite(start) or start < 0 or start >= DURATION:
+            raise ValueError(f"DIALOGUE_START_INVALID:{cid}")
+    return lines
 
 
 def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, **kwargs)
 
 
-def tts_lines() -> dict:
+def tts_lines(lines: dict) -> dict:
     OUT.mkdir(parents=True, exist_ok=True)
     rows = {}
-    for speaker, spec in LINES.items():
+    for speaker, spec in lines.items():
         mp3 = OUT / f"{speaker}.mp3"
         run([PY, "-m", "edge_tts", "--voice", spec["voice"], "--text", spec["text"],
              "--write-media", str(mp3)], timeout=120)
@@ -172,7 +181,7 @@ def render_scene(blends: dict | None = None) -> dict:
         proc = subprocess.run(
             [str(BLENDER), "-b", str(first), "--factory-startup", "--python",
              str(SCENE_SCRIPT), "--", str(second), str(OUT / "cues.json"),
-             str(OUT / "render")],
+             str(OUT / "render"), ids[0], ids[1]],
             stdout=handle, stderr=subprocess.STDOUT, text=True, timeout=1800)
     text = log.read_text(encoding="utf-8", errors="replace")
     if "SCENE_OK" not in text:
@@ -196,8 +205,9 @@ def encode(frames: list[Path], mix: Path) -> Path:
                        encoding="utf-8")
     video = OUT / "scene-p4.mp4"
     run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-         "-i", str(listing), "-i", str(mix), "-c:v", "libx264", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-strict", "-2", "-shortest", str(video)], timeout=600)
+         "-i", str(listing), "-i", str(mix), "-c:v", "libx264", "-r", str(FPS),
+         "-frames:v", str(len(frames)), "-pix_fmt", "yuv420p", "-c:a", "aac", "-strict", "-2",
+         "-shortest", str(video)], timeout=600)
     if not video.is_file() or video.stat().st_size < 10000:
         raise SystemExit("ENCODE_FAILED")
     return video
@@ -320,10 +330,11 @@ def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     blends = character_blends()
+    lines = dialogue_lines(blends)
     for character_id, path in blends.items():
         if not path.is_file():
             raise SystemExit(f"ASSET_MISSING:{character_id}:{path}")
-    rows = tts_lines()
+    rows = tts_lines(lines)
     mix = build_mix(rows)
     cues = cue_document(rows)
     scene = render_scene(blends)
@@ -341,7 +352,7 @@ def main() -> int:
         "duration_s": float(info["format"]["duration"]),
         "streams": {"video": {k: streams["video"].get(k) for k in ("width", "height", "codec_name")},
                     "audio": {k: streams["audio"].get(k) for k in ("codec_name", "sample_rate", "channels")}},
-        "characters": [str(ADEN), str(KAAN)],
+        "characters": {character_id: str(asset) for character_id, asset in blends.items()},
         "tts": {speaker: {k: row[k] for k in ("voice", "text", "start")}
                 for speaker, row in rows.items()},
         "cues": {speaker: len(values) for speaker, values in cues.items()},

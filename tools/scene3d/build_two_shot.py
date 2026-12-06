@@ -20,6 +20,9 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 second_blend = argv[0]
 cues_path = argv[1]
 out_dir = argv[2]
+if len(argv) != 5 or not argv[3] or not argv[4] or argv[3] == argv[4]:
+    raise SystemExit("SCENE_CHARACTER_IDS_INVALID")
+first_id, second_id = argv[3], argv[4]
 os.makedirs(out_dir, exist_ok=True)
 
 FPS = 24
@@ -74,7 +77,7 @@ if first_arm is None or second_arm is None:
     raise SystemExit(3)
 first_arm.location.x -= 0.55
 first_arm.rotation_euler.z += math.radians(18.0)
-log(f"aden={first_arm.name} kaan={second_arm.name}")
+log(f"{first_id}={first_arm.name} {second_id}={second_arm.name}")
 
 
 # --- 2) ağız animasyonu (ses zarfından gelen ipuçları) ----------------------
@@ -117,8 +120,8 @@ def keyframe_mouths(blocks, cues_rows, label: str) -> int:
     return len(cues_rows)
 
 
-count_a = keyframe_mouths(first_mouths, cues.get("aden", []), "aden")
-count_b = keyframe_mouths(second_mouths, cues.get("kaan", []), "kaan")
+count_a = keyframe_mouths(first_mouths, cues.get(first_id, []), first_id)
+count_b = keyframe_mouths(second_mouths, cues.get(second_id, []), second_id)
 
 # --- 3) kameralar -----------------------------------------------------------
 def look_at(camera, target: Vector) -> None:
@@ -194,8 +197,8 @@ def render_shot(camera, start: int, end: int, folder: str, shot_name: str) -> No
 
 
 
-log("actions: aden walk=" + str(assign_action(first_arm, pick_action("walk_cycle", False))) +
-    " kaan wave=" + str(assign_action(second_arm, pick_action("idle_wave", True))))
+log(f"actions: {first_id} walk=" + str(assign_action(first_arm, pick_action("walk_cycle", False))) +
+    f" {second_id} wave=" + str(assign_action(second_arm, pick_action("idle_wave", True))))
 
 
 # --- 4a) ağız ve ayak izleme (kamera uzayında) ------------------------------
@@ -230,8 +233,8 @@ def sample_mouth(camera, start: int, end: int) -> list[dict]:
     rows = []
     for frame in range(start, end + 1):
         scene.frame_set(frame)
-        rows.append({"f": frame, "aden": project_box(first_mouth_obj, camera),
-                     "kaan": project_box(second_mouth_obj, camera)})
+        rows.append({"f": frame, first_id: project_box(first_mouth_obj, camera),
+                     second_id: project_box(second_mouth_obj, camera)})
     return rows
 
 
@@ -249,16 +252,16 @@ def sample_feet(start: int, end: int) -> list[dict]:
     rows = []
     for frame in range(start, end + 1):
         scene.frame_set(frame)
-        rows.append({"f": frame, "aden": feet_world(first_arm),
-                     "kaan": feet_world(second_arm)})
+        rows.append({"f": frame, first_id: feet_world(first_arm),
+                     second_id: feet_world(second_arm)})
     return rows
 
-keyframe_jaw(second_arm, cues.get("kaan", []))
+keyframe_jaw(second_arm, cues.get(second_id, []))
 render_shot(wide, 1, SHOT_FRAMES, "shot1", "wide")
 
-log("actions: aden wave=" + str(assign_action(first_arm, pick_action("idle_wave", False))) +
-    " kaan walk=" + str(assign_action(second_arm, pick_action("walk_cycle", True))))
-keyframe_jaw(first_arm, cues.get("aden", []))
+log(f"actions: {first_id} wave=" + str(assign_action(first_arm, pick_action("idle_wave", False))) +
+    f" {second_id} walk=" + str(assign_action(second_arm, pick_action("walk_cycle", True))))
+keyframe_jaw(first_arm, cues.get(first_id, []))
 render_shot(medium, SHOT_FRAMES + 1, SHOT_FRAMES * 2, "shot2", "medium")
 
 with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") as handle:
@@ -266,8 +269,8 @@ with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") a
                "shots": [{"name": "wide", "start": 1, "end": SHOT_FRAMES},
                          {"name": "medium", "start": SHOT_FRAMES + 1,
                           "end": SHOT_FRAMES * 2}],
-               "characters": [first_arm.name, second_arm.name],
-               "mouth_cues": {"aden": count_a, "kaan": count_b},
+               "characters": {first_id: first_arm.name, second_id: second_arm.name},
+               "mouth_cues": {first_id: count_a, second_id: count_b},
                "actions": sorted(action.name for action in bpy.data.actions)}, handle, indent=2)
 print("SCENE_OK shots=2 frames=%d cues=%d/%d" % (SHOT_FRAMES * 2, count_a, count_b))
 
