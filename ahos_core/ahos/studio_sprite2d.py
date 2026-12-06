@@ -109,11 +109,19 @@ def load_sprite_character(manifest: str | Path, *, character_id: str) -> SpriteC
                            manifest_path=path)
 
 
-def render_sprite_frame(character: SpriteCharacter, *, size=(640, 720),
+def validate_sprite_canvas(size) -> tuple[int, int]:
+    """Accept practical film/short aspect ratios with even codec dimensions."""
+    if (not isinstance(size, (list, tuple)) or len(size) != 2
+            or any(type(x) is not int or x < 320 or x > 3840 or x % 2 for x in size)
+            or not .4 <= size[0] / size[1] <= 3.0):
+        raise RigError("SPRITE_CANVAS_INVALID")
+    return (size[0], size[1])
+
+
+def render_sprite_frame(character: SpriteCharacter, *, size=(1280, 720),
                         background=(255, 255, 255)) -> Image.Image:
     """Draw the *same* hashed sprite assets under rig motion and viseme controls."""
-    if len(size) != 2 or min(size) < 320 or max(size) > 4096:
-        raise RigError("SPRITE_CANVAS_INVALID")
+    size = validate_sprite_canvas(size)
     stage = Image.new("RGBA", size, (*background, 255))
     center = (size[0] // 2, size[1] // 2)
     for layer in character.layers:

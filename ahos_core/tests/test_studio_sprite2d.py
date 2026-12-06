@@ -124,9 +124,10 @@ def test_native_production_mode_refuses_placeholder_character(tmp_path):
     assert not (tmp_path / "output" / "animation-silent.mp4").exists()
 
 
+@pytest.mark.parametrize("canvas", [(1280, 720), (720, 1280)])
 @pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None,
                     reason="ffmpeg unavailable")
-def test_real_sprite_art_voice_and_idle_render_as_one_movie(tmp_path, monkeypatch):
+def test_real_sprite_art_voice_and_idle_render_as_one_movie(tmp_path, monkeypatch, canvas):
     import wave
     import shutil
     import subprocess
@@ -156,6 +157,7 @@ def test_real_sprite_art_voice_and_idle_render_as_one_movie(tmp_path, monkeypatc
     backend = TalkingSceneBackend({
         "fps": 6, "production_assets_required": True,
         "sprite_manifest_by_character": {"new-world/hero": str(manifest)},
+        "sprite_canvas": list(canvas),
     })
     result = backend.produce("video", json.dumps(shot),
                              tmp_path / "real-cutout", lambda: None)
@@ -177,13 +179,19 @@ def test_real_sprite_art_voice_and_idle_render_as_one_movie(tmp_path, monkeypatc
                        "frames" / "mouth-000.png")
     idle = Image.open(tmp_path / "real-cutout" / "timed" /
                       "timeline-frames" / "frame-006.png")
-    assert first.size == idle.size == (640, 720)
-    assert first.getpixel((320, 260)) != (255, 255, 255)
-    assert idle.getpixel((320, 260)) != (255, 255, 255)
+    assert first.size == idle.size == canvas
+    center_of_face = (canvas[0] // 2, canvas[1] // 2 - 85)
+    assert first.getpixel(center_of_face) != (255, 255, 255)
+    assert idle.getpixel(center_of_face) != (255, 255, 255)
     proc = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                           "format=duration", "-of", "json", str(result)],
+                           "format=duration:stream=codec_type,width,height",
+                           "-of", "json", str(result)],
                           capture_output=True, text=True, timeout=30, check=True)
-    assert abs(float(json.loads(proc.stdout)["format"]["duration"]) - 2) <= .2
+    probed = json.loads(proc.stdout)
+    assert abs(float(probed["format"]["duration"]) - 2) <= .2
+    video = next(row for row in probed["streams"]
+                 if row["codec_type"] == "video")
+    assert (video["width"], video["height"]) == canvas
 
 
 
@@ -199,3 +207,14 @@ def test_new_episode_reuses_exact_art_and_rejects_character_swap(tmp_path):
     with pytest.raises(RigError, match="SPRITE_CHARACTER_ID_MISMATCH"):
         load_sprite_character(art, character_id="world-two/lead")
     assert episode_one.rig.character_id == "world-one/lead"
+
+
+
+@pytest.mark.parametrize("bad_canvas", [
+    [0, 720], [721, 1280], [100, 100], [1920, "1080"], [True, 720],
+    [3842, 720], [320, 3200],
+])
+def test_bad_production_canvas_rejected(bad_canvas):
+    from ahos.studio_sprite2d import validate_sprite_canvas
+    with pytest.raises(RigError, match="SPRITE_CANVAS_INVALID"):
+        validate_sprite_canvas(bad_canvas)

@@ -88,6 +88,11 @@ class TalkingSceneBackend:
                 not isinstance(sprite_manifests.get(s["character_id"]), str)
                 for s in shots):
             raise ProductionError("PRODUCTION_CHARACTER_SPRITE_ASSETS_MISSING")
+        sprite_canvas = (1280, 720)
+        if sprite_manifests:
+            from .studio_sprite2d import validate_sprite_canvas
+            sprite_canvas = validate_sprite_canvas(
+                self.config.get("sprite_canvas", (1280, 720)))
         clips: list[Path] = []
         provenance: list[dict] = []
         for index, shot in enumerate(shots):
@@ -98,7 +103,8 @@ class TalkingSceneBackend:
             report = speaking_from_wav(
                 wav, root / f"shot{index}", fps=fps, character_id=shot["character_id"],
                 framing_scale=float(self.config.get("framing_scale", 1.25)),
-                sprite_manifest=sprite_manifests.get(shot["character_id"]))
+                sprite_manifest=sprite_manifests.get(shot["character_id"]),
+                sprite_canvas=sprite_canvas)
             expected_digest = shot.get("voice_wav_sha256")
             if expected_digest is not None and report["wav_sha256"] != expected_digest:
                 raise ProductionError(f"SHOT_WAV_CHANGED_AFTER_BIND:{index}")
@@ -139,6 +145,7 @@ class TalkingSceneBackend:
                     out_dir=root / "timed", fps=fps,
                     chunk_seconds=self.config.get("timeline_chunk_seconds", 300),
                     check=check, sprite_manifests=sprite_manifests or None,
+                    sprite_canvas=sprite_canvas,
                 )
                 return Path(chunked["video"])
             assembled = compose_timed_frames(
@@ -146,6 +153,7 @@ class TalkingSceneBackend:
                 shot_roots=[root / f"shot{i}" for i in range(len(shots))],
                 out_dir=root / "timed",
                 fps=fps, check=check, sprite_manifests=sprite_manifests or None,
+                sprite_canvas=sprite_canvas,
             )
             # Existing PNG -> MP4 renderer works with the installed old ffmpeg.
             # Explicit TEST_ONLY idle frames preserve the full story timeline.

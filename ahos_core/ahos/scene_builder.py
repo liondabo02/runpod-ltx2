@@ -92,7 +92,8 @@ def foot_contact_slide(rig: R.Rig2D, action: R.Action, *, fps: int = 24) -> dict
 def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
                       character_id: str = "TEST-PUPPET", framing_scale: float = 1.25,
                       background=None, canvas: tuple[int, int] = CANVAS,
-                      sprite_manifest: str | Path | None = None) -> dict:
+                      sprite_manifest: str | Path | None = None,
+                      sprite_canvas: tuple[int, int] = (1280, 720)) -> dict:
     """Mevcut voice WAV'ından animasyon üretir — **ikinci TTS yok**.
 
     Rhubarb cue'ları aynı WAV'dan çıkar; kareler sessiz videoya yazılır (final ses mix.wav).
@@ -123,7 +124,8 @@ def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
         from .studio_sprite2d import load_sprite_character
         sprite = load_sprite_character(sprite_manifest, character_id=character_id)
         rig, layers = sprite.rig, list(sprite.layers)
-        canvas = (640, 720)  # real-cutout render has actual HD-height dimensions
+        from .studio_sprite2d import validate_sprite_canvas
+        canvas = validate_sprite_canvas(sprite_canvas)
     else:
         rig, layers = RR.test_puppet(character_id, scale=framing_scale)
     track = _mouth_track(cues, fps)

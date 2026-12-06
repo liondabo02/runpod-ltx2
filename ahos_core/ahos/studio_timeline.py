@@ -46,7 +46,8 @@ def _assert_frame_sequence(frames: list[Path]) -> None:
 
 
 def _idle_cycle(root: Path, character: str, fps: int,
-                sprite_manifest: str | Path | None = None) -> list[Path]:
+                sprite_manifest: str | Path | None = None,
+                sprite_canvas=(1280, 720)) -> list[Path]:
     """Draw idle motion with the SAME cutout assets as the speaking shot."""
     from . import rig_render as RR
     sprite = None
@@ -72,7 +73,7 @@ def _idle_cycle(root: Path, character: str, fps: int,
             frame = RR.render_frame(rig, layers, size=(320, 400))
         else:
             from .studio_sprite2d import render_sprite_frame
-            frame = render_sprite_frame(sprite, size=(640, 720))
+            frame = render_sprite_frame(sprite, size=sprite_canvas)
         frame.save(image)
         out.append(image)
     return out
@@ -87,7 +88,8 @@ def _link_or_copy(source: Path, target: Path) -> None:
 
 def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
                          out_dir: str | Path, fps: int = 24,
-                         check=None, sprite_manifests: dict[str, str] | None = None) -> dict:
+                         check=None, sprite_manifests: dict[str, str] | None = None,
+                         sprite_canvas=(1280, 720)) -> dict:
     """Place produced speaking frames at specified global offsets.
 
     source_frames and time offsets are mandatory; silent gaps are real idle
@@ -161,7 +163,8 @@ def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
                 selected = (sprite_manifests or {}).get(fill_character)
                 if sprite_manifests is not None and not selected:
                     raise TimelineError("TIMELINE_CHARACTER_ART_MISSING")
-                cycle = _idle_cycle(root, fill_character, fps, selected)
+                cycle = _idle_cycle(root, fill_character, fps, selected,
+                                    sprite_canvas=sprite_canvas)
                 idle_cache[fill_character] = cycle
             source = cycle[pos % len(cycle)]
             idle += 1
@@ -188,7 +191,8 @@ def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
 
 def render_timed_chunks(*, shots: list[dict], shot_roots: list[str | Path],
                         out_dir: str | Path, fps: int = 24, chunk_seconds: int = 300,
-                        check=None, sprite_manifests: dict[str, str] | None = None) -> dict:
+                        check=None, sprite_manifests: dict[str, str] | None = None,
+                        sprite_canvas=(1280, 720)) -> dict:
     """Render real timeline chunks with bounded frame buffers and verified concat.
 
     Existing speaking PNGs and TEST_ONLY idle puppets are reused. The caller
@@ -284,7 +288,8 @@ def render_timed_chunks(*, shots: list[dict], shot_roots: list[str | Path],
                     selected = (sprite_manifests or {}).get(active_character)
                     if sprite_manifests is not None and not selected:
                         raise TimelineError("CHUNK_CHARACTER_ART_MISSING")
-                    cycle = _idle_cycle(root, active_character, fps, selected)
+                    cycle = _idle_cycle(root, active_character, fps, selected,
+                                        sprite_canvas=sprite_canvas)
                     idle_cache[active_character] = cycle
                 frame = cycle[global_pos % len(cycle)]
                 idle_total += 1
