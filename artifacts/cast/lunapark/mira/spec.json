@@ -1,0 +1,55 @@
+{
+  "schema": "ahos.model-spec.v1",
+  "character_id": "mira",
+  "class": "child",
+  "height_m": 1.24,
+  "eye_scale": 0.984,
+  "palette": {
+    "skin": [
+      0.7426,
+      0.6211,
+      0.4259,
+      1.0
+    ],
+    "skin_shadow": [
+      0.6294,
+      0.4915,
+      0.3215,
+      1.0
+    ],
+    "shirt": [
+      0.1332,
+      0.3039,
+      0.5487,
+      1.0
+    ],
+    "shorts": [
+      0.1703,
+      0.0952,
+      0.2325,
+      1.0
+    ],
+    "shoe": [
+      0.8867,
+      0.4255,
+      0.2634,
+      1.0
+    ],
+    "sole": [
+      0.97,
+      0.8324,
+      0.97,
+      1.0
+    ],
+    "hair": [
+      0.1209,
+      0.059,
+      0.03,
+      1.0
+    ]
+  },
+  "production_id": "lunapark",
+  "style_palette": [],
+  "source": "cast_spec.build_specs",
+  "identity_sha256": "44f95726d7e07704f62b1691eff71f946128ae4b5dd8d4dde2f489306de4c9c4"
+}

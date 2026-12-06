@@ -1,0 +1,155 @@
+{
+  "production_id": "lunapark",
+  "cast": [
+    {
+      "character_id": "mira",
+      "character_type": "humanoid_3d",
+      "age_band": "5-9",
+      "status": "READY_SPEC",
+      "spec": {
+        "schema": "ahos.model-spec.v1",
+        "character_id": "mira",
+        "class": "child",
+        "height_m": 1.24,
+        "eye_scale": 0.984,
+        "palette": {
+          "skin": [
+            0.7426,
+            0.6211,
+            0.4259,
+            1.0
+          ],
+          "skin_shadow": [
+            0.6294,
+            0.4915,
+            0.3215,
+            1.0
+          ],
+          "shirt": [
+            0.1332,
+            0.3039,
+            0.5487,
+            1.0
+          ],
+          "shorts": [
+            0.1703,
+            0.0952,
+            0.2325,
+            1.0
+          ],
+          "shoe": [
+            0.8867,
+            0.4255,
+            0.2634,
+            1.0
+          ],
+          "sole": [
+            0.97,
+            0.8324,
+            0.97,
+            1.0
+          ],
+          "hair": [
+            0.1209,
+            0.059,
+            0.03,
+            1.0
+          ]
+        },
+        "production_id": "lunapark",
+        "style_palette": [],
+        "source": "cast_spec.build_specs",
+        "identity_sha256": "44f95726d7e07704f62b1691eff71f946128ae4b5dd8d4dde2f489306de4c9c4"
+      },
+      "identity_sha256": "44f95726d7e07704f62b1691eff71f946128ae4b5dd8d4dde2f489306de4c9c4",
+      "class_": "child",
+      "height_m": 1.24,
+      "spec_path": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\cast\\lunapark\\mira\\spec.json"
+    },
+    {
+      "character_id": "orkun",
+      "character_type": "humanoid_3d",
+      "age_band": "13+",
+      "status": "READY_SPEC",
+      "spec": {
+        "schema": "ahos.model-spec.v1",
+        "character_id": "orkun",
+        "class": "child",
+        "height_m": 1.24,
+        "eye_scale": 1.036,
+        "palette": {
+          "skin": [
+            0.7513,
+            0.6332,
+            0.356,
+            1.0
+          ],
+          "skin_shadow": [
+            0.7217,
+            0.4147,
+            0.4215,
+            1.0
+          ],
+          "shirt": [
+            0.2048,
+            0.3142,
+            0.641,
+            1.0
+          ],
+          "shorts": [
+            0.0417,
+            0.2246,
+            0.1997,
+            1.0
+          ],
+          "shoe": [
+            0.784,
+            0.428,
+            0.134,
+            1.0
+          ],
+          "sole": [
+            0.8657,
+            0.9541,
+            0.7993,
+            1.0
+          ],
+          "hair": [
+            0.2538,
+            0.03,
+            0.1489,
+            1.0
+          ]
+        },
+        "production_id": "lunapark",
+        "style_palette": [],
+        "source": "cast_spec.build_specs",
+        "identity_sha256": "1acb6c348bf0d9c66e716fe16ae0acd2c6892cee9cd77af1e18c8435045b992d"
+      },
+      "identity_sha256": "1acb6c348bf0d9c66e716fe16ae0acd2c6892cee9cd77af1e18c8435045b992d",
+      "class_": "child",
+      "height_m": 1.24,
+      "spec_path": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\cast\\lunapark\\orkun\\spec.json"
+    },
+    {
+      "character_id": "dodo",
+      "character_type": "quadruped",
+      "age_band": "3-5",
+      "status": "BLOCKED_UNSUPPORTED_TYPE",
+      "reason": "no mesh engine for quadruped"
+    }
+  ],
+  "summary": {
+    "READY_SPEC": 2,
+    "BLOCKED_UNSUPPORTED_TYPE": 1
+  },
+  "problems": [],
+  "ready": [
+    "mira",
+    "orkun"
+  ],
+  "blocked": [
+    "dodo"
+  ],
+  "status": "CAST_PARTIAL"
+}

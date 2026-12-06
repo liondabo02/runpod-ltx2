@@ -1,0 +1,55 @@
+{
+  "schema": "ahos.model-spec.v1",
+  "character_id": "orkun",
+  "class": "child",
+  "height_m": 1.24,
+  "eye_scale": 1.036,
+  "palette": {
+    "skin": [
+      0.7513,
+      0.6332,
+      0.356,
+      1.0
+    ],
+    "skin_shadow": [
+      0.7217,
+      0.4147,
+      0.4215,
+      1.0
+    ],
+    "shirt": [
+      0.2048,
+      0.3142,
+      0.641,
+      1.0
+    ],
+    "shorts": [
+      0.0417,
+      0.2246,
+      0.1997,
+      1.0
+    ],
+    "shoe": [
+      0.784,
+      0.428,
+      0.134,
+      1.0
+    ],
+    "sole": [
+      0.8657,
+      0.9541,
+      0.7993,
+      1.0
+    ],
+    "hair": [
+      0.2538,
+      0.03,
+      0.1489,
+      1.0
+    ]
+  },
+  "production_id": "lunapark",
+  "style_palette": [],
+  "source": "cast_spec.build_specs",
+  "identity_sha256": "1acb6c348bf0d9c66e716fe16ae0acd2c6892cee9cd77af1e18c8435045b992d"
+}
