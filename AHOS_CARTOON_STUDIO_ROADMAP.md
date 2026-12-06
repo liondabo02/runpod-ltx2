@@ -30,7 +30,7 @@ Bu ilk sürüm, profesyonel tüm özelliklerin tamamlandığı anlamına gelmez.
 | C14 | Prop, karakter-nesne etkileşimi ve fizik kontrolü | MISSING | P2 | Tutma, bırakma, temas ve çakışma QA |
 | C15 | Materyal, ışık, Eevee/render görünüm kalitesi | PARTIAL | P2 | 3 sahnede tutarlı aydınlatma, renk, gölge, referans QA |
 | C16 | Sıfırdan karakter/model üretimi ve otomatik rigleme | MISSING | P3 | Yeni bir brief -> özgün model + rig + yüz kontrolleri + QA |
-| C17 | Karakter kanonu, 16 karakter ve görünüş tutarlılığı | UNVERIFIED | P2 | 16/16 model/rig/ses/ifade; 3 sahne boyunca kimlik korunur |
+| C17 | Sınırsız genişletilebilir karakter evreni ve görünüş sürekliliği | UNVERIFIED | P2 | İsim/sayı sabitlemeden yeni kimlik + farklı rig ve türler; en az 3 sahnede model, ses, mimik ve kimlik sürekliliği; başlangıç karakterleri yalnız regresyon örneği |
 | C18 | Ses tasarımı, efekt, müzik ve miks | PARTIAL | P2 | Hakları uygun ses katmanları, ses seviyesi ve boşluk QA |
 | C19 | Montaj, altyazı, jenerik ve çıktı biçimleri | PARTIAL | P2 | Sesli MP4, temiz kesmeler, altyazı/jenerik, FFprobe |
 | C20 | QA: görsel, hareket, ses, kamera, kimlik, içerik | PARTIAL | P0 | Bağımsız negatif testler ve yayın kapısı PASS/FAIL |
@@ -42,7 +42,7 @@ Bu ilk sürüm, profesyonel tüm özelliklerin tamamlandığı anlamına gelmez.
 | C26 | Seri üretim, izleme, render bütçesi, yayın güveni | UNVERIFIED | P3 | 3 ayrı bölüm başarıyla; güvenli yeniden üretim, QA ve maliyet kanıtı |
 
 ## 30 GÜNLÜK HIZLANDIRMA: MVP / TEST STÜDYOSU
-Hedef tanımı: Karakterlerin en az ikisi mevcut gerçek riglerden; mevcut ses/montaj altyapısı; kendi kendine 60–90 sn pilot; kalite kapısı açık. Sıfırdan her tür 3D karakter, 16/16 rig, 8 dakika profesyonel video bu hedefin dışında.
+Hedef tanımı: Karakterlerin en az ikisi mevcut gerçek riglerden; mevcut ses/montaj altyapısı; kendi kendine 60–90 sn pilot; kalite kapısı açık. Her türden özgün 3D karakterin sıfırdan otomatik üretimi ve profesyonel 8 dakikalık bölüm bu ilk MVP kabulünün dışında; stüdyonun nihai kapsamı kesinlikle karakter sayısıyla sınırlandırılmaz.
 Hafta 1: C04 + C05 + C22. Aynı senaryo/timeline, gerçekten 5 çekim, tek komut, izole çıktı.
 Hafta 2: C09 + C20 + C10. İkinci karakter ağız problemi, görüntü oklüzyonu, temel ses senkronu.
 Hafta 3: C07 + C08 + C06 + C23 ilk aday. Hareket/jest/kamera, 60–90 saniyelik özgün pilot.
