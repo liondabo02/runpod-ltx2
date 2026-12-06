@@ -1,0 +1,124 @@
+{
+  "saved": {
+    "status": "READY",
+    "universe_id": "demo-evren",
+    "character_id": "lina",
+    "record": "C:\\Users\\esmak\\AppData\\Local\\Temp\\ahos-demo-nowta36m\\characters\\demo-evren\\lina\\record.json",
+    "identity_fingerprint": "fead09ba73f1f098ddc79214f7e6abeb8dfb621fde70c9a1a152c77ec8f603bb",
+    "asset_sha256": "ac5ee15da8daa266f4f8375f631446431661627b89333751c172d10d5c81c139",
+    "versions": 1
+  },
+  "continuity": {
+    "production_id": "demo-evren",
+    "character_id": "lina",
+    "verdict": "CONSISTENT",
+    "identity_fingerprint": "fead09ba73f1f098ddc79214f7e6abeb8dfb621fde70c9a1a152c77ec8f603bb",
+    "episodes": [
+      "ep1",
+      "ep2",
+      "ep10"
+    ],
+    "state_rows": 3,
+    "drift_rows": 0,
+    "versions": [
+      {
+        "version": 1,
+        "appearance_sha256": "ac5ee15da8daa266f4f8375f631446431661627b89333751c172d10d5c81c139",
+        "model_version": "v1",
+        "outfit": "canonical",
+        "saved_at": "2026-12-06T14:05:51.620835+00:00"
+      }
+    ],
+    "outfits": [
+      "canonical",
+      "summer",
+      "winter"
+    ]
+  },
+  "design": {
+    "production_id": "demo-evren",
+    "mentions": [
+      "lina",
+      "dodo",
+      "robo"
+    ],
+    "needs": [
+      {
+        "character_id": "lina",
+        "character_type": "humanoid_2d",
+        "display_name": "Lina",
+        "engine": "rig2d (23 kontrol) + rig_render + ffmpeg",
+        "engine_status": "ACTIVE",
+        "status": "EXISTING",
+        "mode": "produce",
+        "identity_fingerprint": "fead09ba73f1f098ddc79214f7e6abeb8dfb621fde70c9a1a152c77ec8f603bb",
+        "appearance_sha256": "ac5ee15da8daa266f4f8375f631446431661627b89333751c172d10d5c81c139"
+      },
+      {
+        "character_id": "dodo",
+        "character_type": "quadruped",
+        "display_name": "Dodo",
+        "engine": null,
+        "engine_status": "BLOCKED_NO_ENGINE",
+        "status": "BLOCKED_ENGINE",
+        "reason": "dört ayak iskeleti/ağırlık kuralları yok"
+      },
+      {
+        "character_id": "robo",
+        "character_type": "humanoid_2d",
+        "display_name": "Robo",
+        "engine": "rig2d (23 kontrol) + rig_render + ffmpeg",
+        "engine_status": "ACTIVE",
+        "status": "NEW",
+        "template": {
+          "rig_id": "puppet2d.basic",
+          "controls": [
+            "ankle.L",
+            "ankle.R",
+            "brow.L",
+            "brow.R",
+            "elbow.L",
+            "elbow.R",
+            "eye.blink.L",
+            "eye.blink.R",
+            "head",
+            "hip.L",
+            "hip.R",
+            "jaw",
+            "knee.L",
+            "knee.R",
+            "mouth",
+            "neck",
+            "pelvis",
+            "root",
+            "shoulder.L",
+            "shoulder.R",
+            "torso",
+            "wrist.L",
+            "wrist.R"
+          ],
+          "actions": [
+            "blink",
+            "idle",
+            "walk",
+            "wave"
+          ],
+          "engine": "rig2d"
+        }
+      }
+    ],
+    "summary": {
+      "EXISTING": 1,
+      "BLOCKED_ENGINE": 1,
+      "NEW": 1
+    },
+    "producible": [
+      "lina",
+      "robo"
+    ],
+    "blocked": [
+      "dodo"
+    ]
+  },
+  "identity_verified": "IDENTITY_VERIFIED"
+}

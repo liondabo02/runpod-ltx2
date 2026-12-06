@@ -1,0 +1,17 @@
+{
+  "status": "BLOCKED",
+  "reason": "BLENDER_NOT_FOUND",
+  "searched": [
+    "env:AHOS_BLENDER=<unset>",
+    "env:BLENDER=<unset>",
+    "PATH:which(blender)=<none>",
+    "glob:C:\\Program Files\\Blender Foundation\\Blender*\\blender.exe",
+    "glob:C:\\Program Files\\Blender*\\blender.exe",
+    "glob:C:\\Program Files (x86)\\Blender Foundation\\Blender*\\blender.exe",
+    "glob:C:\\blender*\\blender.exe",
+    "glob:C:\\tools\\blender*\\blender.exe",
+    "glob:C:\\Users\\esmak\\scoop\\apps\\blender\\current\\blender.exe",
+    "glob:C:\\Users\\esmak\\AppData\\Local\\Programs\\Blender*\\blender.exe"
+  ],
+  "blend": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\aden\\v1\\aden-character-v1.blend"
+}

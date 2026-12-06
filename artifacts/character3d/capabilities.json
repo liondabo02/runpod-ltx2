@@ -1,0 +1,119 @@
+{
+  "blender": null,
+  "character_types": [
+    "humanoid_2d",
+    "humanoid_3d",
+    "quadruped",
+    "creature",
+    "robot",
+    "prop",
+    "narrator"
+  ],
+  "rows": {
+    "humanoid_2d": {
+      "status": "ACTIVE",
+      "engine": "rig2d (23 kontrol) + rig_render + ffmpeg",
+      "supports": [
+        "idle",
+        "walk",
+        "wave",
+        "blink"
+      ],
+      "rig": "puppet2d.basic",
+      "evidence": [
+        "ahos_core/tests/test_rig2d.py",
+        "ahos_core/tests/test_rig_render.py",
+        "ahos_core/tests/test_character_factory.py::test_humanoid_2d_chain_model_rig_action_export_reopen"
+      ],
+      "limitations": [
+        "2D katman puppet; gerçek 3D deformasyon yok"
+      ],
+      "reason": ""
+    },
+    "humanoid_3d": {
+      "status": "ENGINE_READY_BLENDER_MISSING",
+      "engine": "Blender rig_factory (24 kemik) + verify_rig + GLB denetleyici",
+      "supports": [
+        "idle",
+        "walk",
+        "wave",
+        "blink",
+        "head_turn",
+        "arm_raise"
+      ],
+      "rig": "rig_factory.v1 (24 kemik, 6 shape key, 3 action)",
+      "evidence": [
+        "tools/studio_backends/rig_factory.py",
+        "tools/studio_backends/verify_rig.py",
+        "tools/character3d/verify_character_3d.py"
+      ],
+      "limitations": [
+        "Blender executable gerekir"
+      ],
+      "reason": "Blender kurulu değil: rig_factory/verify_rig çalıştırılamadı"
+    },
+    "quadruped": {
+      "status": "BLOCKED_NO_ENGINE",
+      "engine": null,
+      "supports": [],
+      "rig": null,
+      "evidence": [],
+      "limitations": [
+        "rig_factory yalnız insan benzeri 24 kemik iskeleti üretir; bu tür için kemik/ağırlık kuralları yok"
+      ],
+      "reason": "dört ayak iskeleti/ağırlık kuralları yok"
+    },
+    "creature": {
+      "status": "BLOCKED_NO_ENGINE",
+      "engine": null,
+      "supports": [],
+      "rig": null,
+      "evidence": [],
+      "limitations": [
+        "rig_factory yalnız insan benzeri 24 kemik iskeleti üretir; bu tür için kemik/ağırlık kuralları yok"
+      ],
+      "reason": "yaratık iskeleti/şekil kütüphanesi yok"
+    },
+    "robot": {
+      "status": "BLOCKED_NO_ENGINE",
+      "engine": null,
+      "supports": [],
+      "rig": null,
+      "evidence": [],
+      "limitations": [
+        "rig_factory yalnız insan benzeri 24 kemik iskeleti üretir; bu tür için kemik/ağırlık kuralları yok"
+      ],
+      "reason": "sert yüzey/parça hiyerarşisi motoru yok"
+    },
+    "prop": {
+      "status": "BLOCKED_NO_ENGINE",
+      "engine": null,
+      "supports": [],
+      "rig": null,
+      "evidence": [],
+      "limitations": [
+        "nesne rig/animasyon motoru yok"
+      ],
+      "reason": "prop rig ve animasyon motoru yok"
+    },
+    "narrator": {
+      "status": "BLOCKED_VOICE_LICENSE",
+      "engine": "studio_voice (edge-tts)",
+      "supports": [
+        "tts"
+      ],
+      "rig": null,
+      "evidence": [],
+      "limitations": [
+        "görsel rig gerekmez; ses lisansı onaylı değil"
+      ],
+      "reason": "onaylı ticari ses bankası yok"
+    }
+  },
+  "summary": {
+    "ACTIVE": 1,
+    "BLOCKED_NO_ENGINE": 4,
+    "BLOCKED_VOICE_LICENSE": 1,
+    "ENGINE_READY_BLENDER_MISSING": 1
+  }
+}
