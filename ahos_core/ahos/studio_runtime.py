@@ -181,6 +181,19 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
         with wave.open(str(folder/'mix.wav'),'wb') as wav:
             wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(22050);wav.writeframes(mix)
     elif kind=='assembly':
+        # Fail closed: audio cannot be 180s while the rendered picture is 3s.
+        # This used to create apparently valid MP4 files with a frozen ending.
+        from .studio_department import _media
+        video_path=root/'animation/animation.mp4'
+        sound_path=root/'mix/mix.wav'
+        video_info=_media(video_path)
+        video_seconds=float(video_info['format']['duration'])
+        with wave.open(str(sound_path),'rb') as audio:
+            audio_seconds=audio.getnframes()/audio.getframerate()
+        if abs(video_seconds-audio_seconds)>0.25:
+            raise BackendUnavailable(
+                f'ANIMATION_AUDIO_TIMELINE_MISMATCH: video={video_seconds:.3f}s '
+                f'audio={audio_seconds:.3f}s')
         _ffmpeg(['-y','-i',str((root/'animation/animation.mp4').resolve()),'-i',str((root/'mix/mix.wav').resolve()),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-strict','-2','-movflags','+faststart',str((folder/'episode.mp4').resolve())],folder,check)
         production_kind='animated_scenes'
     elif kind=='qa':

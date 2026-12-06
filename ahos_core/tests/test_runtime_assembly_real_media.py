@@ -56,3 +56,16 @@ def test_real_assembly_stage_produces_video_and_audio(tmp_path):
     assert manifest["files"]["episode.mp4"] == hashlib.sha256(episode.read_bytes()).hexdigest()
     assert manifest["owner_approved"] is False
     assert manifest["paid_usd"] == 0
+
+    # An audio track twice as long as the animation must never produce an
+    # apparently successful episode with frozen/absent visuals.
+    from ahos.studio_backends import BackendUnavailable
+    episode.unlink()  # isolated tmp_path artefact from this test only
+    with wave.open(str(mix), "wb") as target:
+        target.setnchannels(1)
+        target.setsampwidth(2)
+        target.setframerate(22050)
+        target.writeframes(b"\x00\x00" * 44100)
+    with pytest.raises(BackendUnavailable, match="ANIMATION_AUDIO_TIMELINE_MISMATCH"):
+        studio_runtime.produce(tmp_path, ident, task_id)
+    assert not episode.exists()

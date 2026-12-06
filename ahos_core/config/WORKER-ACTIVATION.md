@@ -3,8 +3,10 @@
 Tarih: 2026-12-06 · Dal: `feature/studio-main-integration-v2`
 
 ## Ne yapıldı
-`studio/agents/studio-roster.json` (15 işçi) **mevcut** motorlara bağlandı; 4 işçi gerçek
-artefakt + bağımsız QA ile merkezi görevi tamamlıyor. Yeni framework/kuyruk/işçi yok.
+`studio/agents/studio-roster.json` içindeki 15 rolün **7'si sınırlı ve açıkça tanımlı
+görevlerde** gerçek artefakt + bağımsız QA ile merkezi görevi tamamlıyor.
+Bu, bütün rol sözleşmelerinin veya ticari film üretiminin tamamlandığı anlamına gelmez.
+Yeni framework/kuyruk/işçi yok.
 
 | Dosya | Rol |
 |---|---|
@@ -26,9 +28,15 @@ artefakt + bağımsız QA ile merkezi görevi tamamlıyor. Yeni framework/kuyruk
   Sınır (300) değiştirilmedi; yeni durum/ikinci kuyruk yok.
 
 ## Durum matrisi
-- `ACTIVE` (6): `rig`, `animation`, `render`, `finance`, `data`, `qa` — hepsi gerçek testle COMPLETED.
-- `BLOCKED` (9): gerekçeleri `BINDINGS` içinde (`voice`/`lipsync` lisans, `character_model`
-  armature, `scene`/`edit`/`distribution`/`security`/`research`/`director` motor yok).
+- `ACTIVE` (7): `rig`, `animation`, `render`, `finance`, `data`, `qa`,
+  `distribution` (yalnız `delivery.package` / local staging) — izole gerçek görevler.
+- `BLOCKED` (8): `voice`/`lipsync` lisans, `character_model` armature,
+  `scene`/`edit`/`security`/`research`/`director` motor veya hak/onay eksikleri.
+- `distribution` **YouTube yayınlama, çoklu dil, altyazı ve telif hakkı onayı değildir**.
+  Gerçek MP4 için ZIP + hash/ffprobe QA üretir; manifest `commercial_release_approved=false`.
+- QA-lead ikinci imzası artık ayrı `qa-lead` merkezi görevi ve lease'i üzerinden doğrulanıyor.
+- Gerçek `episode.mp4` video+ses montajı test edildi. Ses-görüntü süresi >0.25 saniye
+  farklıysa montaj `ANIMATION_AUDIO_TIMELINE_MISMATCH` ile fail-closed kalır.
 
 ## Kanıt (bu makinede çalıştırıldı)
 - `animation`: 12 kare @12fps → 12 PNG + mp4; `motion_score=0.068` (eşik 0.02).
@@ -56,7 +64,8 @@ artefakt + bağımsız QA ile merkezi görevi tamamlıyor. Yeni framework/kuyruk
 `memory_vault` / `self_learning` / `failure_analytics` **çalıştırılmadı** → ACTIVE değil.
 
 ## Bilinen sınırlar
-1. `scene`/`edit`/`distribution` motorları bu hatta bağlı değil.
+1. `scene`/`edit` profesyonel motorları henüz bağlı değil;
+   `distribution` yalnız yerel paketleme yapıyor, platform yayını/çok dillilik yok.
 2. `voice` lisanslı banka olmadan kapalı; sahte onay üretilmedi.
 3. Ana dal (`AHOS-work-s1`) bu çalışmada **değiştirilmedi**.
 
