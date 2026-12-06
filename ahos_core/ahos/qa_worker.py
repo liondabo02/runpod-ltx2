@@ -338,13 +338,35 @@ def _record_qa_mission(request: dict, evidence: dict, qa_worker: str) -> None:
             vote_path = candidate_path.with_name("qa-lead-vote.json")
             env = dict(os.environ)
             env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
-            proc = subprocess.run([sys.executable, str(LEAD_SCRIPT), str(candidate_path),
-                                   str(vote_path)], capture_output=True, text=True, env=env)
-            state["lead_exit_code"] = proc.returncode
-            if vote_path.is_file():
-                lead = json.loads(vote_path.read_text(encoding="utf-8"))
+            # Lead has an independent mission/lease; never accept a process-only
+            # vote. The stage differs from QA, so no recursive review is created.
+            parsed = B.parse_mission_id(qa_mission)
+            lead_submit = B.submit(
+                queue, production_id=parsed["production_id"],
+                scene_id=parsed["scene_id"], shot_id=parsed["shot_id"],
+                stage="qa-lead", objective=f"QA lead: {qa_mission}",
+            )
+            state["lead_mission_id"] = lead_submit.get("mission_id")
+            if lead_submit.get("submitted"):
+                proc = subprocess.run(
+                    [sys.executable, str(LEAD_SCRIPT), str(candidate_path),
+                     str(vote_path), queue_db, state["lead_mission_id"]],
+                    capture_output=True, text=True, env=env, timeout=600,
+                )
+                state["lead_exit_code"] = proc.returncode
+                if vote_path.is_file():
+                    lead = json.loads(vote_path.read_text(encoding="utf-8"))
+                state["lead_state"] = B.read_state(queue, state["lead_mission_id"])
+            else:
+                state["lead_submit_error"] = lead_submit.get("reason")
         state["lead"] = lead
-        if lead and lead.get("valid") and evidence.get("valid"):
+        lead_authorized = bool(
+            lead and lead.get("valid") is True
+            and lead.get("claim", {}).get("lease_owner") == "qa-lead"
+            and lead.get("lead_mission_id") == state.get("lead_mission_id")
+            and (state.get("lead_state") or {}).get("status") == "COMPLETED"
+        )
+        if lead_authorized and evidence.get("valid"):
             step = B.MissionStepResult(
                 step=B.MissionStepSpec(step_id="qa", title="QA inspection",
                                        department="studio",

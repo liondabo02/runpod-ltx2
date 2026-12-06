@@ -149,6 +149,14 @@ def test_rig_worker_completes_with_image_qa(tmp_path):
     assert claim["lead_valid"] is True
     assert claim["lead_pid"] != record["producer_pid"]
     assert claim["status"] == "COMPLETED"
+    # Both QA and lead must have separately leased central missions.
+    evidence = json.loads((out / "qa-evidence.json").read_text(encoding="utf-8"))
+    lead = evidence["qa_claim"]["lead"]
+    assert lead["claim"]["lease_owner"] == "qa-lead"
+    assert lead["lead_status"] == "COMPLETED"
+    lead_id = evidence["qa_claim"]["lead_mission_id"]
+    assert lead_id != record["qa_mission_id"]
+    assert B.read_state(B.open_queue(db), lead_id)["status"] == "COMPLETED"
     assert record["qa_mission_state"]["status"] == "COMPLETED"
 
 
