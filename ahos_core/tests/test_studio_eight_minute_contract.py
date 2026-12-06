@@ -12,7 +12,7 @@ def _runtime(tmp_path, *, configured=None):
     ident = "abcabcabcabc"
     (tmp_path / "ideas").mkdir()
     idea = {
-        "text": "8 dakikalık AHOS çocuk çizgi filmi teknik testi",
+        "text": "AHOS çocuk çizgi filmi teknik testi",
         "department_id": "studio",
         "tasks": [
             {"task_id": "brief-test", "workflow": "studio-production-v1",
@@ -59,7 +59,7 @@ def test_explicit_180_second_technical_test_is_still_supported(tmp_path):
     assert brief["target_duration_seconds"] == 180
 
 
-@pytest.mark.parametrize("configured", [0, -1, 1201, True, "480", 1.5])
+@pytest.mark.parametrize("configured", [0, -1, 7201, True, "480", 1.5])
 def test_bad_episode_duration_rejected(tmp_path, configured):
     ident = _runtime(tmp_path, configured=configured)
     with pytest.raises(ValueError, match="EPISODE_TARGET_DURATION_INVALID"):

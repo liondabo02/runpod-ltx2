@@ -29,7 +29,7 @@ def fold(text):
 
 def matches(text, department=''):
     s=fold(text+' '+department)
-    return any(x in s for x in ('cizgi film','animasyon','animation studio','cartoon','film studyosu'))
+    return any(x in s for x in ('cizgi film','animasyon','animation studio','cartoon','film studyosu','belgesel','documentary')) or bool(re.search(r'\b(film|movie|shorts?|dizi)\b',s))
 
 def language(text):
     s=fold(text)
@@ -41,7 +41,7 @@ def tasks(text):
     result=[]
     for kind,worker,deps,title,files in STAGES:
         result.append(dict(task_id='studio-'+kind,stage=kind,workflow='studio-production-v1',
-            title=f'Çizgi film stüdyosu — {title}. Hedef: {text[:1000]}. Teslim dili={lang}. '
+            title=f'Yapım stüdyosu — {title}. Hedef: {text[:1000]}. Teslim dili={lang}. '
                   f'Çıktılar: {", ".join(files)}. Gerçek üretim sağlayıcısı yoksa engeli kaydet; '
                   'şablon, yazı kartı veya dosya sayısını tamamlanmış üretim sayma.',
             status='pending',worker_id=worker,depends_on=['studio-'+d for d in deps],language=lang,
@@ -126,7 +126,18 @@ def acceptance(runtime, idea_id, task, *, owner_review=None):
             brief=_json(paths['brief.json'])
             if not brief.get('goal') or not brief.get('cast_ids') or brief.get('language')!=task['language']:
                 raise ValueError('Üretim amacı, karakter kadrosu veya dil sözleşmesi eksik')
-        if stage=='story':return story_issues(_json(paths['story.json']),task['language'])
+        if stage=='story':
+            packet=_json(paths['story.json'])
+            issues=story_issues(packet,task['language'])
+            brief=_json(root/'brief/brief.json') if (root/'brief/brief.json').is_file() else {}
+            if brief.get('production',{}).get('research_required'):
+                from .studio_research import research_issues
+                if 'research.json' not in paths:
+                    return issues+['RESEARCH_EVIDENCE_MISSING']
+                issues+=research_issues(packet,_json(paths['research.json']))
+                if packet.get('editorial_fact_check_required') is not True:
+                    issues.append('RESEARCH_EDITORIAL_REVIEW_FLAG_MISSING')
+            return issues
         if stage=='art':
             art=_json(paths['art.json'])
             images=art.get('images',[])
