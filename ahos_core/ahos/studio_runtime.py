@@ -50,7 +50,9 @@ def _ffmpeg(args,folder,tick):
     if not tool:raise BackendUnavailable('FFmpeg montaj yürütücüsü bulunamadı')
     result=run_bounded([tool,'-nostdin','-v','error','-threads','1',*args],cwd=folder,timeout=90,
         cancelled=lambda:bool(tick()),memory_bytes=256*1024**2)
-    if result.status!='passed' or not result.cleanup_verified:raise BackendUnavailable('Montaj başarısız: '+result.status)
+    if result.status!='passed' or not result.cleanup_verified:
+        raise BackendUnavailable('Montaj başarısız: '+result.status+
+            f' (exit={result.exit_code}) '+result.output[-400:])
 
 def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speech_backend=None,tick=None):
     """One stage in an owned child process. The parent independently accepts output."""
@@ -179,7 +181,7 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
         with wave.open(str(folder/'mix.wav'),'wb') as wav:
             wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(22050);wav.writeframes(mix)
     elif kind=='assembly':
-        _ffmpeg(['-y','-i',str((root/'animation/animation.mp4').resolve()),'-i',str((root/'mix/mix.wav').resolve()),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-movflags','+faststart',str((folder/'episode.mp4').resolve())],folder,check)
+        _ffmpeg(['-y','-i',str((root/'animation/animation.mp4').resolve()),'-i',str((root/'mix/mix.wav').resolve()),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-strict','-2','-movflags','+faststart',str((folder/'episode.mp4').resolve())],folder,check)
         production_kind='animated_scenes'
     elif kind=='qa':
         from .studio_review import approval_matches,CHECKS
