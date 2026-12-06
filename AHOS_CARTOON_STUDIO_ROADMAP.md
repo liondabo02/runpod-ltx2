@@ -13,7 +13,7 @@ Bu ilk sürüm, profesyonel tüm özelliklerin tamamlandığı anlamına gelmez.
 ## STÜDYO BİTİRME BAŞLIKLARI
 | ID | Başlık | Durum | Öncelik | Kabul koşulu |
 |---|---|---|---|---|
-| C00 | Git güvenliği, kanıt deposu, kabul kriterleri | PARTIAL | P0 | Tüm geliştirmeler kanıt+hash+yerel/uzak commit ile takip; geçmiş çıktılar korunur |
+| C00 | ✓ Git güvenliği, kanıt deposu, kabul kriterleri | VERIFIED | P0 | Tüm geliştirmeler kanıt+hash+yerel/uzak commit ile takip; geçmiş çıktılar korunur |
 | C01 | Evrensel karakter kimliği, profil ve registry | PARTIAL | P1 | 3 farklı ID + 2 farklı gerçek rig; isim bazlı kod olmadan |
 | C02 | Blender rig analizi, bone/shape-key eşlemesi | PARTIAL | P1 | Yeni .blend için profil ve confidence; belirsiz eşleme fail closed |
 | C03 | Gerçek keyframe, retargeting ve NLA aktarımı | PARTIAL | P1 | Gerçek rig üzerinde konuşma+gövde+jest+ayak animasyonu doğrulanır |

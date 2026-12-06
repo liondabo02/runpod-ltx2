@@ -22,12 +22,12 @@
       "id": "C00",
       "objective": "Güvenli Git, commit, test, kanıt protokolü",
       "depends_on": [],
-      "status": "PENDING",
-      "owner": "unassigned",
-      "attempts": 0,
-      "run_id": null,
-      "checkpoint": null,
-      "acceptance_evidence": [],
+      "status": "VERIFIED",
+      "owner": "qa",
+      "attempts": 1,
+      "run_id": "cartoon-safety-audit-C00",
+      "checkpoint": "studio/evidence/C00.json",
+      "acceptance_evidence": ["studio/evidence/C00.json"],
       "priority": "P1"
     },
     {

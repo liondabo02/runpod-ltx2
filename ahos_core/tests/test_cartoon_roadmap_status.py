@@ -17,10 +17,20 @@ SPEC.loader.exec_module(MOD)
 def test_all_27_unique_ids_and_no_unearned_pass():
     report = MOD.audit()
     assert report["total"] == 27
-    assert report["verified"] == 0
+    assert report["verified"] == 1
+    assert report["items"][0]["status"] == "VERIFIED"
+    assert report["items"][0]["title"].startswith("✓ ")
     assert sum(report["counts"].values()) == 27
     assert report["items"][0]["id"] == "C00"
     assert report["items"][-1]["id"] == "C26"
+
+
+def test_verified_without_evidence_is_rejected(tmp_path):
+    source = MOD.ROADMAP.read_text(encoding="utf-8")
+    path = tmp_path / "roadmap.md"
+    path.write_text(source, encoding="utf-8")
+    with pytest.raises(ValueError, match="VERIFIED_EVIDENCE_MISSING:C00"):
+        MOD.audit(path)
 
 
 def test_invalid_status_fails(tmp_path):

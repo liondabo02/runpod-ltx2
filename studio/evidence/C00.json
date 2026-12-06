@@ -1,0 +1,33 @@
+{
+  "schema": "ahos.cartoon.milestone-evidence.v1",
+  "milestone": "C00",
+  "status": "PASS",
+  "meaning": "Git/kanıt kabul altyapısı doğrulandı; geçmiş çizgi film teslimlerinin tamamı doğrulanmış sayılmaz.",
+  "baseline_commit": "f8db6187fe76438c7701dd993a578a3a2d05b87b",
+  "baseline_remote_equal": true,
+  "audit_snapshot": {
+    "path": "runtime/cartoon-safety-audit-C00.json",
+    "sha256": "97cac84d531cc7eea63b17201104ecc92484ca0694f3d840856d4f05d5c9d5bb",
+    "bytes": 2964,
+    "git_checks": {
+      "branch_ok": true,
+      "local_remote_equal": true,
+      "tracked_source_clean": true,
+      "required_paths_hashed": true
+    },
+    "preserved_dirty_artifacts": 48
+  },
+  "tests": {
+    "command": "python -m pytest tests/test_cartoon_safety_audit.py tests/test_cartoon_hourly_dispatch.py tests/test_cartoon_roadmap_status.py tests/test_cartoon_worker_farm.py tests/test_cartoon_local_agent.py -q --disable-warnings",
+    "passed": 22,
+    "failed": 0,
+    "exit_code": 0
+  },
+  "artifacts_policy": {
+    "old_artifacts_preserved": true,
+    "force_push": false,
+    "reset": false,
+    "delete": false
+  },
+  "limitation": "Gelecekteki commitlerin tamamı her yeni turda yeniden denetlenmelidir."
+}

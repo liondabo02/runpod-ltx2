@@ -41,11 +41,11 @@ def dispatch(tasks_path: Path = TASKS, roadmap_path: Path = ROADMAP) -> dict:
     ready = []
     waiting = []
     for row in items:
-        if row["id"] in finished:
-            continue
         deps = row.get("depends_on", [])
         if any(dep not in states for dep in deps):
             raise ValueError("UNKNOWN_DEPENDENCY:" + row["id"])
+        if row["id"] in finished:
+            continue
         pending = [dep for dep in deps if dep not in finished]
         if pending:
             waiting.append({"id": row["id"], "waiting_for": pending})

@@ -17,8 +17,8 @@ SPEC.loader.exec_module(MODULE)
 def test_all_27_tasks_are_mapped_and_dependencies_do_not_invent_progress():
     report = MODULE.dispatch()
     assert report["total"] == 27
-    assert report["verified"] == 0
-    assert report["ready"] == ["C00"]
+    assert report["verified"] == 1
+    assert report["ready"] == ["C04", "C01", "C11"]
     assert report["write_concurrency"] == 1
     assert all(row["id"] != "C00" for row in report["blocked_by_dependencies"])
 
@@ -26,15 +26,13 @@ def test_all_27_tasks_are_mapped_and_dependencies_do_not_invent_progress():
 def test_first_verified_gate_unlocks_independent_tasks(tmp_path):
     roadmap = (ROOT / "AHOS_CARTOON_STUDIO_ROADMAP.md").read_text(encoding="utf-8")
     roadmap = roadmap.replace(
-        "| C00 | Git güvenliği, kanıt deposu, kabul kriterleri | PARTIAL |",
-        "| C00 | Git güvenliği, kanıt deposu, kabul kriterleri | VERIFIED |")
+        "| C00 | ✓ Git güvenliği, kanıt deposu, kabul kriterleri | VERIFIED |",
+        "| C00 | Git güvenliği, kanıt deposu, kabul kriterleri | PARTIAL |")
     path = tmp_path / "roadmap.md"
     path.write_text(roadmap, encoding="utf-8")
     report = MODULE.dispatch(roadmap_path=path)
-    assert report["verified"] == 1
-    assert "C04" in report["ready"]
-    assert "C01" in report["ready"]
-    assert "C11" in report["ready"]
+    assert report["verified"] == 0
+    assert report["ready"] == ["C00"]
     assert "C05" not in report["ready"]
 
 
