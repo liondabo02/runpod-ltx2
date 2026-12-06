@@ -166,6 +166,40 @@ def test_rig_preflight_validates_real_rig_capabilities(monkeypatch, tmp_path):
     assert PE._rig_preflight(store, ["../evil", "friend"], env)["reason"] == "CHARACTER_ID_INVALID"
 
 
+def test_pipeline_records_audio_and_rejects_mismatched_shots(monkeypatch, tmp_path):
+    import subprocess
+    monkeypatch.setenv("AHOS_CHARACTER_BLENDS", "hero=hero.blend,friend=friend.blend")
+    monkeypatch.setattr(PE, "_rig_preflight", lambda *args: {
+        "status": "READY", "rigs": {"hero": {"speech": True}, "friend": {"speech": True}}})
+
+    def fake_run(command, **kwargs):
+        if str(command[1]).endswith("pipeline_p4.py"):
+            scene = Path(command[2])
+            (scene / "render").mkdir(parents=True)
+            (scene / "scene-p4.mp4").write_bytes(b"fixture video")
+            (scene / "mix.wav").write_bytes(b"fixture audio")
+            (scene / "cues.json").write_text("{}", encoding="utf-8")
+            (scene / "render" / "scene-manifest.json").write_text(
+                json.dumps({"shots": [{"name": "wide", "start": 1, "end": 192},
+                                      {"name": "medium", "start": 193, "end": 384}]}),
+                encoding="utf-8")
+            return subprocess.CompletedProcess(command, 0, stdout="rendered", stderr="")
+        qa = {"status": "PASS", "characters": {
+            "hero": {"lipsync": {"status": "PASS"}},
+            "friend": {"lipsync": {"status": "PASS"}}}}
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(qa), stderr="")
+
+    monkeypatch.setattr(PE.subprocess, "run", fake_run)
+    result = PE.run_pipeline("pilot", ["hero", "friend"], render=True, root=tmp_path)
+    assert result["status"] == "PARTIAL"
+    state = json.loads((tmp_path / result["run_id"] / "run.json").read_text(encoding="utf-8"))
+    assert state["stages"]["audio"]["status"] == "COMPLETED"
+    assert state["stages"]["lipsync"]["status"] == "COMPLETED"
+    assert state["stages"]["qa"]["status"] == "FAILED"
+    assert state["stages"]["qa"]["shot_conformance"]["planned_shots"] == 5
+    assert state["stages"]["qa"]["shot_conformance"]["rendered_shots"] == 2
+
+
 def test_partial_qa_is_not_cli_success(monkeypatch):
     monkeypatch.setattr(PE, "run_pipeline", lambda *args, **kwargs: {
         "run_id": "partial-fixture", "status": "PARTIAL", "qa": "FAIL"})
