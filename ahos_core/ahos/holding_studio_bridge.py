@@ -21,11 +21,13 @@ from .virtual_workforce import (
 from .worker_runtime import WorkerExecutionResult, QaExecutionResult
 
 # Use existing Holding worker IDs where they already match the capabilities.
-# New registrations are ONLY aliases for three studio specialist roles.
+# New registrations are ONLY aliases for existing Studio specialist roles.
 WORKERS = {
     "rig": ("studio-rig-01", "creative", "studio.rig", WorkerRole.DESIGNER),
     "animation": ("studio-animation-01", "creative", "studio.animation", WorkerRole.DESIGNER),
     "render": ("studio-render-01", "creative", "studio.render", WorkerRole.DESIGNER),
+    "distribution": ("studio-distribution-01", "creative",
+                     "studio.delivery.stage", WorkerRole.DESIGNER),
     "finance": ("finance-01", "finance", "budgeting", WorkerRole.FINANCE_SPECIALIST),
     "data": ("data-01", "data", "analytics", WorkerRole.DATA_ANALYST),
 }
@@ -79,7 +81,7 @@ def run_holding_studio_mission(
     root = Path(output_root)
     queue = central_bridge.open_queue(db_path)
     registry = VirtualWorkforceRegistry(default_virtual_workforce())
-    for name in ("rig", "animation", "render"):
+    for name in ("rig", "animation", "render", "distribution"):
         worker_id, department, capability, role = WORKERS[name]
         registry.register(WorkerProfile(
             worker_id=worker_id, name=f"Studio {name}", role=role,
@@ -110,6 +112,18 @@ def run_holding_studio_mission(
             if len(candidates) != 1:
                 raise RuntimeError("RENDER_INPUT_HANDOFF_MISSING_OR_AMBIGUOUS")
             options["frames_dir"] = str(candidates[0])
+        if step.worker == "distribution" and not options.get("source_video"):
+            candidates = []
+            for predecessor in step.depends_on:
+                prior = observed.get(f"{mission_id}:{predecessor}") or {}
+                for name, digest in (prior.get("expected_hashes") or {}).items():
+                    video = Path(name)
+                    if video.suffix.lower() == ".mp4":
+                        candidates.append((video, digest))
+            if len(candidates) != 1:
+                raise RuntimeError("DELIVERY_SOURCE_HANDOFF_MISSING_OR_AMBIGUOUS")
+            options["source_video"] = str(candidates[0][0])
+            options["source_sha256"] = candidates[0][1]
         record = studio_workforce.run_worker_task(
             db_path, worker_id=step.worker, production_id=production_id,
             scene_id=step.scene_id, shot_id=step.shot_id, stage=step.stage,

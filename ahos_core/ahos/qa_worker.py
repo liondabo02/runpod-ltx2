@@ -231,6 +231,66 @@ def _analytics_checks(payload: dict | None, request: dict) -> list[dict]:
     return checks
 
 
+def _delivery_checks(artifacts: list[str]) -> list[dict]:
+    """Independent archive, manifest, media, rights and hash verification."""
+    import shutil
+    import tempfile
+    import zipfile
+    checks = []
+
+    def add(name: str, ok: bool, value=None) -> None:
+        checks.append({"name": name, "ok": bool(ok), "value": value})
+
+    manifests = [Path(p) for p in artifacts if Path(p).name == "delivery-manifest.json"]
+    packages = [Path(p) for p in artifacts if Path(p).name == "delivery-staging.zip"]
+    add("exact_artifact_pair", len(artifacts) == 2 and len(manifests) == 1
+        and len(packages) == 1)
+    if not checks[-1]["ok"]:
+        return checks
+    try:
+        manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+        with zipfile.ZipFile(packages[0], "r") as archive:
+            members = archive.infolist()
+            names = [entry.filename for entry in members]
+            add("safe_members", sorted(names) ==
+                ["delivery-manifest.json", "episode.mp4"] and
+                all(entry.file_size <= 256 * 1024 * 1024 and
+                    not entry.is_dir() for entry in members))
+            if not checks[-1]["ok"]:
+                return checks
+            embedded = archive.read("delivery-manifest.json")
+            media = archive.read("episode.mp4")
+        add("manifest_identical", embedded == manifests[0].read_bytes())
+        add("schema_ok", manifest.get("schema") == "delivery-manifest/1")
+        add("media_sha256_matches", hashlib.sha256(media).hexdigest() ==
+            manifest.get("source_sha256"))
+        add("media_size_matches", len(media) == manifest.get("source_bytes"))
+        add("staging_only", manifest.get("staging_only") is True
+            and manifest.get("publication_performed") is False
+            and manifest.get("commercial_release_approved") is False
+            and manifest.get("rights_status") == "UNVERIFIED")
+        ffprobe = shutil.which("ffprobe")
+        if ffprobe is None:
+            add("video_decodable", False, "FFPROBE_MISSING")
+        else:
+            with tempfile.TemporaryDirectory(prefix="ahos-delivery-qa-") as temp:
+                video = Path(temp) / "episode.mp4"
+                video.write_bytes(media)
+                probe = subprocess.run(
+                    [ffprobe, "-v", "error", "-show_entries",
+                     "stream=codec_type:format=duration", "-of", "json", str(video)],
+                    capture_output=True, text=True, timeout=30)
+                decoded = json.loads(probe.stdout) if probe.returncode == 0 else {}
+                valid = any(s.get("codec_type") == "video"
+                            for s in decoded.get("streams", []))
+                duration = float(decoded.get("format", {}).get("duration") or 0)
+                add("video_decodable", valid and duration > 0, duration)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile,
+            subprocess.TimeoutExpired) as exc:
+        add("archive_readable", False, type(exc).__name__)
+    return checks
+
+
 def inspect(request: dict) -> dict:
     """QA isteğini gerçek dosya okumasıyla değerlendirir; kanıt sözlüğü döndürür."""
     started = datetime.now(timezone.utc)
@@ -254,6 +314,13 @@ def inspect(request: dict) -> dict:
                "measurements": measurements}
         engine_error = None
         engine_name = "image_checks (PIL + studio_qa._style_checks)"
+    elif profile == "delivery":
+        checks = _delivery_checks(artifacts)
+        measurements = {check["name"]: check["value"] for check in checks}
+        raw = {"passed": bool(checks) and all(check["ok"] for check in checks),
+               "checks": {}, "measurements": measurements}
+        engine_error = None
+        engine_name = "delivery_checks (zipfile + SHA-256 + ffprobe)"
     elif profile in {"budget", "analytics"}:
         suffix = "budget-report.json" if profile == "budget" else "analytics-report.json"
         payload = _json_artifact(artifacts, suffix)

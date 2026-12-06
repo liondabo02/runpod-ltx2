@@ -181,6 +181,18 @@ def _run_data(*, character_id: str, action_id: str, out_dir, frames: int, fps: i
                       "synthetic": True}}
 
 
+def _run_distribution(*, character_id: str, action_id: str, out_dir,
+                      frames: int, fps: int, params: dict | None = None) -> dict:
+    """Real local packaging only; no upload, no commercial rights assertion."""
+    from .studio_delivery import stage_delivery
+    options = dict(params or {})
+    source = options.get("source_video")
+    if not source:
+        raise ValueError("DELIVERY_SOURCE_VIDEO_REQUIRED")
+    return stage_delivery(source, out_dir,
+                          expected_sha256=options.get("source_sha256"))
+
+
 # --------------------------------------------------------------------------- #
 # Roster işçisi -> motor bağı (yeni işçi tanımı yok; yalnız eşleme)
 # --------------------------------------------------------------------------- #
@@ -220,8 +232,10 @@ BINDINGS: dict[str, dict] = {
                  "engine": "yok", "reason": "yetenek tarama motoru implementasyonu bulunamadı"},
     "data": {"status": "ACTIVE", "entry": _run_data, "task_types": ["analytics.report"],
              "engine": "failure_analytics.analyse", "reason": ""},
-    "distribution": {"status": "BLOCKED", "entry": None, "task_types": ["delivery.package"],
-                     "engine": "yok", "reason": "teslim paketleyici yok"},
+    "distribution": {"status": "ACTIVE", "entry": _run_distribution,
+                     "task_types": ["delivery.package"],
+                     "engine": "studio_delivery.stage_delivery (local staging ONLY)",
+                     "reason": "No platform upload; rights remain UNVERIFIED"},
 }
 
 
@@ -362,7 +376,7 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
     record["qa_mission_id"] = qa_submission.get("mission_id")
     video = production.get("video")
     kind = str(production.get("kind") or "")
-    if kind in {"budget", "analytics"}:
+    if kind in {"budget", "analytics", "delivery"}:
         profile = kind
     elif video:
         profile = "single-shot"
