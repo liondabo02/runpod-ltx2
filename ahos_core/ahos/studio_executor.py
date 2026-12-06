@@ -89,10 +89,32 @@ class TalkingSceneBackend:
                 for s in shots):
             raise ProductionError("PRODUCTION_CHARACTER_SPRITE_ASSETS_MISSING")
         sprite_canvas = (1280, 720)
+        continuity_receipts = []
         if sprite_manifests:
             from .studio_sprite2d import validate_sprite_canvas
+            from .studio_visual_continuity import verify_character_visual_continuity
             sprite_canvas = validate_sprite_canvas(
                 self.config.get("sprite_canvas", (1280, 720)))
+            references_by_character = self.config.get("reference_sprite_manifest_by_character") or {}
+            if not isinstance(references_by_character, dict):
+                raise ProductionError("VISUAL_REFERENCE_MAP_INVALID")
+            for character in sorted({s["character_id"] for s in shots}):
+                baseline = references_by_character.get(character)
+                if baseline is None:
+                    if self.config.get("require_known_character_identity") is True:
+                        raise ProductionError("VISUAL_BASELINE_MISSING:" + character)
+                    continuity_receipts.append({
+                        "character_id": character, "status": "FIRST_APPEARANCE_NEEDS_REVIEW"})
+                    continue
+                try:
+                    visual = verify_character_visual_continuity(
+                        baseline, sprite_manifests[character], character_id=character)
+                except (ValueError, FileNotFoundError, OSError) as exc:
+                    raise ProductionError("VISUAL_IDENTITY_CHECK_FAILED:" + character) from exc
+                if visual["status"] != "VERIFIED_SAME_ART":
+                    raise ProductionError("VISUAL_CHARACTER_ART_NOT_APPROVED:"
+                                          + character + ":" + visual["status"])
+                continuity_receipts.append(visual)
         clips: list[Path] = []
         provenance: list[dict] = []
         for index, shot in enumerate(shots):
@@ -119,6 +141,7 @@ class TalkingSceneBackend:
             receipt = {
                 "schema": "ahos-sprite2d-render/1",
                 "characters": provenance,
+                "visual_continuity": continuity_receipts,
                 "test_only_character_puppet": False,
                 "verified_cutout_assets": True,
                 "professional_visual_quality_approved": False,
