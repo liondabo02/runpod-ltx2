@@ -1,0 +1,804 @@
+{
+  "schema": "ahos.rig-analysis.v1",
+  "source": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\character3d\\aden-rig\\built\\aden-rigged.blend",
+  "character_id": "aden",
+  "status": "PARTIAL",
+  "profile": {
+    "schema": "ahos.character-profile.v1",
+    "character_id": "aden",
+    "species": "humanoid",
+    "rig_type": "biped",
+    "bones": [
+      "root",
+      "hips",
+      "spine",
+      "neck",
+      "head",
+      "jaw",
+      "eye.L",
+      "eyelid.L",
+      "eye.R",
+      "eyelid.R",
+      "shoulder.L",
+      "upper_arm.L",
+      "forearm.L",
+      "hand.L",
+      "shoulder.R",
+      "upper_arm.R",
+      "forearm.R",
+      "hand.R",
+      "thigh.L",
+      "shin.L",
+      "foot.L",
+      "thigh.R",
+      "shin.R",
+      "foot.R"
+    ],
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "mouth_open",
+      "smile"
+    ],
+    "materials": [
+      "Clip_Kite_Yellow",
+      "Eye_White",
+      "Freckle_Brown",
+      "Hair_Aden_DarkBrown",
+      "Iris_Brown",
+      "Mouth_Rose",
+      "Pupil_Black",
+      "Shirt_Aden_Cobalt",
+      "Shoe_Cream",
+      "Shorts_Aden_Navy",
+      "Skin_Aden",
+      "Skin_Shadow",
+      "Tongue"
+    ],
+    "bone_aliases": {
+      "root": "root",
+      "hips": "hips",
+      "spine": "spine",
+      "head": "head",
+      "jaw": "jaw",
+      "eye.L": "eye.L",
+      "eyelid.L": "eyelid.L",
+      "eye.R": "eye.R",
+      "eyelid.R": "eyelid.R",
+      "shoulder.L": "shoulder.L",
+      "upper_arm.L": "upper_arm.L",
+      "hand.L": "hand.L",
+      "shoulder.R": "shoulder.R",
+      "upper_arm.R": "upper_arm.R",
+      "hand.R": "hand.R",
+      "thigh.L": "thigh.L",
+      "foot.L": "foot.L",
+      "thigh.R": "thigh.R",
+      "foot.R": "foot.R"
+    },
+    "proportions": {
+      "scale": 1.0872
+    },
+    "voice_profile": "default",
+    "personality": {},
+    "expressions": [],
+    "movement": [
+      "idle",
+      "walk",
+      "look_at",
+      "speak",
+      "wave",
+      "express",
+      "react",
+      "interact"
+    ],
+    "mouth_material": null,
+    "calibration": {}
+  },
+  "analysis": {
+    "status": "PARTIAL",
+    "mapping": {
+      "root": "root",
+      "hips": "hips",
+      "spine": "spine",
+      "head": "head",
+      "jaw": "jaw",
+      "eye.L": "eye.L",
+      "eyelid.L": "eyelid.L",
+      "eye.R": "eye.R",
+      "eyelid.R": "eyelid.R",
+      "shoulder.L": "shoulder.L",
+      "upper_arm.L": "upper_arm.L",
+      "hand.L": "hand.L",
+      "shoulder.R": "shoulder.R",
+      "upper_arm.R": "upper_arm.R",
+      "hand.R": "hand.R",
+      "thigh.L": "thigh.L",
+      "foot.L": "foot.L",
+      "thigh.R": "thigh.R",
+      "foot.R": "foot.R"
+    },
+    "missing_controls": [],
+    "unmapped_bones": [
+      "neck",
+      "forearm.L",
+      "forearm.R",
+      "shin.L",
+      "shin.R"
+    ],
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "mouth_open",
+      "smile"
+    ],
+    "capabilities": {
+      "speech": true,
+      "jaw": true,
+      "blink": true,
+      "gaze": true,
+      "arms": true,
+      "legs": true,
+      "head": true,
+      "expressions": true
+    },
+    "problems": []
+  },
+  "confidence": {
+    "root": 1.0,
+    "hips": 1.0,
+    "spine": 1.0,
+    "head": 1.0,
+    "jaw": 1.0,
+    "eye.L": 1.0,
+    "eyelid.L": 1.0,
+    "eye.R": 1.0,
+    "eyelid.R": 1.0,
+    "shoulder.L": 1.0,
+    "upper_arm.L": 1.0,
+    "hand.L": 1.0,
+    "shoulder.R": 1.0,
+    "upper_arm.R": 1.0,
+    "hand.R": 1.0,
+    "thigh.L": 1.0,
+    "foot.L": 1.0,
+    "thigh.R": 1.0,
+    "foot.R": 1.0
+  },
+  "unmapped_bones": [
+    "neck",
+    "forearm.L",
+    "forearm.R",
+    "shin.L",
+    "shin.R"
+  ],
+  "armature": {
+    "name": "AHOS_Rig_aden",
+    "bone_count": 24,
+    "parents": {
+      "root": null,
+      "hips": "root",
+      "spine": "hips",
+      "neck": "spine",
+      "head": "neck",
+      "jaw": "head",
+      "eye.L": "head",
+      "eyelid.L": "head",
+      "eye.R": "head",
+      "eyelid.R": "head",
+      "shoulder.L": "spine",
+      "upper_arm.L": "shoulder.L",
+      "forearm.L": "upper_arm.L",
+      "hand.L": "forearm.L",
+      "shoulder.R": "spine",
+      "upper_arm.R": "shoulder.R",
+      "forearm.R": "upper_arm.R",
+      "hand.R": "forearm.R",
+      "thigh.L": "hips",
+      "shin.L": "thigh.L",
+      "foot.L": "shin.L",
+      "thigh.R": "hips",
+      "shin.R": "thigh.R",
+      "foot.R": "shin.R"
+    },
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "location": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "meshes": [
+    {
+      "name": "Arm_L",
+      "vertices": 48,
+      "dimensions": [
+        0.0983,
+        0.0929,
+        0.2432
+      ]
+    },
+    {
+      "name": "Arm_R",
+      "vertices": 48,
+      "dimensions": [
+        0.1146,
+        0.09,
+        0.2481
+      ]
+    },
+    {
+      "name": "Brow_L",
+      "vertices": 610,
+      "dimensions": [
+        0.1,
+        0.02,
+        0.018
+      ]
+    },
+    {
+      "name": "Brow_R",
+      "vertices": 610,
+      "dimensions": [
+        0.1,
+        0.02,
+        0.018
+      ]
+    },
+    {
+      "name": "Ear_L",
+      "vertices": 610,
+      "dimensions": [
+        0.07,
+        0.05,
+        0.1
+      ]
+    },
+    {
+      "name": "Ear_R",
+      "vertices": 610,
+      "dimensions": [
+        0.07,
+        0.05,
+        0.1
+      ]
+    },
+    {
+      "name": "Eye_Glint_L",
+      "vertices": 610,
+      "dimensions": [
+        0.014,
+        0.008,
+        0.014
+      ]
+    },
+    {
+      "name": "Eye_Glint_R",
+      "vertices": 610,
+      "dimensions": [
+        0.014,
+        0.008,
+        0.014
+      ]
+    },
+    {
+      "name": "Eye_Iris_L",
+      "vertices": 610,
+      "dimensions": [
+        0.068,
+        0.028,
+        0.076
+      ]
+    },
+    {
+      "name": "Eye_Iris_R",
+      "vertices": 610,
+      "dimensions": [
+        0.068,
+        0.028,
+        0.076
+      ]
+    },
+    {
+      "name": "Eye_Pupil_L",
+      "vertices": 610,
+      "dimensions": [
+        0.038,
+        0.016,
+        0.044
+      ]
+    },
+    {
+      "name": "Eye_Pupil_R",
+      "vertices": 610,
+      "dimensions": [
+        0.038,
+        0.016,
+        0.044
+      ]
+    },
+    {
+      "name": "Eye_White_L",
+      "vertices": 610,
+      "dimensions": [
+        0.104,
+        0.06,
+        0.116
+      ]
+    },
+    {
+      "name": "Eye_White_R",
+      "vertices": 610,
+      "dimensions": [
+        0.104,
+        0.06,
+        0.116
+      ]
+    },
+    {
+      "name": "Eyelid_L",
+      "vertices": 610,
+      "dimensions": [
+        0.108,
+        0.04,
+        0.036
+      ]
+    },
+    {
+      "name": "Eyelid_R",
+      "vertices": 610,
+      "dimensions": [
+        0.108,
+        0.04,
+        0.036
+      ]
+    },
+    {
+      "name": "Freckle_1",
+      "vertices": 86,
+      "dimensions": [
+        0.016,
+        0.01,
+        0.016
+      ]
+    },
+    {
+      "name": "Freckle_2",
+      "vertices": 86,
+      "dimensions": [
+        0.016,
+        0.01,
+        0.016
+      ]
+    },
+    {
+      "name": "Freckle_3",
+      "vertices": 86,
+      "dimensions": [
+        0.016,
+        0.01,
+        0.016
+      ]
+    },
+    {
+      "name": "Hair_Cap",
+      "vertices": 610,
+      "dimensions": [
+        0.49,
+        0.45,
+        0.5
+      ]
+    },
+    {
+      "name": "Hair_Clump_1",
+      "vertices": 610,
+      "dimensions": [
+        0.1785,
+        0.1105,
+        0.2295
+      ]
+    },
+    {
+      "name": "Hair_Clump_10",
+      "vertices": 610,
+      "dimensions": [
+        0.1575,
+        0.0975,
+        0.2025
+      ]
+    },
+    {
+      "name": "Hair_Clump_11",
+      "vertices": 610,
+      "dimensions": [
+        0.21,
+        0.13,
+        0.27
+      ]
+    },
+    {
+      "name": "Hair_Clump_12",
+      "vertices": 610,
+      "dimensions": [
+        0.1575,
+        0.0975,
+        0.2025
+      ]
+    },
+    {
+      "name": "Hair_Clump_13",
+      "vertices": 610,
+      "dimensions": [
+        0.1575,
+        0.0975,
+        0.2025
+      ]
+    },
+    {
+      "name": "Hair_Clump_2",
+      "vertices": 610,
+      "dimensions": [
+        0.1785,
+        0.1105,
+        0.2295
+      ]
+    },
+    {
+      "name": "Hair_Clump_3",
+      "vertices": 610,
+      "dimensions": [
+        0.1785,
+        0.1105,
+        0.2295
+      ]
+    },
+    {
+      "name": "Hair_Clump_4",
+      "vertices": 610,
+      "dimensions": [
+        0.1785,
+        0.1105,
+        0.2295
+      ]
+    },
+    {
+      "name": "Hair_Clump_5",
+      "vertices": 610,
+      "dimensions": [
+        0.1575,
+        0.0975,
+        0.2025
+      ]
+    },
+    {
+      "name": "Hair_Clump_6",
+      "vertices": 610,
+      "dimensions": [
+        0.147,
+        0.091,
+        0.189
+      ]
+    },
+    {
+      "name": "Hair_Clump_7",
+      "vertices": 610,
+      "dimensions": [
+        0.1512,
+        0.0936,
+        0.1944
+      ]
+    },
+    {
+      "name": "Hair_Clump_8",
+      "vertices": 610,
+      "dimensions": [
+        0.147,
+        0.091,
+        0.189
+      ]
+    },
+    {
+      "name": "Hair_Clump_9",
+      "vertices": 610,
+      "dimensions": [
+        0.1575,
+        0.0975,
+        0.2025
+      ]
+    },
+    {
+      "name": "Hand_L",
+      "vertices": 610,
+      "dimensions": [
+        0.1039,
+        0.09,
+        0.1199
+      ]
+    },
+    {
+      "name": "Hand_R",
+      "vertices": 610,
+      "dimensions": [
+        0.1041,
+        0.09,
+        0.1196
+      ]
+    },
+    {
+      "name": "Head",
+      "vertices": 610,
+      "dimensions": [
+        0.45,
+        0.41,
+        0.47
+      ]
+    },
+    {
+      "name": "Hips_Shorts",
+      "vertices": 610,
+      "dimensions": [
+        0.29,
+        0.21,
+        0.2
+      ]
+    },
+    {
+      "name": "Mouth",
+      "vertices": 610,
+      "dimensions": [
+        0.124,
+        0.036,
+        0.06
+      ]
+    },
+    {
+      "name": "Neck",
+      "vertices": 610,
+      "dimensions": [
+        0.15,
+        0.14,
+        0.16
+      ]
+    },
+    {
+      "name": "Nose",
+      "vertices": 610,
+      "dimensions": [
+        0.056,
+        0.05,
+        0.044
+      ]
+    },
+    {
+      "name": "Shin_L",
+      "vertices": 48,
+      "dimensions": [
+        0.096,
+        0.096,
+        0.16
+      ]
+    },
+    {
+      "name": "Shin_R",
+      "vertices": 48,
+      "dimensions": [
+        0.096,
+        0.096,
+        0.16
+      ]
+    },
+    {
+      "name": "Shirt_Hem",
+      "vertices": 48,
+      "dimensions": [
+        0.31,
+        0.31,
+        0.045
+      ]
+    },
+    {
+      "name": "Shirt_Kite_Print",
+      "vertices": 4,
+      "dimensions": [
+        0.11,
+        0.0,
+        0.1
+      ]
+    },
+    {
+      "name": "Shoe_Star_L",
+      "vertices": 610,
+      "dimensions": [
+        0.024,
+        0.016,
+        0.024
+      ]
+    },
+    {
+      "name": "Shoe_Star_R",
+      "vertices": 610,
+      "dimensions": [
+        0.024,
+        0.016,
+        0.024
+      ]
+    },
+    {
+      "name": "Shoe_Upper_L",
+      "vertices": 610,
+      "dimensions": [
+        0.124,
+        0.21,
+        0.09
+      ]
+    },
+    {
+      "name": "Shoe_Upper_R",
+      "vertices": 610,
+      "dimensions": [
+        0.124,
+        0.21,
+        0.09
+      ]
+    },
+    {
+      "name": "Shorts_Left",
+      "vertices": 610,
+      "dimensions": [
+        0.15,
+        0.19,
+        0.18
+      ]
+    },
+    {
+      "name": "Shorts_Right",
+      "vertices": 610,
+      "dimensions": [
+        0.15,
+        0.19,
+        0.18
+      ]
+    },
+    {
+      "name": "Sleeve_L",
+      "vertices": 48,
+      "dimensions": [
+        0.1331,
+        0.13,
+        0.0945
+      ]
+    },
+    {
+      "name": "Sleeve_R",
+      "vertices": 48,
+      "dimensions": [
+        0.1387,
+        0.13,
+        0.1031
+      ]
+    },
+    {
+      "name": "Sole_L",
+      "vertices": 8,
+      "dimensions": [
+        0.115,
+        0.21,
+        0.025
+      ]
+    },
+    {
+      "name": "Sole_R",
+      "vertices": 8,
+      "dimensions": [
+        0.115,
+        0.21,
+        0.025
+      ]
+    },
+    {
+      "name": "Star_Clip",
+      "vertices": 20,
+      "dimensions": [
+        0.1308,
+        0.025,
+        0.1244
+      ]
+    },
+    {
+      "name": "Teeth",
+      "vertices": 610,
+      "dimensions": [
+        0.084,
+        0.02,
+        0.026
+      ]
+    },
+    {
+      "name": "Thigh_L",
+      "vertices": 610,
+      "dimensions": [
+        0.124,
+        0.124,
+        0.2
+      ]
+    },
+    {
+      "name": "Thigh_R",
+      "vertices": 610,
+      "dimensions": [
+        0.124,
+        0.124,
+        0.2
+      ]
+    },
+    {
+      "name": "Tongue",
+      "vertices": 610,
+      "dimensions": [
+        0.068,
+        0.02,
+        0.028
+      ]
+    },
+    {
+      "name": "Torso_Shirt",
+      "vertices": 610,
+      "dimensions": [
+        0.33,
+        0.23,
+        0.33
+      ]
+    }
+  ],
+  "shape_keys": {
+    "Brow_L": [
+      "brow_up"
+    ],
+    "Brow_R": [
+      "brow_up"
+    ],
+    "Eyelid_L": [
+      "blink.L"
+    ],
+    "Eyelid_R": [
+      "blink.R"
+    ],
+    "Mouth": [
+      "smile",
+      "mouth_open"
+    ]
+  },
+  "actions": [
+    {
+      "name": "blink_smile",
+      "frames": [
+        1.0,
+        24.0
+      ]
+    },
+    {
+      "name": "idle_wave",
+      "frames": [
+        1.0,
+        48.0
+      ]
+    },
+    {
+      "name": "walk_cycle",
+      "frames": [
+        1.0,
+        32.0
+      ]
+    }
+  ],
+  "nla_tracks": [],
+  "notes": [
+    "unmapped_bones=5"
+  ]
+}

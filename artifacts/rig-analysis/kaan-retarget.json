@@ -1,0 +1,33 @@
+{
+  "schema": "ahos.retarget-report.v1",
+  "character_id": "kaan",
+  "jaw_bone": "jaw",
+  "jaw_sign": 1.0,
+  "shape_key_blocks": 1,
+  "missing_channels": [],
+  "frames": 145,
+  "fps": 24,
+  "aperture": {
+    "min": 0.0,
+    "max": 1.0,
+    "mean": 0.4716,
+    "std": 0.3355
+  },
+  "lip_sync_correlation": 0.934,
+  "status": "READY",
+  "series_sample": [
+    0.0,
+    0.2656,
+    0.1251,
+    1.0,
+    1.0,
+    0.4248,
+    0.4579,
+    0.5057,
+    0.9599,
+    1.0,
+    0.3447,
+    0.0431,
+    0.0
+  ]
+}
