@@ -16,8 +16,12 @@ def test_episode_mux_maps_video_only_from_animation():
 
 def test_mix_wav_is_the_single_audio_source():
     """Final ses kaynağı mix/mix.wav olmalı (voice aşamasının çıktısı)."""
-    assert "(root/'mix/mix.wav')" in SOURCE
-    assert "mix.wav'" in SOURCE and "'wb'" in SOURCE
+    assert "sound_path=root/'mix/mix.wav'" in SOURCE
+    assert "folder/'mix.wav'" in SOURCE
+    # Studio mix may be dialogue-only or explicitly music/SFX ducked;
+    # neither path may add a second audio stream to the final MP4.
+    assert "add_verified_soundbed(" in SOURCE
+    assert "write_dialogue_mix(" in SOURCE
 
 
 def test_animation_stage_engine_is_config_gated():

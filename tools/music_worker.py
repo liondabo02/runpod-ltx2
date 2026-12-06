@@ -230,6 +230,22 @@ def _compose_old(sheet, series_id, speech=(), music_gain=0.5, sfx_gain=0.7):
                         _add(sfx, tt, w, 0.55); tt += 0.28 if kind == "run" else 0.5
                 else:
                     _add(sfx, t0 + 0.4, w, 0.8)
+    # Explicit screenplay SFX notes are real one-shot events, not just
+    # annotations. This fallback does not support NumPy ambience waveforms:
+    # report unsupported ambience instead of claiming it was produced.
+    script_events, unmatched = script_sound_events(sheet)
+    supported = []
+    for event in script_events:
+        if event["ambience"]:
+            unmatched.append((event["beat"], "ambience audio requires full score backend: " + event["kind"]))
+            continue
+        clip = sfx_wave(event["kind"], random.Random(seed_of(series_id) ^ int(event["id"], 16)))
+        if not clip:
+            unmatched.append((event["beat"], "unsupported sfx: " + event["kind"]))
+            continue
+        _add(sfx, event["t"], clip, 0.6)
+        supported.append(event)
+    compose.last_script = {"events": supported, "unmatched": unmatched}
     env = duck_envelope(total, speech)
     out = array.array("h", [0]) * len(buf)
     for k in range(len(buf)):
@@ -240,6 +256,13 @@ def _compose_old(sheet, series_id, speech=(), music_gain=0.5, sfx_gain=0.7):
 
 def compose(sheet, series_id, speech=(), music_gain=0.55, sfx_gain=0.7):
     """Yeni skor motoru (score_engine: besteli tema, akorlar, ritim, yankı) + eylem efektleri. numpy yoksa eski üretici."""
+    # The existing pure-Python composer can run inside the studio's bounded
+    # Windows child process without importing NumPy and its large native heap.
+    # This explicit mode is technical fallback, not professional score approval.
+    if os.environ.get("AHOS_STUDIO_BOUNDED_AUDIO") == "1":
+        compose.last_cues = []
+        compose.last_script = {"events": [], "unmatched": []}
+        return _compose_old(sheet, series_id, speech, music_gain, sfx_gain)
     try:
         import numpy as np
         import score_engine as se

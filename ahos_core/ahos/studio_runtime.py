@@ -200,7 +200,68 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
         from .studio_production_spec import validate_duration
         validate_duration(seconds)
         from .studio_audio import write_dialogue_mix
-        write_dialogue_mix(root/'voice',folder/'mix.wav',seconds,data['voices'],check)
+        music_on=config.get('studio',{}).get('music_worker_enabled',False)
+        if music_on is not False and music_on is not True:
+            raise BackendUnavailable('SOUNDBED_ENABLE_FLAG_INVALID')
+        if not music_on:
+            write_dialogue_mix(root/'voice',folder/'mix.wav',seconds,data['voices'],check)
+        else:
+            # Explicit opt-in; the existing procedural worker composes SFX and
+            # score. Do not silently substitute synthetic music on failure.
+            from .studio_process import run_bounded
+            from .studio_audio import add_verified_soundbed
+            from .studio_direction import direction_issues,music_worker_sheet
+            from .studio_production_spec import validate_duration
+            if seconds>300:
+                raise BackendUnavailable('SOUNDBED_LONG_FORM_WORKER_NOT_VERIFIED')
+            story=json.loads((root/'story/story.json').read_text(encoding='utf-8'))
+            metadata=story.get('production') or {}
+            universe_id=story.get('universe_id') or metadata.get('universe_id') or ident
+            plan=json.loads((root/'shots/direction.json').read_text(encoding='utf-8'))
+            issues=direction_issues(story,plan,universe_id=universe_id,production_id=ident)
+            if issues:
+                raise BackendUnavailable('SOUNDBED_DIRECTION_INVALID:'+';'.join(issues))
+            beats=music_worker_sheet(story,plan,universe_id=universe_id,production_id=ident)
+            saved=json.loads((root/'shots/audio-beats.json').read_text(encoding='utf-8'))
+            if saved!=beats:
+                raise BackendUnavailable('SOUNDBED_BEATS_TAMPERED')
+            score_dir=folder/'score-job'
+            score_dir.mkdir(parents=True,exist_ok=True)
+            dump(score_dir/'beat_sheet.json',beats)
+            tool=Path(__file__).resolve().parents[2]/'tools'/'music_worker.py'
+            result=run_bounded([sys.executable,str(tool),'--episode-dir',
+                str(score_dir.resolve()),'--series-id',universe_id],cwd=tool.parent,
+                timeout=120,memory_bytes=512*1024**2,cancelled=check,
+                env={'AHOS_STUDIO_BOUNDED_AUDIO':'1'})
+            if result.status!='passed' or not result.cleanup_verified:
+                raise BackendUnavailable('SOUNDBED_WORKER_FAILED:'+result.status+
+                    ':'+result.output[-150:])
+            bed=score_dir/'audio/bed.wav'
+            if not bed.is_file():
+                raise BackendUnavailable('SOUNDBED_WORKER_OUTPUT_MISSING')
+            worker_manifest=json.loads((score_dir/'audio/music_manifest.json').read_text(encoding='utf-8'))
+            script_evidence=worker_manifest.get('script_sound') or {}
+            sfx_count=int(script_evidence.get('events',0))
+            unresolved_audio_cues=script_evidence.get('unmatched') or []
+            dialogue=folder/'dialogue.wav'
+            write_dialogue_mix(root/'voice',dialogue,seconds,data['voices'],check)
+            add_verified_soundbed(dialogue,bed,folder/'mix.wav',seconds,
+                data['voices'],check=check)
+            dump(folder/'soundbed-report.json',{
+                'schema':'ahos-soundbed-proof/1',
+                'producer':'existing tools/music_worker.py',
+                'universe_id':universe_id,
+                'source_bed_sha256':hashlib.sha256(bed.read_bytes()).hexdigest(),
+                'dialogue_sha256':hashlib.sha256(dialogue.read_bytes()).hexdigest(),
+                'final_sha256':hashlib.sha256((folder/'mix.wav').read_bytes()).hexdigest(),
+                'target_duration_seconds':seconds,
+                'music_generated':True,
+                'verified_explicit_sfx_events':sfx_count,
+                'sound_effects_rendered_by_existing_worker':sfx_count>0,
+                'unresolved_audio_cues':unresolved_audio_cues,
+                'ambience_render_verified':False,
+                'independent_audio_quality_approved':False,
+                'commercial_release_approved':False,'rights_verified':False})
     elif kind=='assembly':
         # A long-form producer may supply independently rendered/hashed chunks.
         # The manifest is NOT a renderer: absent real chunks, nothing is approved.

@@ -168,7 +168,16 @@ def acceptance(runtime, idea_id, task, *, owner_review=None):
             if abs(float(media['format']['duration'])-story['target_duration_seconds'])>.5:raise ValueError('Animasyon süresi senaryo süresiyle eşleşmiyor')
             if not any(s.get('codec_type')=='video' and int(s.get('width',0))>=640 and int(s.get('height',0))>=360 and int(s.get('nb_read_frames',0))>1 for s in media['streams']):raise ValueError('Gerçek hareketli görüntü akışı doğrulanmadı')
             if stage=='assembly' and 'audio' not in kinds:raise ValueError('Bölümde seslendirme akışı yok')
-        if stage=='mix':_media(paths['mix.wav'],audio=True)
+        if stage=='mix':
+            _media(paths['mix.wav'],audio=True)
+            from .studio_backends import load_config
+            music_enabled=load_config(runtime).get('studio',{}).get('music_worker_enabled') is True
+            if music_enabled and 'soundbed-report.json' not in paths:
+                return ['SOUNDBED_PROOF_MISSING']
+            if 'soundbed-report.json' in paths:
+                from .studio_audio import validate_soundbed_receipt
+                errors=validate_soundbed_receipt(folder,_json(paths['soundbed-report.json']))
+                if errors:return errors
         if stage=='shots':
             shots=_json(paths['shots.json']).get('shots',[])
             if not shots or any(not s.get('action') or not s.get('visual_asset') for s in shots):raise ValueError('Görsel ve hareketli çekim planı eksik')
