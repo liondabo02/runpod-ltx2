@@ -1,0 +1,71 @@
+{
+  "character": "mira (YENI, spec ile uretildi)",
+  "pipeline": [
+    "mesh_factory --spec",
+    "rig_factory derive",
+    "rig_factory build",
+    "verify_rig reopen"
+  ],
+  "verify": {
+    "blender": "4.5.16 LTS",
+    "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\character3d\\mira\\built\\mira-rigged.blend",
+    "armature": "AHOS_Rig_mira",
+    "bones": 24,
+    "meshes": 49,
+    "vertices": 5376,
+    "faces": 5706,
+    "parented": 49,
+    "with_armature_modifier": 49,
+    "unweighted_vertices": 0,
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "mouth_open",
+      "smile"
+    ],
+    "actions": [
+      "blink_smile",
+      "idle_wave",
+      "walk_cycle"
+    ],
+    "bone_names": [
+      "eye.L",
+      "eye.R",
+      "eyelid.L",
+      "eyelid.R",
+      "foot.L",
+      "foot.R",
+      "forearm.L",
+      "forearm.R",
+      "hand.L",
+      "hand.R",
+      "head",
+      "hips",
+      "jaw",
+      "neck",
+      "root",
+      "shin.L",
+      "shin.R",
+      "shoulder.L",
+      "shoulder.R",
+      "spine",
+      "thigh.L",
+      "thigh.R",
+      "upper_arm.L",
+      "upper_arm.R"
+    ],
+    "status": "OK",
+    "problems": []
+  },
+  "files": {
+    "mira-rigged.blend": {
+      "bytes": 2056408,
+      "sha256": "c7989591a61c4d5377c63834d67f6f40eabee299741b0f97c7fd436be2ca35a5"
+    },
+    "mira-rigged.glb": {
+      "bytes": 1379272,
+      "sha256": "4cd8799a7b8033fc73180288798eb032bcb2318861e2a5fdc6cb97054d898ae0"
+    }
+  }
+}

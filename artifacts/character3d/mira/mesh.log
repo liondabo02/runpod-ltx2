@@ -1,0 +1,111 @@
+[MESH] mira: 49 parts, height 1.240 m, class=child
+Info: Saved as "mira-model.blend"
+INFO Draco mesh compression is available, use library at C:\actions-runner\_work\blender-4.5.16-windows-x64\4.5\scripts\addons_core\io_scene_gltf2\extern_draco.dll
+16:59:04 | INFO: Starting glTF 2.0 export
+16:59:04 | INFO: Extracting primitive: Head_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Neck_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Torso_Shirt_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shirt_Hem_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hips_Shorts_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shorts_Left_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shorts_Right_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Thigh_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shin_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shoe_Upper_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Sole_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Thigh_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shin_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shoe_Upper_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Sole_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Sleeve_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Arm_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hand_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Sleeve_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Arm_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hand_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_White_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_Iris_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_Pupil_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_Glint_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eyelid_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Brow_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Ear_L_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_White_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_Iris_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_Pupil_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eye_Glint_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Eyelid_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Brow_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Ear_R_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Mouth_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Teeth_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Tongue_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Nose_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Freckle_1_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Freckle_2_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Freckle_3_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hair_Cap_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hair_Clump_1_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hair_Clump_2_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hair_Clump_3_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Hair_Clump_4_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Star_Clip_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Extracting primitive: Shirt_Kite_Print_mesh
+16:59:04 | INFO: Primitives created: 1
+16:59:04 | INFO: Finished glTF 2.0 export in 0.26964879035949707 s
+
+[MESH] blend: C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d\mira\model\mira-model.blend
+[MESH] glb  : C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d\mira\model\mira-model.glb
+[MESH] objects=49 vertices=5376 faces=5706
+MESH_OK
+Blender 4.5.16 LTS (hash 3f6797307da5 built 2026-11-10 01:34:06)
+
+Blender quit
