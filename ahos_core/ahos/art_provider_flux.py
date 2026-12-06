@@ -73,8 +73,8 @@ def validate_image_bytes(payload: bytes, *, min_bytes: int = MIN_BYTES,
             stddev = round(float(stat.stddev[0]), 2)
             extrema = gray.getextrema()
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "problems": [f"UNREADABLE:{type(exc).__name__}: {exc}"],
-                "size": None, "stddev": None}
+        problems.append(f"UNREADABLE:{type(exc).__name__}: {exc}")
+        return {"ok": False, "problems": problems, "size": None, "stddev": None}
     if min(size) < min_side:
         problems.append(f"TOO_SMALL_SIDE:{size}")
     if stddev < min_stddev:
