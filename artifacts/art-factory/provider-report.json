@@ -1,0 +1,55 @@
+{
+  "providers": {
+    "rows": {
+      "pollinations": {
+        "status": "READY",
+        "cost": "free",
+        "requires_key": false,
+        "network": true,
+        "evidence": {
+          "reachable": true,
+          "status": 200
+        },
+        "limitations": [
+          "ücretsiz topluluk uç noktası; hız/kota değişebilir",
+          "üretilen görselin ticari kullanımı ayrıca doğrulanmalı"
+        ]
+      },
+      "local_diffusers": {
+        "status": "BLOCKED_NO_MODEL",
+        "cost": "free",
+        "requires_key": false,
+        "network": false,
+        "evidence": {
+          "torch": "2.8.0+cpu",
+          "cuda": false,
+          "model_dir": null
+        },
+        "limitations": [
+          "CPU'da pratik değil; model ağırlığı indirilmedi"
+        ]
+      },
+      "comfyui": {
+        "status": "BLOCKED_SERVER_DOWN",
+        "cost": "free",
+        "requires_key": false,
+        "network": false,
+        "evidence": {
+          "endpoint": "http://127.0.0.1:8188",
+          "alive": false
+        },
+        "limitations": [
+          "yerel ComfyUI sunucusu gerekir"
+        ]
+      }
+    },
+    "ready": [
+      "pollinations"
+    ],
+    "selected": "pollinations"
+  },
+  "generation": {
+    "status": "BLOCKED",
+    "error": "ProviderError: PROVIDER_NOT_PNG"
+  }
+}
