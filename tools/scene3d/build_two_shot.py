@@ -161,6 +161,22 @@ look_at(medium, Vector((-0.5, 0, 1.02)))
 scene.collection.objects.link(medium)
 
 # --- 4) iki çekim ----------------------------------------------------------
+def keyframe_jaw(arm, cues_rows) -> int:
+    bone = arm.pose.bones.get("jaw")
+    if bone is None or not cues_rows:
+        return 0
+    bone.rotation_mode = "XYZ"
+    bone.rotation_euler = (0.0, 0.0, 0.0)
+    bone.keyframe_insert("rotation_euler", index=0, frame=1)
+    for row in cues_rows:
+        frame = max(1, int(round(float(row["t"]) * FPS)) + 1)
+        bone.rotation_euler.x = -0.22 * max(0.0, min(1.0, float(row["v"])))
+        bone.keyframe_insert("rotation_euler", index=0, frame=frame)
+    bone.rotation_euler.x = 0.0
+    bone.keyframe_insert("rotation_euler", index=0, frame=SHOT_FRAMES * 2)
+    return len(cues_rows)
+
+
 def render_shot(camera, start: int, end: int, folder: str, shot_name: str) -> None:
     scene.camera = camera
     scene.frame_start, scene.frame_end = start, end
@@ -169,14 +185,80 @@ def render_shot(camera, start: int, end: int, folder: str, shot_name: str) -> No
     scene.render.filepath = os.path.join(target, "")
     bpy.ops.render.render(animation=True)
     log(f"shot {shot_name}: frames {start}-{end} -> {target}")
+    with open(os.path.join(out_dir, f"mouth-track-{shot_name}.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump(sample_mouth(camera, start, end), handle)
+    with open(os.path.join(out_dir, f"feet-{shot_name}.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump(sample_feet(start, end), handle)
+
 
 
 log("actions: aden walk=" + str(assign_action(first_arm, pick_action("walk_cycle", False))) +
     " kaan wave=" + str(assign_action(second_arm, pick_action("idle_wave", True))))
+
+
+# --- 4a) ağız ve ayak izleme (kamera uzayında) ------------------------------
+from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
+
+
+def mouth_object(character_objects):
+    for obj in character_objects:
+        if obj.type == "MESH" and obj.data.shape_keys and \
+                "mouth_open" in obj.data.shape_keys.key_blocks:
+            return obj
+    return None
+
+
+first_mouth_obj = mouth_object([obj for obj in bpy.data.objects if obj not in new_objects])
+second_mouth_obj = mouth_object(new_objects)
+
+
+def project_box(obj, camera) -> list[float] | None:
+    if obj is None:
+        return None
+    scene = bpy.context.scene
+    xs, ys = [], []
+    for corner in obj.bound_box:
+        co = world_to_camera_view(scene, camera, obj.matrix_world @ Vector(corner))
+        xs.append(co.x)
+        ys.append(co.y)
+    return [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]
+
+
+def sample_mouth(camera, start: int, end: int) -> list[dict]:
+    rows = []
+    for frame in range(start, end + 1):
+        scene.frame_set(frame)
+        rows.append({"f": frame, "aden": project_box(first_mouth_obj, camera),
+                     "kaan": project_box(second_mouth_obj, camera)})
+    return rows
+
+
+def feet_world(arm) -> dict:
+    out = {}
+    for name in ("foot.L", "foot.R"):
+        bone = arm.pose.bones.get(name)
+        if bone:
+            head = arm.matrix_world @ bone.head
+            out[name] = [round(head.x, 4), round(head.y, 4), round(head.z, 4)]
+    return out
+
+
+def sample_feet(start: int, end: int) -> list[dict]:
+    rows = []
+    for frame in range(start, end + 1):
+        scene.frame_set(frame)
+        rows.append({"f": frame, "aden": feet_world(first_arm),
+                     "kaan": feet_world(second_arm)})
+    return rows
+
+keyframe_jaw(second_arm, cues.get("kaan", []))
 render_shot(wide, 1, SHOT_FRAMES, "shot1", "wide")
 
 log("actions: aden wave=" + str(assign_action(first_arm, pick_action("idle_wave", False))) +
     " kaan walk=" + str(assign_action(second_arm, pick_action("walk_cycle", True))))
+keyframe_jaw(first_arm, cues.get("aden", []))
 render_shot(medium, SHOT_FRAMES + 1, SHOT_FRAMES * 2, "shot2", "medium")
 
 with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") as handle:
@@ -186,6 +268,6 @@ with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") a
                           "end": SHOT_FRAMES * 2}],
                "characters": [first_arm.name, second_arm.name],
                "mouth_cues": {"aden": count_a, "kaan": count_b},
-               "actions": {action.name for action in bpy.data.actions}}, handle, indent=2)
+               "actions": sorted(action.name for action in bpy.data.actions)}, handle, indent=2)
 print("SCENE_OK shots=2 frames=%d cues=%d/%d" % (SHOT_FRAMES * 2, count_a, count_b))
 
