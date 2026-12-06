@@ -1,0 +1,65 @@
+{
+  "method": "dark_region_height_ratio",
+  "items": {
+    "ampneg0_22": {
+      "frames": 168,
+      "detected": 0,
+      "mean": null,
+      "std": null,
+      "r": null,
+      "offset_ms": null,
+      "status": "UNVERIFIED",
+      "problems": null
+    },
+    "amp0_22": {
+      "frames": 168,
+      "detected": 0,
+      "mean": null,
+      "std": null,
+      "r": null,
+      "offset_ms": null,
+      "status": "UNVERIFIED",
+      "problems": null
+    },
+    "amp0_0": {
+      "frames": 168,
+      "detected": 0,
+      "mean": null,
+      "std": null,
+      "r": null,
+      "offset_ms": null,
+      "status": "UNVERIFIED",
+      "problems": null
+    },
+    "kaan_wide": {
+      "frames": 192,
+      "detected": 192,
+      "mean": 0.3542,
+      "std": 0.1133,
+      "r": -0.164,
+      "offset_ms": -500.0,
+      "status": "FAIL",
+      "problems": [
+        "MOUTH_ACTIVE_DURING_SILENCE",
+        "AV_OFFSET_EXCEEDED",
+        "LOW_CORRELATION"
+      ]
+    },
+    "aden_medium": {
+      "frames": 192,
+      "detected": 192,
+      "mean": 0.6764,
+      "std": 0.056,
+      "r": 0.871,
+      "offset_ms": 0.0,
+      "status": "PASS",
+      "problems": []
+    }
+  },
+  "frames_identical_across_jaw_variants": false,
+  "frame60_hashes": {
+    "ampneg0_22": "6f71369aa4a9fccd",
+    "amp0_22": "15a0b686e0ebf17c",
+    "amp0_0": "0c03b6b3f6786e27"
+  }
+}
