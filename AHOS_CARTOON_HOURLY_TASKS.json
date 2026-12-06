@@ -1,0 +1,423 @@
+{
+  "schema": "ahos.cartoon.hourly-work-items.v1",
+  "scope": "cartoon-studio-only",
+  "created_at": "2026-12-06",
+  "branch": "feature/ahos-autonomous-production-p5",
+  "policy": {
+    "mode": "single-writer-per-repo",
+    "max_concurrent_writers": 1,
+    "read_only_parallel": true,
+    "no_paid_services_without_approval": true,
+    "no_force_push": true,
+    "no_reset": true,
+    "no_merge": true,
+    "no_delete": true,
+    "dirty_files_preserved": true,
+    "acceptance_source": "AHOS_CARTOON_STUDIO_ROADMAP.md",
+    "max_tasks_per_run": 1,
+    "pending_cap": 300
+  },
+  "items": [
+    {
+      "id": "C00",
+      "objective": "Güvenli Git, commit, test, kanıt protokolü",
+      "depends_on": [],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C01",
+      "objective": "Yeni karakter kimliği registry, 3 ID + 2 gerçek rig",
+      "depends_on": [
+        "C00"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C02",
+      "objective": "Blender rig analizi, bone/shape-key confidence",
+      "depends_on": [
+        "C01"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C03",
+      "objective": "Gerçek keyframe, retarget, NLA hareket",
+      "depends_on": [
+        "C02"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C04",
+      "objective": "Ses, hareket, çekim ortak timeline",
+      "depends_on": [
+        "C00"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P0"
+    },
+    {
+      "id": "C05",
+      "objective": "5 planlı çekim için gerçek 5 Blender render",
+      "depends_on": [
+        "C04"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P0"
+    },
+    {
+      "id": "C06",
+      "objective": "Akıllı kadraj, tepki, kamera sürekliliği",
+      "depends_on": [
+        "C05"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C07",
+      "objective": "Evrensel hareket repertuvarı ve IK/ayak",
+      "depends_on": [
+        "C02",
+        "C03"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C08",
+      "objective": "Duygu, jest, bakış ve doğal oyunculuk",
+      "depends_on": [
+        "C03",
+        "C04"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C09",
+      "objective": "Türkçe fonem-viseme, mesh ve görüntü QA",
+      "depends_on": [
+        "C02",
+        "C04"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P0"
+    },
+    {
+      "id": "C10",
+      "objective": "Karakter ses kimliği, senaryo diyalogu",
+      "depends_on": [
+        "C04"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C11",
+      "objective": "Özgün hikâye dramaturjisi, 2–5 yaş QA",
+      "depends_on": [
+        "C00"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C12",
+      "objective": "Storyboard -> render shotlist bağı",
+      "depends_on": [
+        "C11",
+        "C04"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P1"
+    },
+    {
+      "id": "C13",
+      "objective": "En az 3 gerçek çevre/dekor",
+      "depends_on": [
+        "C05"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C14",
+      "objective": "Nesne tutma-bırakma ve çarpışma kontrolü",
+      "depends_on": [
+        "C03",
+        "C13"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C15",
+      "objective": "Eevee, ışık, materyal ve görünüm QA",
+      "depends_on": [
+        "C05",
+        "C13"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C16",
+      "objective": "Yeni brief -> özgün 3D model + rig + yüz QA",
+      "depends_on": [
+        "C02"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C17",
+      "objective": "Sabit sayısız tür/kimlik için görsel-ses sürekliliği",
+      "depends_on": [
+        "C01",
+        "C16"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C18",
+      "objective": "Telif hakkı uygun efekt/müzik ve miks",
+      "depends_on": [
+        "C10"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C19",
+      "objective": "Montaj, altyazı, jenerik, FFprobe",
+      "depends_on": [
+        "C05",
+        "C10"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C20",
+      "objective": "Bağımsız negatif testli yayın kalite kapısı",
+      "depends_on": [
+        "C05",
+        "C09"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P0"
+    },
+    {
+      "id": "C21",
+      "objective": "En çok 3 güvenli onarım + geri alma",
+      "depends_on": [
+        "C20",
+        "C22"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C22",
+      "objective": "Tek komut, checkpoint ve run izolasyonu",
+      "depends_on": [
+        "C00",
+        "C04"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P0"
+    },
+    {
+      "id": "C23",
+      "objective": "60–90 sn gerçek hikâyeli pilot ve temel QA",
+      "depends_on": [
+        "C05",
+        "C09",
+        "C10",
+        "C11",
+        "C19",
+        "C20",
+        "C22"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P0"
+    },
+    {
+      "id": "C24",
+      "objective": "480 saniye özgün S01E001 bölümü",
+      "depends_on": [
+        "C23",
+        "C13",
+        "C15",
+        "C18",
+        "C21"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C25",
+      "objective": "TR+1 dil gerçek dubbing/sync, sonra 6 dil",
+      "depends_on": [
+        "C10",
+        "C19"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    },
+    {
+      "id": "C26",
+      "objective": "Üç ayrı bölüm, izleme, maliyet ve güvenilir seri üretim",
+      "depends_on": [
+        "C20",
+        "C21",
+        "C22",
+        "C24"
+      ],
+      "status": "PENDING",
+      "owner": "unassigned",
+      "attempts": 0,
+      "run_id": null,
+      "checkpoint": null,
+      "acceptance_evidence": [],
+      "priority": "P2"
+    }
+  ]
+}
