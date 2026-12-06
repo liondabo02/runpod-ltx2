@@ -9,7 +9,9 @@ Sadece `independent=True` bayrağı yok; kanıt gerçek dosya okumasına dayanı
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -113,6 +115,122 @@ def _image_checks(artifacts: list[str]) -> list[dict]:
 
 
 
+def _json_artifact(artifacts: list[str], suffix: str) -> dict | None:
+    """Artefakt listesinden istenen JSON'u okur (bozuksa None)."""
+    for path in artifacts:
+        if str(path).lower().endswith(suffix):
+            try:
+                payload = json.loads(Path(path).read_text(encoding="utf-8"))
+            except ValueError:
+                return None
+            return payload if isinstance(payload, dict) else None
+    return None
+
+
+def _number_ok(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)) and float(value) >= 0.0)
+
+
+def _budget_checks(payload: dict | None, request: dict) -> list[dict]:
+    """Bütçe raporu domain kapısı: şema, sayı geçerliliği, toplam tutarlılığı, cap."""
+    checks: list[dict] = []
+
+    def add(name: str, ok: bool, value=None) -> None:
+        checks.append({"name": name, "ok": bool(ok), "value": value})
+
+    if payload is None:
+        add("schema_ok", False, None)
+        return checks
+    add("schema_ok", payload.get("schema") == "budget-report/1", payload.get("schema"))
+    estimate = payload.get("estimate") or {}
+    lines = estimate.get("lines") or []
+    add("lines_present", bool(lines), len(lines))
+    numeric_ok = True
+    recomputed = 0.0
+    for line in lines:
+        if not isinstance(line, dict):
+            numeric_ok = False
+            continue
+        for key in ("units", "price", "cost"):
+            if not _number_ok(line.get(key)):
+                numeric_ok = False
+        if _number_ok(line.get("cost")):
+            recomputed += float(line["cost"])
+        else:
+            numeric_ok = False  # NaN/Inf/negatif reddi
+    add("numeric_valid", numeric_ok)
+    total = estimate.get("total_cost")
+    add("total_valid", _number_ok(total), total)
+    add("total_matches_lines",
+        _number_ok(total) and abs(round(recomputed, 4) - round(float(total), 4)) <= 0.01,
+        round(recomputed, 4))
+    providers = estimate.get("paid_providers")
+    add("paid_providers_list", isinstance(providers, list), providers)
+    cap = request.get("budget_cap")
+    if cap is not None:
+        within = _number_ok(total) and float(total) <= float(cap) + 1e-9
+        add("within_cap", within, cap)
+        add("guard_consistent", bool((payload.get("guard") or {}).get("ok")) == within)
+    return checks
+
+
+def _analytics_checks(payload: dict | None, request: dict) -> list[dict]:
+    """Analitik raporu domain kapısı: şema, sayı tutarlılığı, kaynak hash ve kayıt sayısı."""
+    checks: list[dict] = []
+
+    def add(name: str, ok: bool, value=None) -> None:
+        checks.append({"name": name, "ok": bool(ok), "value": value})
+
+    if payload is None:
+        add("schema_ok", False, None)
+        return checks
+    add("schema_ok", payload.get("schema") == "analytics-report/1", payload.get("schema"))
+    report = payload.get("report") or {}
+    required = ("missions", "delivered", "delivery_rate", "error_rate",
+                "mission_failures", "error_signals", "causes")
+    add("required_fields", all(key in report for key in required))
+    missions = report.get("missions")
+    delivered = report.get("delivered")
+    counts_ok = (isinstance(missions, int) and isinstance(delivered, int)
+                 and 0 <= delivered <= missions)
+    add("counts_valid", counts_ok, [missions, delivered])
+    causes = report.get("causes") or {}
+    add("causes_integer", bool(causes) and all(isinstance(value, int) and value >= 0
+                                               for value in causes.values()), len(causes))
+    add("failures_consistent",
+        counts_ok and report.get("mission_failures") == missions - delivered)
+    add("signals_consistent",
+        bool(causes) and report.get("error_signals") == sum(causes.values()))
+
+    runtime = Path(str(payload.get("runtime_dir") or ""))
+    source_hashes = payload.get("source_hashes") or {}
+    source_records = payload.get("source_records") or {}
+    hash_ok = bool(source_hashes)
+    records_ok = bool(source_records)
+    if not runtime.is_dir():
+        hash_ok = records_ok = False
+    else:
+        for name, key in (("daemon-missions.jsonl", "missions"),
+                          ("errors.jsonl", "errors")):
+            target = runtime / name
+            if not target.is_file():
+                hash_ok = records_ok = False
+                continue
+            if hashlib.sha256(target.read_bytes()).hexdigest() != source_hashes.get(name):
+                hash_ok = False
+            lines = [line for line in target.read_text(encoding="utf-8").splitlines()
+                     if line.strip()]
+            if source_records.get(key) is not None and len(lines) != int(source_records[key]):
+                records_ok = False
+    add("source_hashes_match", hash_ok)
+    add("source_record_counts_match", records_ok)
+    add("mission_count_matches_source",
+        counts_ok and isinstance(source_records.get("missions"), int)
+        and missions == int(source_records["missions"]))
+    return checks
+
+
 def inspect(request: dict) -> dict:
     """QA isteğini gerçek dosya okumasıyla değerlendirir; kanıt sözlüğü döndürür."""
     started = datetime.now(timezone.utc)
@@ -136,6 +254,16 @@ def inspect(request: dict) -> dict:
                "measurements": measurements}
         engine_error = None
         engine_name = "image_checks (PIL + studio_qa._style_checks)"
+    elif profile in {"budget", "analytics"}:
+        suffix = "budget-report.json" if profile == "budget" else "analytics-report.json"
+        payload = _json_artifact(artifacts, suffix)
+        checks = (_budget_checks(payload, request) if profile == "budget"
+                  else _analytics_checks(payload, request))
+        measurements = {check["name"]: check["value"] for check in checks}
+        raw = {"passed": all(check["ok"] for check in checks), "checks": {},
+               "measurements": measurements}
+        engine_error = None
+        engine_name = f"{profile}_checks (domain)"
     elif video and Path(video).is_file():
         raw = studio_qa.verify_production(video, **kwargs)
         measurements = raw.get("measurements") or {}

@@ -109,6 +109,78 @@ def _run_render(*, character_id: str, action_id: str, out_dir, frames: int, fps:
             "expected_seconds": round(len(found) / fps, 3)}
 
 
+def _run_finance(*, character_id: str, action_id: str, out_dir, frames: int, fps: int,
+                 params: dict | None = None) -> dict:
+    """Finance: `costs.estimate` + `costs.guard` ile gerçek bütçe raporu (harcama yok)."""
+    from . import costs
+
+    root = Path(out_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    options = dict(params or {})
+    plan = options.get("job_plan") or [
+        {"stage": "voice", "provider": "runpod-voice", "units": 12.5},
+        {"stage": "render", "provider": "runpod-video", "units": 30.0},
+        {"stage": "music", "provider": "local-music-bed", "units": 20.0},
+    ]
+    cap = float(options.get("episode_cap", 1.0))
+    estimate = costs.estimate(plan)
+    guard = costs.guard(estimate, episode_cap=cap,
+                        provider_caps=options.get("provider_caps"))
+    payload = {"schema": "budget-report/1", "generated_at": _now(),
+               "estimate_only": True, "spent_eur": 0.0, "job_plan": plan,
+               "episode_cap": cap, "estimate": estimate, "guard": guard}
+    target = root / "budget-report.json"
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"engine": "costs.estimate + costs.guard", "kind": "budget", "video": None,
+            "files": [str(target)],
+            "facts": {"total_cost": estimate["total_cost"],
+                      "currency": estimate["currency"],
+                      "lines": len(estimate["lines"]), "episode_cap": cap,
+                      "spent_eur": 0.0}}
+
+
+def _run_data(*, character_id: str, action_id: str, out_dir, frames: int, fps: int,
+              params: dict | None = None) -> dict:
+    """Data: sentetik görev geçmişi üzerinde `failure_analytics.analyse` raporu."""
+    from . import failure_analytics as FA
+
+    root = Path(out_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    options = dict(params or {})
+    runtime = root / "runtime"
+    runtime.mkdir(parents=True, exist_ok=True)
+    missions = options.get("missions") or [
+        {"mission_id": "syn-1", "status": "routed", "changed_files": 2},
+        {"mission_id": "syn-2", "status": "routed", "changed_files": 0},
+        {"mission_id": "syn-3", "status": "cancelled", "changed_files": 0},
+        {"mission_id": "syn-4", "status": "routed", "changed_files": 1},
+    ]
+    errors = options.get("errors") or [
+        {"error": "FileNotFoundError: eksik dosya"},
+        {"error": "timeout while rendering"},
+    ]
+    sources = {"daemon-missions.jsonl": missions, "errors.jsonl": errors}
+    for name, rows in sources.items():
+        (runtime / name).write_text(
+            "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+            encoding="utf-8")
+    window = int(options.get("window", 200))
+    report = FA.analyse(runtime, window=window)
+    payload = {"schema": "analytics-report/1", "generated_at": _now(),
+               "runtime_dir": str(runtime), "window": window, "synthetic": True,
+               "source_hashes": {name: _sha256(runtime / name) for name in sources},
+               "source_records": {"missions": len(missions), "errors": len(errors)},
+               "report": report}
+    target = root / "analytics-report.json"
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"engine": "failure_analytics.analyse", "kind": "analytics", "video": None,
+            "files": [str(target)],
+            "facts": {"missions": report.get("missions"),
+                      "delivered": report.get("delivered"),
+                      "error_signals": report.get("error_signals"),
+                      "synthetic": True}}
+
+
 # --------------------------------------------------------------------------- #
 # Roster işçisi -> motor bağı (yeni işçi tanımı yok; yalnız eşleme)
 # --------------------------------------------------------------------------- #
@@ -140,16 +212,14 @@ BINDINGS: dict[str, dict] = {
     "edit": {"status": "BLOCKED", "entry": None, "task_types": ["edit.assemble"],
              "engine": "episode_assembly (bu hatta bağlı değil)",
              "reason": "çok sahneli montaj bu hatta bağlanmadı"},
-    "finance": {"status": "BLOCKED", "entry": None, "task_types": ["budget.report"],
-                "engine": "costs.estimate + costs.guard (mevcut)",
-                "reason": "motor var; bütçe doğrulama QA kapısı tanımlı olmadığı için bağlanmadı"},
+    "finance": {"status": "ACTIVE", "entry": _run_finance, "task_types": ["budget.report"],
+                "engine": "costs.estimate + costs.guard", "reason": ""},
     "security": {"status": "BLOCKED", "entry": None, "task_types": ["rights.report"],
                  "engine": "yok", "reason": "lisans/hak kayıt defteri yok"},
     "research": {"status": "BLOCKED", "entry": None, "task_types": ["capability.propose"],
                  "engine": "yok", "reason": "yetenek tarama motoru implementasyonu bulunamadı"},
-    "data": {"status": "BLOCKED", "entry": None, "task_types": ["analytics.report"],
-             "engine": "failure_analytics.analyse (mevcut)",
-             "reason": "motor var; rapor QA kapısı tanımlı olmadığı için bağlanmadı"},
+    "data": {"status": "ACTIVE", "entry": _run_data, "task_types": ["analytics.report"],
+             "engine": "failure_analytics.analyse", "reason": ""},
     "distribution": {"status": "BLOCKED", "entry": None, "task_types": ["delivery.package"],
                      "engine": "yok", "reason": "teslim paketleyici yok"},
 }
@@ -291,11 +361,20 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
                              objective=f"QA inspection: {objective}")
     record["qa_mission_id"] = qa_submission.get("mission_id")
     video = production.get("video")
+    kind = str(production.get("kind") or "")
+    if kind in {"budget", "analytics"}:
+        profile = kind
+    elif video:
+        profile = "single-shot"
+    else:
+        profile = "image"
     request = {"production_id": production_id, "mission_id": job["mission_id"],
                "artifacts": files, "expected_hashes": expected_hashes,
                "qa_worker": qa_worker, "producer_worker": worker_id,
                "video": video, "expects_voice": bool(expect_voice),
-               "profile": "single-shot" if video else "image",
+               "profile": profile,
+               "budget_cap": ((production.get("facts") or {}).get("episode_cap")
+                              if kind == "budget" else None),
                "queue_db": str(db_path),
                "qa_mission_id": qa_submission.get("mission_id"),
                "candidate_path": str(root / "qa-evidence.candidate.json"),

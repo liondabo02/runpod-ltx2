@@ -45,7 +45,7 @@ def test_activation_matrix_covers_every_roster_worker():
         if row["status"] == "BLOCKED":
             assert row["reason"], row["worker_id"]
     active = {row["worker_id"] for row in matrix if row["status"] == "ACTIVE"}
-    assert active == {"rig", "animation", "render", "qa"}  # dördü de gerçek testli
+    assert active == {"rig", "animation", "render", "finance", "data", "qa"}
     assert not [row for row in matrix if row["status"] == "ACTIVE_ENGINE_ONLY"]
     for worker_id in active:
         binding = W.worker_binding(worker_id)
@@ -266,4 +266,128 @@ def test_worker_reads_its_own_history(tmp_path):
     assert second["history_last_status"] == "COMPLETED"
     assert len(W.worker_history(log, "animation")) == 2
     assert W.worker_history(log, "render") == []
+
+
+def test_finance_worker_completes_with_budget_qa(tmp_path):
+    """Finance: costs.estimate + guard → bütçe raporu → domain QA → COMPLETED."""
+    out = tmp_path / "fin"
+    record = W.run_worker_task(tmp_path / "fin.db", worker_id="finance",
+                               production_id="film-fin", scene_id="s1", shot_id="sh1",
+                               stage="budget", objective="bölüm bütçesi", out_dir=out,
+                               character_id="char-fin", tasks_log=tmp_path / "tasks.jsonl")
+    assert record["status"] == "COMPLETED", record
+    report = json.loads((out / "budget-report.json").read_text(encoding="utf-8"))
+    assert report["schema"] == "budget-report/1"
+    assert report["estimate_only"] is True and report["spent_eur"] == 0.0
+    assert report["estimate"]["total_cost"] == 0.735
+    assert report["guard"]["ok"] is True
+
+    evidence = json.loads((out / "qa-evidence.json").read_text(encoding="utf-8"))
+    assert evidence["qa_engine"] == "budget_checks (domain)"
+    checks = {check["name"]: check for check in evidence["checks"]}
+    for name in ("schema_ok", "lines_present", "numeric_valid", "total_valid",
+                 "total_matches_lines", "paid_providers_list", "within_cap",
+                 "guard_consistent"):
+        assert checks[name]["ok"] is True, name
+    assert checks["within_cap"]["value"] == 1.0
+    assert record["qa_claim"]["claim"]["lease_owner"] == "qa-01"
+    assert record["qa_claim"]["lead_valid"] is True
+
+
+def test_finance_worker_over_budget_does_not_complete(tmp_path):
+    """Cap aşılırsa costs.guard reddeder; görev COMPLETED olmaz."""
+    record = W.run_worker_task(tmp_path / "fin2.db", worker_id="finance",
+                               production_id="film-fin2", scene_id="s1", shot_id="sh1",
+                               stage="budget", objective="düşük bütçe",
+                               out_dir=tmp_path / "fin2", character_id="char-fin",
+                               params={"episode_cap": 0.1})
+    assert record["status"] != "COMPLETED"
+    assert "BudgetRefusal" in str(record.get("reason")), record.get("reason")
+    assert not (tmp_path / "fin2" / "qa-evidence.json").exists()
+
+
+def test_data_worker_completes_with_analytics_qa(tmp_path):
+    """Data: failure_analytics.analyse → rapor → domain QA (hash + sayı) → COMPLETED."""
+    out = tmp_path / "dat"
+    record = W.run_worker_task(tmp_path / "dat.db", worker_id="data",
+                               production_id="film-dat", scene_id="s1", shot_id="sh1",
+                               stage="analytics", objective="hata analizi", out_dir=out,
+                               character_id="char-dat", tasks_log=tmp_path / "tasks.jsonl")
+    assert record["status"] == "COMPLETED", record
+    payload = json.loads((out / "analytics-report.json").read_text(encoding="utf-8"))
+    assert payload["schema"] == "analytics-report/1" and payload["synthetic"] is True
+    assert payload["report"]["missions"] == 4
+    assert payload["report"]["delivered"] == 2
+    assert payload["report"]["mission_failures"] == 2
+    assert payload["report"]["error_signals"] == sum(payload["report"]["causes"].values())
+
+    evidence = json.loads((out / "qa-evidence.json").read_text(encoding="utf-8"))
+    assert evidence["qa_engine"] == "analytics_checks (domain)"
+    checks = {check["name"]: check for check in evidence["checks"]}
+    for name in ("schema_ok", "required_fields", "counts_valid", "causes_integer",
+                 "failures_consistent", "signals_consistent", "source_hashes_match",
+                 "source_record_counts_match", "mission_count_matches_source"):
+        assert checks[name]["ok"] is True, name
+    assert record["qa_claim"]["status"] == "COMPLETED"
+
+
+
+def test_analytics_qa_rejects_tampered_source(tmp_path):
+    """Kaynak jsonl değişirse hash ve kayıt sayısı tutmaz → QA reddeder."""
+    out = tmp_path / "dat"
+    first = W.run_worker_task(tmp_path / "dat.db", worker_id="data",
+                              production_id="film-dat", scene_id="s1", shot_id="sh1",
+                              stage="analytics", objective="analiz", out_dir=out,
+                              character_id="char-dat")
+    assert first["status"] == "COMPLETED"
+    runtime = out / "runtime"
+    with (runtime / "errors.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"error": "enjekte edilmiş hata"}) + "\n")
+
+    artifacts = [str(out / "analytics-report.json")]
+    expected = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                for path in artifacts}
+    queue = B.open_queue(tmp_path / "neg2.db")
+    submission = B.submit(queue, production_id="film-dat2", scene_id="s1", shot_id="sh1",
+                          stage="analytics", objective="negatif")
+    job = B.claim(queue, owner="data", lease_seconds=60,
+                  mission_id_filter=submission["mission_id"])
+    assert job is not None
+    evidence = _qa({"production_id": "film-dat2", "mission_id": submission["mission_id"],
+                    "artifacts": artifacts, "expected_hashes": expected,
+                    "qa_worker": "qa-01", "producer_worker": "data", "video": None,
+                    "profile": "analytics"}, tmp_path / "qa2")
+    assert evidence["valid"] is False
+    assert "source_hashes_match" in evidence["failed_checks"]
+    assert "source_record_counts_match" in evidence["failed_checks"]
+    done = B.finish(queue, job, owner="data", artifacts=artifacts, evidence=evidence,
+                    reason="QA_REJECTED")
+    assert done["evidence_ok"] is False
+    assert B.read_state(queue, submission["mission_id"])["status"] != "COMPLETED"
+
+
+def test_budget_qa_rejects_negative_and_nan(tmp_path):
+    """Negatif/NaN maliyet reddedilir; bozuk bütçe raporu onaylanmaz."""
+    out = tmp_path / "fin"
+    assert W.run_worker_task(tmp_path / "fin.db", worker_id="finance",
+                             production_id="film-fin", scene_id="s1", shot_id="sh1",
+                             stage="budget", objective="bütçe", out_dir=out,
+                             character_id="char-fin")["status"] == "COMPLETED"
+    target = out / "budget-report.json"
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    payload["estimate"]["lines"][0]["cost"] = -5.0
+    payload["estimate"]["total_cost"] = float("nan")
+    target.write_text(json.dumps(payload), encoding="utf-8")
+
+    artifacts = [str(target)]
+    expected = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                for path in artifacts}
+    evidence = _qa({"production_id": "film-fin3",
+                    "mission_id": "film-fin3:s1:sh1:budget",
+                    "artifacts": artifacts, "expected_hashes": expected,
+                    "qa_worker": "qa-01", "producer_worker": "finance", "video": None,
+                    "profile": "budget", "budget_cap": 1.0}, tmp_path / "qa3")
+    assert evidence["valid"] is False
+    failed = set(evidence["failed_checks"])
+    assert {"numeric_valid", "total_valid", "total_matches_lines"} <= failed
 

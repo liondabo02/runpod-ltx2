@@ -55,6 +55,15 @@ class MissionExecutor(Protocol):
     def __call__(self, mission: QueuedMission) -> MissionResult: ...
 
 
+def _pending_room(conn) -> int:
+    """Kalan PENDING kapasitesi (300 sert sınırı aşılmadan kaç satır açılabilir)."""
+    pending = int(conn.execute(
+        "SELECT COUNT(*) FROM missions WHERE status=?",
+        (QueueStatus.PENDING.value,)
+    ).fetchone()[0])
+    return max(0, MAX_PENDING_MISSIONS - pending)
+
+
 class PersistentMissionQueue:
     """SQLite-backed mission queue with leases and bounded retries.
 
@@ -291,30 +300,43 @@ class PersistentMissionQueue:
             conn.execute("BEGIN IMMEDIATE")
 
             # Recover stale RUNNING work before selecting a new item.
-            conn.execute(
-                """
-                UPDATE missions
-                SET status=?,
-                    lease_owner=NULL,
-                    lease_until=NULL,
-                    updated_at=?,
-                    last_error=COALESCE(
-                        last_error,
-                        'recovered expired worker lease'
+            # Kapasite farkındalığı kritik: 300 pending'te tek bir expired lease
+            # PENDING'e dönerse trigger tüm transaction'ı iptal eder ve **her**
+            # claim başarısız olur (kuyruk kilitlenir). Bu yüzden en fazla `room`
+            # satır geri açılır; kalanlar sonraki çağrılarda ele alınır.
+            room = _pending_room(conn)
+            if room > 0:
+                stale = conn.execute(
+                    """
+                    SELECT mission_id FROM missions
+                    WHERE status=?
+                      AND lease_until IS NOT NULL
+                      AND lease_until < ?
+                      AND (? IS NULL OR mission_id=?)
+                    ORDER BY lease_until ASC
+                    LIMIT ?
+                    """,
+                    (QueueStatus.RUNNING.value, now, mission_id, mission_id, room),
+                ).fetchall()
+                for stale_row in stale:
+                    conn.execute(
+                        """
+                        UPDATE missions
+                        SET status=?,
+                            lease_owner=NULL,
+                            lease_until=NULL,
+                            updated_at=?,
+                            last_error=COALESCE(
+                                last_error,
+                                'recovered expired worker lease'
+                            )
+                        WHERE mission_id=?
+                          AND status=?
+                          AND lease_until < ?
+                        """,
+                        (QueueStatus.PENDING.value, updated_at, stale_row["mission_id"],
+                         QueueStatus.RUNNING.value, now),
                     )
-                WHERE status=?
-                  AND lease_until IS NOT NULL
-                  AND lease_until < ?
-                  AND (? IS NULL OR mission_id=?)
-                """,
-                (
-                    QueueStatus.PENDING.value,
-                    updated_at,
-                    QueueStatus.RUNNING.value,
-                    now,
-                    mission_id, mission_id,
-                ),
-            )
 
             row = conn.execute(
                 """
@@ -525,18 +547,29 @@ class PersistentMissionQueue:
                 f"{mission.lease_owner!r}, not {owner!r}"
             )
 
-        final_status = (
-            QueueStatus.PENDING
-            if mission.attempts < mission.max_attempts
-            else QueueStatus.FAILED
-        )
-        next_attempt_at = (
-            time.time() + retry_delay_seconds
-            if final_status is QueueStatus.PENDING
-            else 0.0
-        )
-
         with self._connect() as conn:
+            # BEGIN IMMEDIATE: kapasite kararı ile yazma aynı transaction'da.
+            conn.execute("BEGIN IMMEDIATE")
+            final_status = (
+                QueueStatus.PENDING
+                if mission.attempts < mission.max_attempts
+                else QueueStatus.FAILED
+            )
+            # Sınır doluysa retry'ı PENDING'e zorlamak trigger'ı tetikler ve
+            # transaction iptal olur (görev RUNNING'de asılı kalırdı). Bunun yerine
+            # mevcut BLOCKED durumuna geçilir; hatası ve deneme sayısı korunur,
+            # kapasite açılınca kurtarma görevi yeniden kuyruğa alır.
+            deferred = (final_status is QueueStatus.PENDING
+                        and _pending_room(conn) <= 0)
+            if deferred:
+                final_status = QueueStatus.BLOCKED
+            next_attempt_at = (
+                time.time() + retry_delay_seconds
+                if final_status is QueueStatus.PENDING
+                else 0.0
+            )
+            last_error = (f"retry_deferred_pending_capacity: {error}"
+                          if deferred else error)
             cursor = conn.execute(
                 """
                 UPDATE missions
@@ -554,7 +587,7 @@ class PersistentMissionQueue:
                     final_status.value,
                     next_attempt_at,
                     _utc_now(),
-                    error,
+                    last_error,
                     mission_id,
                     QueueStatus.RUNNING.value,
                     owner,
