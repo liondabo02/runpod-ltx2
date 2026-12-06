@@ -195,20 +195,33 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
         from .studio_audio import write_dialogue_mix
         write_dialogue_mix(root/'voice',folder/'mix.wav',seconds,data['voices'],check)
     elif kind=='assembly':
-        # Fail closed: audio cannot be 180s while the rendered picture is 3s.
-        # This used to create apparently valid MP4 files with a frozen ending.
-        from .studio_department import _media
-        video_path=root/'animation/animation.mp4'
+        # A long-form producer may supply independently rendered/hashed chunks.
+        # The manifest is NOT a renderer: absent real chunks, nothing is approved.
+        segment_plan=root/'animation/segment-plan.json'
         sound_path=root/'mix/mix.wav'
-        video_info=_media(video_path)
-        video_seconds=float(video_info['format']['duration'])
-        with wave.open(str(sound_path),'rb') as audio:
-            audio_seconds=audio.getnframes()/audio.getframerate()
-        if abs(video_seconds-audio_seconds)>0.25:
-            raise BackendUnavailable(
-                f'ANIMATION_AUDIO_TIMELINE_MISMATCH: video={video_seconds:.3f}s '
-                f'audio={audio_seconds:.3f}s')
-        _ffmpeg(['-y','-i',str((root/'animation/animation.mp4').resolve()),'-i',str((root/'mix/mix.wav').resolve()),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-strict','-2','-movflags','+faststart',str((folder/'episode.mp4').resolve())],folder,check)
+        if segment_plan.is_file():
+            from .studio_segment_assembly import assemble_segments
+            plan=json.loads(segment_plan.read_text(encoding='utf-8'))
+            assembled=assemble_segments(
+                source_dir=root/'animation/segments',manifest=plan,
+                out_dir=folder,soundtrack=sound_path,check=check)
+            provenance={'segment_count':assembled['report']['segment_count'],
+                        'segment_source_sha256':[s['sha256']
+                        for s in assembled['report']['input_segments']],
+                        'long_render_verified':False}
+        else:
+            # Standard short-form path: reject mismatched video/audio timelines.
+            from .studio_department import _media
+            video_path=root/'animation/animation.mp4'
+            video_info=_media(video_path)
+            video_seconds=float(video_info['format']['duration'])
+            with wave.open(str(sound_path),'rb') as audio:
+                audio_seconds=audio.getnframes()/audio.getframerate()
+            if abs(video_seconds-audio_seconds)>0.25:
+                raise BackendUnavailable(
+                    f'ANIMATION_AUDIO_TIMELINE_MISMATCH: video={video_seconds:.3f}s '
+                    f'audio={audio_seconds:.3f}s')
+            _ffmpeg(['-y','-i',str(video_path.resolve()),'-i',str(sound_path.resolve()),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-strict','-2','-movflags','+faststart',str((folder/'episode.mp4').resolve())],folder,check)
         production_kind='animated_scenes'
     elif kind=='qa':
         from .studio_review import approval_matches,CHECKS
