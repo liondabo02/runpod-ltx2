@@ -1,0 +1,142 @@
+[FACTORY] spec: C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d\aden-rig\aden-spec.json (aden, 24 bones)
+[FACTORY] armature AHOS_Rig_aden: 24 bones
+[FACTORY] skinning: 47 rigid / 12 auto / 1 gradient / 22 vertices fixed
+[FACTORY] shape key blink.L on Eyelid_L (z x3.11, y -10.6 mm)
+[FACTORY] shape key blink.R on Eyelid_R (z x3.11, y -10.6 mm)
+[FACTORY] shape key smile on Mouth
+[FACTORY] shape key mouth_open on Mouth
+[FACTORY] shape key brow_up on Brow_L, Brow_R
+[FACTORY] shape keys: blink.L, blink.R, brow_up, mouth_open, smile
+Info: Saved as "aden-rigged.blend"
+INFO Draco mesh compression is available, use library at C:\actions-runner\_work\blender-4.5.16-windows-x64\4.5\scripts\addons_core\io_scene_gltf2\extern_draco.dll
+16:43:08 | INFO: Starting glTF 2.0 export
+16:43:08 | INFO: Extracting primitive: Cylinder.003
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cylinder.004
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.019
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.025
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.026
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.027
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.017
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.023
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.015
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.021
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.016
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.022
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.014
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.020
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.018
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.024
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.031
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.032
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.033
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.034
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.035
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.044
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.045
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.046
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.047
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.036
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.037
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.038
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.039
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.040
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.041
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.042
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.043
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.006
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.007
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.003
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.029
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.001
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.028
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cylinder.005
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cylinder.006
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cylinder
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: KitePrintMesh
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.011
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.013
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.010
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.012
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.004
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Sphere.005
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cylinder.001
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cylinder.002
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cube
+16:43:08 | INFO: Primitives created: 1
+16:43:08 | INFO: Extracting primitive: Cube.001
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Extracting primitive: StarClipMesh
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Extracting primitive: Sphere.048
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Extracting primitive: Sphere.008
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Extracting primitive: Sphere.009
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Extracting primitive: Sphere.030
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Extracting primitive: Sphere.002
+16:43:09 | INFO: Primitives created: 1
+16:43:09 | INFO: Finished glTF 2.0 export in 1.2368693351745605 s
+
+[FACTORY] blend: C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d\aden-rig\built\aden-rigged.blend
+[FACTORY] glb  : C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d\aden-rig\built\aden-rigged.glb
+[FACTORY] manifest: C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d\aden-rig\built\rig-manifest.json
+BUILD_OK
+Blender 4.5.16 LTS (hash 3f6797307da5 built 2026-11-10 01:34:06)
+Read blend: "C:\actions-runner\_work\AHOS-CLINE-ART-P3\studio\assets\character-library\aden\v1\aden-character-v1.blend"
+
+Blender quit

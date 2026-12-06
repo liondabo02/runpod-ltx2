@@ -1,0 +1,105 @@
+{
+  "blend": {
+    "path": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\character3d\\aden-rig\\built\\aden-rigged.blend",
+    "bytes": 5694953,
+    "sha256": "568936b9aac0e962df04bd06879969243a156f30bd9550f8bd5fec9026295ab9"
+  },
+  "glb": {
+    "path": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\character3d\\aden-rig\\built\\aden-rigged.glb",
+    "bytes": 2151720,
+    "sha256": "27c7c34a0eea2295cd922e37994b567c2610e017b3f57b6065fed76552abbce3"
+  },
+  "verify": {
+    "blender": "4.5.16 LTS",
+    "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\character3d\\aden-rig\\built\\aden-rigged.blend",
+    "armature": "AHOS_Rig_aden",
+    "bones": 24,
+    "meshes": 60,
+    "vertices": 28694,
+    "faces": 29935,
+    "parented": 60,
+    "with_armature_modifier": 60,
+    "unweighted_vertices": 0,
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "mouth_open",
+      "smile"
+    ],
+    "actions": [
+      "blink_smile",
+      "idle_wave",
+      "walk_cycle"
+    ],
+    "bone_names": [
+      "eye.L",
+      "eye.R",
+      "eyelid.L",
+      "eyelid.R",
+      "foot.L",
+      "foot.R",
+      "forearm.L",
+      "forearm.R",
+      "hand.L",
+      "hand.R",
+      "head",
+      "hips",
+      "jaw",
+      "neck",
+      "root",
+      "shin.L",
+      "shin.R",
+      "shoulder.L",
+      "shoulder.R",
+      "spine",
+      "thigh.L",
+      "thigh.R",
+      "upper_arm.L",
+      "upper_arm.R"
+    ],
+    "status": "OK",
+    "problems": []
+  },
+  "glb_contract": {
+    "status": "PASS",
+    "problems": [],
+    "skins": 1,
+    "joints": 24,
+    "animations": [
+      "blink_smile",
+      "idle_wave",
+      "walk_cycle"
+    ],
+    "attributes": [
+      "JOINTS_0",
+      "NORMAL",
+      "POSITION",
+      "TEXCOORD_0",
+      "WEIGHTS_0"
+    ],
+    "unweighted_vertices": 0,
+    "vertices": 32869,
+    "meshes": 60,
+    "checks": {
+      "glb_readable": true,
+      "glb_has_bin": true,
+      "meshes_present": true,
+      "vertices_present": true,
+      "skin_present": true,
+      "skin_has_joints": true,
+      "inverse_bind_matrices": true,
+      "joints_contract_match": true,
+      "joints_attribute": true,
+      "weights_attribute": true,
+      "weights_nonzero": true,
+      "weights_normalized": true,
+      "joint_indices_in_range": true,
+      "animations_present": true,
+      "animation_actions": true,
+      "animation_channels": true,
+      "animation_targets_valid": true,
+      "animation_lengths": true
+    }
+  }
+}
