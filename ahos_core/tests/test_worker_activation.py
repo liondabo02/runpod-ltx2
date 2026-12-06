@@ -45,9 +45,8 @@ def test_activation_matrix_covers_every_roster_worker():
         if row["status"] == "BLOCKED":
             assert row["reason"], row["worker_id"]
     active = {row["worker_id"] for row in matrix if row["status"] == "ACTIVE"}
-    engine_only = {row["worker_id"] for row in matrix if row["status"] == "ACTIVE_ENGINE_ONLY"}
-    assert active == {"animation", "qa"}  # uçtan uca testli tek üretim hattı
-    assert engine_only == {"rig", "render"}
+    assert active == {"rig", "animation", "render", "qa"}  # dördü de gerçek testli
+    assert not [row for row in matrix if row["status"] == "ACTIVE_ENGINE_ONLY"]
     for worker_id in active:
         binding = W.worker_binding(worker_id)
         assert binding["entry"] is not None or worker_id == "qa"
@@ -120,20 +119,63 @@ def test_animation_worker_reaches_completed_with_independent_qa(tmp_path):
     assert rows[-1]["qa_valid"] is True
 
 
-def test_engine_only_worker_runs_but_cannot_fake_completion(tmp_path):
-    """`rig` motoru artefakt üretir; QA kapısı geçmezse COMPLETED yazılmaz (fail-closed)."""
+def test_rig_worker_completes_with_image_qa(tmp_path):
+    """PNG+JSON üreten işçiye video zorunluluğu yok: görüntü QA kapısı kullanılır."""
     db = tmp_path / "rig.db"
+    log = tmp_path / "tasks.jsonl"
     out = tmp_path / "rig"
     record = W.run_worker_task(db, worker_id="rig", production_id="film-rig",
                                scene_id="s1", shot_id="sh1", stage="rig",
                                objective="iskelet kur", out_dir=out,
-                               character_id="char-rig", action_id="idle")
-    assert W.worker_binding("rig")["status"] == "ACTIVE_ENGINE_ONLY"
-    assert record["files"] == 2 and record["missing"] == []  # layers.json + poz PNG
+                               character_id="char-rig", action_id="idle", tasks_log=log)
+    assert record["status"] == "COMPLETED", record
+    assert record["files"] == 2 and record["missing"] == []
     assert (out / "layers.json").is_file() and (out / "rig-pose.png").is_file()
-    assert record["status"] != "COMPLETED"
-    assert record["qa_valid"] is False
-    assert any(problem.startswith("VIDEO_MISSING") for problem in record["problems"])
+
+    evidence = json.loads((out / "qa-evidence.json").read_text(encoding="utf-8"))
+    assert evidence["qa_engine"].startswith("image_checks")
+    checks = {check["name"]: check for check in evidence["checks"]}
+    assert checks["png_readable:rig-pose.png"]["ok"] is True
+    assert checks["json_valid:layers.json"]["ok"] is True
+    # eşikler düşürülmedi: kontur/kontrast gerçek ölçüm
+    assert checks["style_outline_ok"]["ok"] is True
+    assert float(checks["style_outline_ok"]["value"]) >= 0.0015
+    assert checks["style_contrast_ok"]["ok"] is True
+    assert float(checks["style_contrast_ok"]["value"]) >= 25.0
+
+    # QA yetkisi: merkezi kuyruktan claim + qa-lead ikinci imzası
+    claim = record["qa_claim"]
+    assert claim["claim"]["lease_owner"] == "qa-01"
+    assert claim["lead_valid"] is True
+    assert claim["lead_pid"] != record["producer_pid"]
+    assert claim["status"] == "COMPLETED"
+    assert record["qa_mission_state"]["status"] == "COMPLETED"
+
+
+def test_render_worker_completes_with_video_qa(tmp_path):
+    """Render işçisi: mevcut kare dizini -> mp4 -> video QA -> COMPLETED."""
+    frames = SE.execute_task("rig2d-test", character_id="char-rnd", action_id="walk",
+                             out_dir=tmp_path / "frames", frames=12)
+    assert len(frames["files"]) == 12
+    db = tmp_path / "render.db"
+    out = tmp_path / "render"
+    record = W.run_worker_task(db, worker_id="render", production_id="film-rnd",
+                               scene_id="s1", shot_id="sh1", stage="render",
+                               objective="montaj", out_dir=out, character_id="char-rnd",
+                               action_id="walk", frames=12, fps=12,
+                               params={"frames_dir": str(tmp_path / "frames")},
+                               tasks_log=tmp_path / "tasks.jsonl")
+    assert record["status"] == "COMPLETED", record
+    assert record["files"] == 1
+    clip = out / "render.mp4"
+    assert clip.is_file() and clip.stat().st_size > 0
+    evidence = json.loads((out / "qa-evidence.json").read_text(encoding="utf-8"))
+    assert evidence["qa_engine"] == "studio_qa.verify_production"
+    checks = {check["name"]: check for check in evidence["checks"]}
+    assert checks["motion_ok"]["ok"] is True
+    assert float(checks["motion_ok"]["value"]) >= 0.02
+    assert checks["duration_ok"]["ok"] is True
+    assert record["qa_claim"]["status"] == "COMPLETED"
 
 
 def test_qa_rejects_tampered_hash_and_completion_is_blocked(tmp_path):
@@ -168,4 +210,60 @@ def test_qa_rejects_tampered_hash_and_completion_is_blocked(tmp_path):
                     evidence=evidence, reason="QA_REJECTED")
     assert done["evidence_ok"] is False
     assert B.read_state(queue, submission["mission_id"])["status"] != "COMPLETED"
+
+
+def test_image_qa_rejects_corrupt_png(tmp_path):
+    """Bozuk PNG görüntü QA'dan geçmez; sahte COMPLETED üretilmez."""
+    out = tmp_path / "rig"
+    first = W.run_worker_task(tmp_path / "a.db", worker_id="rig", production_id="film-bad",
+                              scene_id="s1", shot_id="sh1", stage="rig",
+                              objective="iskelet", out_dir=out, character_id="char-bad",
+                              action_id="idle")
+    assert first["status"] == "COMPLETED"
+    png = out / "rig-pose.png"
+    png.write_bytes(b"bu bir png degil")  # artefakt bozuldu
+    artifacts = [str(out / "layers.json"), str(png)]
+    expected = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                for path in artifacts}
+
+    queue = B.open_queue(tmp_path / "b.db")
+    submission = B.submit(queue, production_id="film-bad2", scene_id="s1", shot_id="sh1",
+                          stage="rig", objective="negatif")
+    job = B.claim(queue, owner="rig", lease_seconds=60,
+                  mission_id_filter=submission["mission_id"])
+    assert job is not None
+    evidence = _qa({"production_id": "film-bad2", "mission_id": submission["mission_id"],
+                    "artifacts": artifacts, "expected_hashes": expected,
+                    "qa_worker": "qa-01", "producer_worker": "rig", "video": None,
+                    "profile": "image", "expected_seconds": 0.0, "expects_voice": False},
+                   tmp_path / "qa")
+    assert evidence["valid"] is False
+    assert "png_readable:rig-pose.png" in evidence["failed_checks"]
+    done = B.finish(queue, job, owner="rig", artifacts=artifacts, evidence=evidence,
+                    reason="QA_REJECTED")
+    assert done["evidence_ok"] is False
+    assert B.read_state(queue, submission["mission_id"])["status"] != "COMPLETED"
+
+
+def test_worker_reads_its_own_history(tmp_path):
+    """İşçi önceki görev kayıtlarını salt okunur okuyabilir (tasks.jsonl)."""
+    log = tmp_path / "tasks.jsonl"
+    db = tmp_path / "h.db"
+    first = W.run_worker_task(db, worker_id="animation", production_id="film-h1",
+                              scene_id="s1", shot_id="sh1", stage="animation",
+                              objective="ilk", out_dir=tmp_path / "a1",
+                              character_id="char-h", action_id="walk", frames=8,
+                              fps=12, tasks_log=log)
+    assert first["status"] == "COMPLETED"
+    assert first["history_count"] == 0
+    second = W.run_worker_task(db, worker_id="animation", production_id="film-h2",
+                               scene_id="s1", shot_id="sh1", stage="animation",
+                               objective="ikinci", out_dir=tmp_path / "a2",
+                               character_id="char-h", action_id="walk", frames=8,
+                               fps=12, tasks_log=log)
+    assert second["status"] == "COMPLETED"
+    assert second["history_count"] == 1
+    assert second["history_last_status"] == "COMPLETED"
+    assert len(W.worker_history(log, "animation")) == 2
+    assert W.worker_history(log, "render") == []
 

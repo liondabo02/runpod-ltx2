@@ -1,35 +1,44 @@
 # AHOS — Worker Activation (roster → gerçek motor → merkezi kuyruk)
 
-Tarih: 2026-12-05 · Dal: `feature/studio-main-integration-v2`
+Tarih: 2026-12-06 · Dal: `feature/studio-main-integration-v2`
 
 ## Ne yapıldı
-`studio/agents/studio-roster.json` (15 işçi) **mevcut** motorlara bağlandı ve bir işçi
-merkezi kuyrukta gerçek bir görevle uçtan uca çalıştırıldı. Yeni framework / yeni kuyruk
-/ yeni işçi tanımı **yok**.
+`studio/agents/studio-roster.json` (15 işçi) **mevcut** motorlara bağlandı; 4 işçi gerçek
+artefakt + bağımsız QA ile merkezi görevi tamamlıyor. Yeni framework/kuyruk/işçi yok.
 
 | Dosya | Rol |
 |---|---|
-| `ahos_core/ahos/studio_workforce.py` | roster → motor bağı, aktivasyon matrisi, `run_worker_task` |
-| `ahos_core/ahos/qa_worker.py` | bağımsız QA süreci (dosyaları kendi okur, hash'i yeniden hesaplar) |
-| `ahos_core/tests/test_worker_activation.py` | 6 test (pozitif + negatif + fail-closed) |
+| `ahos_core/ahos/studio_workforce.py` | roster → motor bağı, aktivasyon matrisi, `run_worker_task`, `worker_history` |
+| `ahos_core/ahos/qa_worker.py` | bağımsız QA süreci (video + görüntü profili), QA mission claim |
+| `ahos_core/ahos/qa_lead.py` | QA raporunun bağımsız ikinci imzası (hash/şema/kontrol doğrulama) |
+| `ahos_core/tests/test_worker_activation.py` | 9 test (3 işçi E2E + 3 negatif + yetki + hafıza) |
+| `ahos_core/tests/test_worker_queue_capacity.py` | 2 test (300 pending sınırı + retry trigger) |
 
-## Durum matrisi (özet)
-- `ACTIVE` (2): `animation`, `qa` — uçtan uca testli.
-- `ACTIVE_ENGINE_ONLY` (2): `rig`, `render` — motor çalışıyor, kanıt kapısı bu akışta tamamlanmadı.
-- `BLOCKED` (11): `voice`, `lipsync`, `director`, `character_model`, `scene`, `edit`, `finance`,
-  `security`, `research`, `data`, `distribution` — her biri gerekçeli.
+## Durum matrisi
+- `ACTIVE` (4): `rig`, `animation`, `render`, `qa` — hepsi gerçek testle COMPLETED üretiyor.
+- `BLOCKED` (11): gerekçeleri `BINDINGS` içinde. `finance` (costs.estimate/guard) ve
+  `data` (failure_analytics.analyse) motoru **var** ama domain QA kapısı tanımlı olmadığı
+  için bağlanmadı; `voice`/`lipsync` lisanslı ses bankası yok; `character_model` armature yok.
 
 ## Kanıt (bu makinede çalıştırıldı)
-- `animation` görevi: `walk`, 12 kare @12fps → 12 PNG + `animation.mp4` (13 artefakt),
-  `motion_score=0.06806` (eşik 0.02), `style_outline_ok=0.0352`, `duration_delta=0.0`.
-- Claim: `lease_owner=animation`, `attempts=1`; üretim PID ≠ QA PID (ayrı süreç).
-- Kanıt: `qa-evidence/1`, `artifact_hashes` = 13 (QA kendi hesapladı), `valid=true`,
-  `failed_checks=[]` → merkezi görev `COMPLETED`.
-- Negatif: hash bozulduğunda `HASH_MISMATCH` → `valid=false` → görev **COMPLETED olmaz**.
-- `rig` (engine-only): `layers.json` + `rig-pose.png` üretildi, QA `VIDEO_MISSING` → COMPLETED yok.
+- `animation`: 12 kare @12fps → 12 PNG + mp4; `motion_score=0.068` (eşik 0.02).
+- `rig`: `layers.json` + `rig-pose.png` → **görüntü profili** QA (video zorunlu değil);
+  `png_readable`, `json_valid`, `style_outline_ok` (≥0.0015), `style_contrast_ok` (≥25).
+- `render`: 12 karelik dizin → `render.mp4`; `motion_ok` + `duration_ok` PASS.
+- QA yetkisi: QA süreci `<prod>:<scene>:<shot>:qa` görevini kuyruktan **claim** eder
+  (`lease_owner=qa-01`), `qa-lead` ikinci süreç hash/şema/kontrol doğrular, QA görevi
+  COMPLETED olur. PID farkı tek başına yetki sayılmaz.
+- Negatif: hash bozulması → `HASH_MISMATCH`; bozuk PNG → `png_readable:…=False` →
+  ikisinde de merkezi görev COMPLETED olmaz.
+- Kuyruk: 300 pending'te 301. enqueue `QueueCapacityError`; görev alınınca yer açılır;
+  kuyruk boşalınca kabul normale döner; sınırdayken RUNNING→PENDING retry trigger'ı engeller.
+
+## Hafıza / öğrenme
+`worker_history()` işçinin kendi `tasks.jsonl` kayıtlarını salt okunur okur (testli).
+`memory_vault` / `self_learning` / `failure_analytics` **çalıştırılmadı** → ACTIVE değil.
 
 ## Bilinen sınırlar
-1. QA kimliği **ayrı süreç + bağımsız hash yeniden hesabı** ile kurulur; ikinci bir
-   kuyruk-claim zinciri (QA için ayrı mission lease'i) **kurulmadı** — BLOCKED, kayıt altında.
-2. `voice`/`lipsync` lisanslı ses bankası olmadığı için kapalı; sahte onay üretilmedi.
+1. `scene`/`edit`/`distribution` motorları bu hatta bağlı değil.
+2. `voice` lisanslı banka olmadan kapalı; sahte onay üretilmedi.
 3. Ana dal (`AHOS-work-s1`) bu çalışmada **değiştirilmedi**.
+

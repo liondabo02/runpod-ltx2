@@ -113,16 +113,13 @@ def _run_render(*, character_id: str, action_id: str, out_dir, frames: int, fps:
 # Roster işçisi -> motor bağı (yeni işçi tanımı yok; yalnız eşleme)
 # --------------------------------------------------------------------------- #
 BINDINGS: dict[str, dict] = {
-    "rig": {"status": "ACTIVE_ENGINE_ONLY", "entry": _run_rig, "task_types": ["rig.build"],
+    "rig": {"status": "ACTIVE", "entry": _run_rig, "task_types": ["rig.build"],
             "engine": "rig2d.Rig2D.standard + rig_render.save_layers",
-            "reason": "layers.json + poz PNG üretimi çalışıyor; bu akışta görüntü QA kapısı "
-                      "video tabanlı olduğu için COMPLETED doğrulanmadı"},
+            "reason": ""},
     "animation": {"status": "ACTIVE", "entry": _run_animation, "task_types": ["animation.play"],
                   "engine": "rig_render.render_action + ffmpeg", "reason": ""},
-    "render": {"status": "ACTIVE_ENGINE_ONLY", "entry": _run_render, "task_types": ["render.montage"],
-               "engine": "studio_executor.make_video",
-               "reason": "kare dizini -> mp4 çalışıyor; bu akışta uçtan uca COMPLETED koşusu "
-                         "yapılmadı"},
+    "render": {"status": "ACTIVE", "entry": _run_render, "task_types": ["render.montage"],
+               "engine": "studio_executor.make_video", "reason": ""},
     "qa": {"status": "ACTIVE", "entry": None, "task_types": ["qa.inspect"],
            "engine": "studio_qa.verify_production (ayrı süreç: qa_worker.py)", "reason": ""},
     "lipsync": {"status": "BLOCKED", "entry": None, "task_types": ["lipsync.align"],
@@ -144,14 +141,15 @@ BINDINGS: dict[str, dict] = {
              "engine": "episode_assembly (bu hatta bağlı değil)",
              "reason": "çok sahneli montaj bu hatta bağlanmadı"},
     "finance": {"status": "BLOCKED", "entry": None, "task_types": ["budget.report"],
-                "engine": "costs (doğrulanmadı)",
-                "reason": "maliyet motoru bu akışta çalıştırılmadı"},
+                "engine": "costs.estimate + costs.guard (mevcut)",
+                "reason": "motor var; bütçe doğrulama QA kapısı tanımlı olmadığı için bağlanmadı"},
     "security": {"status": "BLOCKED", "entry": None, "task_types": ["rights.report"],
                  "engine": "yok", "reason": "lisans/hak kayıt defteri yok"},
     "research": {"status": "BLOCKED", "entry": None, "task_types": ["capability.propose"],
-                 "engine": "yok", "reason": "yetenek tarama motoru yok"},
+                 "engine": "yok", "reason": "yetenek tarama motoru implementasyonu bulunamadı"},
     "data": {"status": "BLOCKED", "entry": None, "task_types": ["analytics.report"],
-             "engine": "yok", "reason": "analitik toplayıcı yok"},
+             "engine": "failure_analytics.analyse (mevcut)",
+             "reason": "motor var; rapor QA kapısı tanımlı olmadığı için bağlanmadı"},
     "distribution": {"status": "BLOCKED", "entry": None, "task_types": ["delivery.package"],
                      "engine": "yok", "reason": "teslim paketleyici yok"},
 }
@@ -186,6 +184,27 @@ def activation_matrix(roster: dict | None = None) -> list[dict]:
     return rows
 
 
+def worker_history(path: str | Path | None, worker_id: str) -> list[dict]:
+    """İşçinin **kendi** geçmiş görev kayıtlarını okur (salt okunur, tasks.jsonl)."""
+    if not path:
+        return []
+    target = Path(path)
+    if not target.is_file():
+        return []
+    rows: list[dict] = []
+    for line in target.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if row.get("worker_id") == worker_id:
+            rows.append(row)
+    return rows
+
+
 def append_task_log(path: str | Path | None, record: dict) -> str | None:
     """İşçi görev kaydını JSONL'e ekler (audit izi)."""
     if not path:
@@ -210,10 +229,13 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
     `central_bridge.finish` (kanıt yoksa COMPLETED yazılmaz) -> tasks.jsonl.
     """
     binding = worker_binding(worker_id)
+    history = worker_history(tasks_log, worker_id)
     record: dict = {"recorded_at": _now(), "worker_id": worker_id, "stage": stage,
                     "production_id": production_id, "scene_id": scene_id,
                     "shot_id": shot_id, "engine": binding["engine"],
-                    "producer_pid": os.getpid()}
+                    "producer_pid": os.getpid(),
+                    "history_count": len(history),
+                    "history_last_status": history[-1].get("status") if history else None}
     if binding["status"] == "BLOCKED" or binding["entry"] is None:
         record.update(status="BLOCKED_WORKER", reason=binding["reason"], evidence_ok=False)
         append_task_log(tasks_log, record)
@@ -264,11 +286,19 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
         return record
 
     root = Path(out_dir)
+    qa_submission = B.submit(queue, production_id=production_id, scene_id=scene_id,
+                             shot_id=shot_id, stage="qa",
+                             objective=f"QA inspection: {objective}")
+    record["qa_mission_id"] = qa_submission.get("mission_id")
+    video = production.get("video")
     request = {"production_id": production_id, "mission_id": job["mission_id"],
                "artifacts": files, "expected_hashes": expected_hashes,
                "qa_worker": qa_worker, "producer_worker": worker_id,
-               "video": production.get("video"), "expects_voice": bool(expect_voice),
-               "profile": "single-shot",
+               "video": video, "expects_voice": bool(expect_voice),
+               "profile": "single-shot" if video else "image",
+               "queue_db": str(db_path),
+               "qa_mission_id": qa_submission.get("mission_id"),
+               "candidate_path": str(root / "qa-evidence.candidate.json"),
                "expected_seconds": production.get("expected_seconds")
                or round(frames / max(1, fps), 3)}
     request_path = root / "qa-request.json"
@@ -297,6 +327,15 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
     record["qa_valid"] = evidence.get("valid")
     record["failed_checks"] = evidence.get("failed_checks")
     record["problems"] = evidence.get("problems")
+    qa_claim = evidence.get("qa_claim") or {}
+    lead = qa_claim.get("lead") or {}
+    record["qa_claim"] = {"mission_id": qa_claim.get("mission_id"),
+                          "claim": qa_claim.get("claim"),
+                          "status": qa_claim.get("status"),
+                          "lead_valid": lead.get("valid"),
+                          "lead_pid": lead.get("pid")}
+    if qa_claim.get("mission_id"):
+        record["qa_mission_state"] = B.read_state(queue, qa_claim["mission_id"])
     done = B.finish(queue, job, owner=worker_id, artifacts=files, evidence=evidence,
                     reason="QA_REJECTED")
     record.update(status=done.get("status"), evidence_ok=done.get("evidence_ok"))
