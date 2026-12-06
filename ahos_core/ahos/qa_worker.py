@@ -291,6 +291,76 @@ def _delivery_checks(artifacts: list[str]) -> list[dict]:
     return checks
 
 
+def _rights_checks(artifacts: list[str]) -> list[dict]:
+    """Independently reopen sources and proofs. A passing audit never clears rights."""
+    checks = []
+
+    def add(name: str, ok: bool, value=None) -> None:
+        checks.append({"name": name, "ok": bool(ok), "value": value})
+
+    matches = [Path(p) for p in artifacts if Path(p).name == "rights-report.json"]
+    add("exact_report", len(artifacts) == 1 and len(matches) == 1)
+    if not checks[-1]["ok"]:
+        return checks
+    try:
+        report = json.loads(matches[0].read_text(encoding="utf-8"))
+        entries = report.get("assets")
+        add("schema_ok", report.get("schema") == "rights-report/1")
+        add("audited_assets", isinstance(entries, list) and 0 < len(entries) <= 250)
+        add("no_automatic_clearance",
+            report.get("release_permitted") is False
+            and report.get("legal_review_required") is True
+            and report.get("owner_approval") is False)
+        if not isinstance(entries, list):
+            return checks
+        paths = []
+        matches_sources = True
+        matches_proofs = True
+        statuses = True
+        for asset in entries:
+            if not isinstance(asset, dict):
+                matches_sources = statuses = False
+                continue
+            path_value = asset.get("path")
+            if not isinstance(path_value, str):
+                matches_sources = False
+                continue
+            path = Path(path_value)
+            paths.append(str(path))
+            try:
+                valid = (path.is_file()
+                         and hashlib.sha256(path.read_bytes()).hexdigest() == asset.get("sha256")
+                         and path.stat().st_size == asset.get("bytes"))
+            except OSError:
+                valid = False
+            matches_sources = matches_sources and valid
+            proof = asset.get("license_evidence")
+            status = asset.get("status")
+            statuses = statuses and asset.get("commercial_release_approved") is False
+            if proof is not None:
+                if not isinstance(proof, dict):
+                    matches_proofs = False
+                    continue
+                try:
+                    proof_path = Path(proof["path"])
+                    proof_valid = (proof_path.is_file()
+                                  and hashlib.sha256(proof_path.read_bytes()).hexdigest()
+                                  == proof.get("sha256"))
+                except (OSError, KeyError, TypeError):
+                    proof_valid = False
+                matches_proofs = matches_proofs and proof_valid
+                statuses = statuses and status == "EVIDENCE_PRESENT_REQUIRES_HUMAN_REVIEW"
+            else:
+                statuses = statuses and status == "UNVERIFIED"
+        add("source_hashes_match", matches_sources)
+        add("proof_hashes_match", matches_proofs)
+        add("status_consistent", statuses)
+        add("unique_assets", len(paths) == len(set(paths)) == len(entries))
+    except (OSError, TypeError, ValueError) as exc:
+        add("rights_report_readable", False, type(exc).__name__)
+    return checks
+
+
 def inspect(request: dict) -> dict:
     """QA isteğini gerçek dosya okumasıyla değerlendirir; kanıt sözlüğü döndürür."""
     started = datetime.now(timezone.utc)
@@ -314,6 +384,13 @@ def inspect(request: dict) -> dict:
                "measurements": measurements}
         engine_error = None
         engine_name = "image_checks (PIL + studio_qa._style_checks)"
+    elif profile == "rights":
+        checks = _rights_checks(artifacts)
+        measurements = {check["name"]: check["value"] for check in checks}
+        raw = {"passed": bool(checks) and all(check["ok"] for check in checks),
+               "checks": {}, "measurements": measurements}
+        engine_error = None
+        engine_name = "rights_checks (independent SHA-256 + no automatic legal clearance)"
     elif profile == "delivery":
         checks = _delivery_checks(artifacts)
         measurements = {check["name"]: check["value"] for check in checks}

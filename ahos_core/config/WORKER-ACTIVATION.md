@@ -3,7 +3,7 @@
 Tarih: 2026-12-06 · Dal: `feature/studio-main-integration-v2`
 
 ## Ne yapıldı
-`studio/agents/studio-roster.json` içindeki 15 rolün **7'si sınırlı ve açıkça tanımlı
+`studio/agents/studio-roster.json` içindeki 15 rolün **8'i sınırlı ve açıkça tanımlı
 görevlerde** gerçek artefakt + bağımsız QA ile merkezi görevi tamamlıyor.
 Bu, bütün rol sözleşmelerinin veya ticari film üretiminin tamamlandığı anlamına gelmez.
 Yeni framework/kuyruk/işçi yok.
@@ -28,10 +28,15 @@ Yeni framework/kuyruk/işçi yok.
   Sınır (300) değiştirilmedi; yeni durum/ikinci kuyruk yok.
 
 ## Durum matrisi
-- `ACTIVE` (7): `rig`, `animation`, `render`, `finance`, `data`, `qa`,
-  `distribution` (yalnız `delivery.package` / local staging) — izole gerçek görevler.
-- `BLOCKED` (8): `voice`/`lipsync` lisans, `character_model` armature,
-  `scene`/`edit`/`security`/`research`/`director` motor veya hak/onay eksikleri.
+- `ACTIVE` (8): `rig`, `animation`, `render`, `finance`, `data`, `qa`,
+  `distribution` (yalnız `delivery.package` / local staging),
+  `security` (yalnız `rights.report`, otomatik telif onayı yok).
+- `BLOCKED` (7): `voice`/`lipsync` lisans, `character_model` armature,
+  `scene`/`edit`/`research`/`director` motor veya hak/onay eksikleri.
+- `security` kanıt dosyaları ve varlık SHA-256 değerlerini kontrol eder;
+  `release_permitted=false`, `owner_approval=false` ve
+  `legal_review_required=true` her zaman korunur.
+  Gerçek hukuki/ticari kullanım haklarının incelenmesi hâlâ ayrı engeldir.
 - `distribution` **YouTube yayınlama, çoklu dil, altyazı ve telif hakkı onayı değildir**.
   Gerçek MP4 için ZIP + hash/ffprobe QA üretir; manifest `commercial_release_approved=false`.
 - QA-lead ikinci imzası artık ayrı `qa-lead` merkezi görevi ve lease'i üzerinden doğrulanıyor.

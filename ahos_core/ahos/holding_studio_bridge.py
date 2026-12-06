@@ -28,6 +28,8 @@ WORKERS = {
     "render": ("studio-render-01", "creative", "studio.render", WorkerRole.DESIGNER),
     "distribution": ("studio-distribution-01", "creative",
                      "studio.delivery.stage", WorkerRole.DESIGNER),
+    "security": ("studio-rights-01", "creative",
+                 "studio.rights.audit", WorkerRole.QA_ENGINEER),
     "finance": ("finance-01", "finance", "budgeting", WorkerRole.FINANCE_SPECIALIST),
     "data": ("data-01", "data", "analytics", WorkerRole.DATA_ANALYST),
 }
@@ -81,7 +83,7 @@ def run_holding_studio_mission(
     root = Path(output_root)
     queue = central_bridge.open_queue(db_path)
     registry = VirtualWorkforceRegistry(default_virtual_workforce())
-    for name in ("rig", "animation", "render", "distribution"):
+    for name in ("rig", "animation", "render", "distribution", "security"):
         worker_id, department, capability, role = WORKERS[name]
         registry.register(WorkerProfile(
             worker_id=worker_id, name=f"Studio {name}", role=role,

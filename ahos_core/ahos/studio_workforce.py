@@ -181,6 +181,15 @@ def _run_data(*, character_id: str, action_id: str, out_dir, frames: int, fps: i
                       "synthetic": True}}
 
 
+def _run_security(*, character_id: str, action_id: str, out_dir,
+                  frames: int, fps: int, params: dict | None = None) -> dict:
+    """Audit supplied asset/proof hashes. Never assert commercial rights."""
+    from .studio_rights import audit_assets
+
+    assets = (params or {}).get("assets")
+    return audit_assets(assets, out_dir)
+
+
 def _run_distribution(*, character_id: str, action_id: str, out_dir,
                       frames: int, fps: int, params: dict | None = None) -> dict:
     """Real local packaging only; no upload, no commercial rights assertion."""
@@ -226,8 +235,10 @@ BINDINGS: dict[str, dict] = {
              "reason": "çok sahneli montaj bu hatta bağlanmadı"},
     "finance": {"status": "ACTIVE", "entry": _run_finance, "task_types": ["budget.report"],
                 "engine": "costs.estimate + costs.guard", "reason": ""},
-    "security": {"status": "BLOCKED", "entry": None, "task_types": ["rights.report"],
-                 "engine": "yok", "reason": "lisans/hak kayıt defteri yok"},
+    "security": {"status": "ACTIVE", "entry": _run_security,
+                 "task_types": ["rights.report"],
+                 "engine": "studio_rights.audit_assets (hash-only; release blocked)",
+                 "reason": "Human legal review required; no automatic commercial clearance"},
     "research": {"status": "BLOCKED", "entry": None, "task_types": ["capability.propose"],
                  "engine": "yok", "reason": "yetenek tarama motoru implementasyonu bulunamadı"},
     "data": {"status": "ACTIVE", "entry": _run_data, "task_types": ["analytics.report"],
@@ -381,7 +392,7 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
     record["qa_mission_id"] = qa_submission.get("mission_id")
     video = production.get("video")
     kind = str(production.get("kind") or "")
-    if kind in {"budget", "analytics", "delivery"}:
+    if kind in {"budget", "analytics", "delivery", "rights"}:
         profile = kind
     elif video:
         profile = "single-shot"

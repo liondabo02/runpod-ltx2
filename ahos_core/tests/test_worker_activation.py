@@ -46,7 +46,7 @@ def test_activation_matrix_covers_every_roster_worker():
             assert row["reason"], row["worker_id"]
     active = {row["worker_id"] for row in matrix if row["status"] == "ACTIVE"}
     assert active == {"rig", "animation", "render", "finance", "data", "qa",
-                      "distribution"}
+                      "distribution", "security"}
     assert not [row for row in matrix if row["status"] == "ACTIVE_ENGINE_ONLY"]
     for worker_id in active:
         binding = W.worker_binding(worker_id)
