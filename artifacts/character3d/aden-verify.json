@@ -1,0 +1,237 @@
+{
+  "character_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\aden\\v1",
+  "checks": {
+    "dir_exists": {
+      "ok": true,
+      "value": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\aden\\v1"
+    },
+    "manifest_present": {
+      "ok": true,
+      "value": "ahos.character-model.v1"
+    },
+    "blend_present": {
+      "ok": true,
+      "value": "aden-character-v1.blend"
+    },
+    "glb_present": {
+      "ok": true,
+      "value": "aden-character-v1.glb"
+    },
+    "blend_sha256_match": {
+      "ok": true,
+      "value": {
+        "expected": "288f2c8eb1b717080e8b614c4e60859a822e8f64d00342550416d9cc26c22f3d",
+        "actual": "288f2c8eb1b717080e8b614c4e60859a822e8f64d00342550416d9cc26c22f3d"
+      }
+    },
+    "glb_sha256_match": {
+      "ok": true,
+      "value": {
+        "expected": "dbd4fb5c1e8b0e45fab0093cd58a861fa4bad7cd4f0f8237d9bf3a3651fd25d1",
+        "actual": "dbd4fb5c1e8b0e45fab0093cd58a861fa4bad7cd4f0f8237d9bf3a3651fd25d1"
+      }
+    },
+    "spec_valid": {
+      "ok": false,
+      "value": {
+        "file": "rig-spec-source.json",
+        "bones": 0,
+        "problems": [
+          "SCHEMA_MISMATCH:ahos.character-rig.v2",
+          "BONES_MISSING:root,hips,spine,neck,head,jaw,eye.L,eyelid.L,shoulder.L,upper_arm.L,forearm.L,hand.L,thigh.L,shin.L,foot.L,eye.R,eyelid.R,shoulder.R,upper_arm.R,forearm.R,hand.R,thigh.R,shin.R,foot.R",
+          "SHAPE_KEYS_MISSING:mouth_width_m"
+        ]
+      }
+    },
+    "glb.glb_readable": {
+      "ok": true,
+      "value": 2
+    },
+    "glb.glb_has_bin": {
+      "ok": true,
+      "value": 1274660
+    },
+    "glb.meshes_present": {
+      "ok": true,
+      "value": 60
+    },
+    "glb.vertices_present": {
+      "ok": true,
+      "value": 33073
+    },
+    "glb.skin_present": {
+      "ok": false,
+      "value": 0
+    },
+    "glb.joints_attribute": {
+      "ok": false,
+      "value": 60
+    },
+    "glb.weights_attribute": {
+      "ok": true,
+      "value": 0
+    },
+    "glb.animations_present": {
+      "ok": false,
+      "value": 0
+    },
+    "glb.sha256_match": {
+      "ok": true,
+      "value": "dbd4fb5c1e8b0e45fab0093cd58a861fa4bad7cd4f0f8237d9bf3a3651fd25d1"
+    },
+    "armature_verified": {
+      "ok": false,
+      "value": null
+    },
+    "weighting_verified": {
+      "ok": false,
+      "value": null
+    },
+    "actions_verified": {
+      "ok": false,
+      "value": null
+    },
+    "blend_reopened": {
+      "ok": true,
+      "value": null,
+      "status": "BLOCKED"
+    }
+  },
+  "problems": [
+    "spec_valid",
+    "glb.skin_present",
+    "glb.joints_attribute",
+    "glb.animations_present",
+    "armature_verified",
+    "weighting_verified",
+    "actions_verified"
+  ],
+  "armature_verified": false,
+  "weighting_verified": false,
+  "actions_verified": false,
+  "glb": {
+    "status": "FAIL",
+    "checks": {
+      "glb_readable": {
+        "ok": true,
+        "value": 2
+      },
+      "glb_has_bin": {
+        "ok": true,
+        "value": 1274660
+      },
+      "meshes_present": {
+        "ok": true,
+        "value": 60
+      },
+      "vertices_present": {
+        "ok": true,
+        "value": 33073
+      },
+      "skin_present": {
+        "ok": false,
+        "value": 0
+      },
+      "joints_attribute": {
+        "ok": false,
+        "value": 60
+      },
+      "weights_attribute": {
+        "ok": true,
+        "value": 0
+      },
+      "animations_present": {
+        "ok": false,
+        "value": 0
+      },
+      "sha256_match": {
+        "ok": true,
+        "value": "dbd4fb5c1e8b0e45fab0093cd58a861fa4bad7cd4f0f8237d9bf3a3651fd25d1"
+      }
+    },
+    "problems": [
+      "skin_present",
+      "joints_attribute",
+      "animations_present"
+    ],
+    "facts": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\aden\\v1\\aden-character-v1.glb",
+      "sha256": "dbd4fb5c1e8b0e45fab0093cd58a861fa4bad7cd4f0f8237d9bf3a3651fd25d1",
+      "bytes": 1327932,
+      "glb_version": 2,
+      "generator": "Khronos glTF Blender I/O v4.5.51",
+      "nodes": 60,
+      "meshes": 60,
+      "materials": 13,
+      "skins": 0,
+      "animations": 0,
+      "primitives": 60,
+      "vertices": 33073,
+      "attributes": [
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ],
+      "unweighted_vertices": 0,
+      "not_normalized_vertices": 0,
+      "out_of_range_joint_refs": 0,
+      "animation_names": [],
+      "joint_names_len": 0
+    }
+  },
+  "spec": {
+    "ok": false,
+    "problems": [
+      "SCHEMA_MISMATCH:ahos.character-rig.v2",
+      "BONES_MISSING:root,hips,spine,neck,head,jaw,eye.L,eyelid.L,shoulder.L,upper_arm.L,forearm.L,hand.L,thigh.L,shin.L,foot.L,eye.R,eyelid.R,shoulder.R,upper_arm.R,forearm.R,hand.R,thigh.R,shin.R,foot.R",
+      "SHAPE_KEYS_MISSING:mouth_width_m"
+    ],
+    "bones": 0,
+    "required_bones": 24,
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "brow_up",
+      "mouth_open",
+      "smile"
+    ],
+    "actions": [
+      "blink_smile",
+      "idle_wave",
+      "walk_cycle"
+    ],
+    "schema": "ahos.character-rig.v2",
+    "units": null,
+    "file": "rig-spec-source.json"
+  },
+  "blender": {
+    "status": "BLOCKED",
+    "reason": "BLENDER_NOT_FOUND",
+    "blender": null,
+    "returncode": null,
+    "searched": [
+      "env:AHOS_BLENDER=<unset>",
+      "env:BLENDER=<unset>",
+      "PATH:which(blender)=<none>",
+      "glob:C:\\Program Files\\Blender Foundation\\Blender*\\blender.exe",
+      "glob:C:\\Program Files\\Blender*\\blender.exe",
+      "glob:C:\\Program Files (x86)\\Blender Foundation\\Blender*\\blender.exe",
+      "glob:C:\\blender*\\blender.exe",
+      "glob:C:\\tools\\blender*\\blender.exe",
+      "glob:C:\\Users\\esmak\\scoop\\apps\\blender\\current\\blender.exe",
+      "glob:C:\\Users\\esmak\\AppData\\Local\\Programs\\Blender*\\blender.exe"
+    ]
+  },
+  "manifest": {
+    "schema": "ahos.character-model.v1",
+    "rig_status": "NOT_STARTED",
+    "identity_status": "PENDING_IDENTITY_REVIEW",
+    "source_sha256": "7c26afc668a9e9e352918ed618a1ae3b20da7b9e08e76a395a7e4c4ba2c14b7e"
+  },
+  "hashes": {
+    "blend": "288f2c8eb1b717080e8b614c4e60859a822e8f64d00342550416d9cc26c22f3d",
+    "glb": "dbd4fb5c1e8b0e45fab0093cd58a861fa4bad7cd4f0f8237d9bf3a3651fd25d1"
+  },
+  "status": "FAIL"
+}

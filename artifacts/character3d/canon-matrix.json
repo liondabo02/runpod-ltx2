@@ -1,0 +1,280 @@
+{
+  "rows": [
+    {
+      "index": 1,
+      "character_id": "aden",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\01_aden.png",
+      "reference_sha256": "7c26afc668a9e9e352918ed618a1ae3b20da7b9e08e76a395a7e4c4ba2c14b7e",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\aden\\v1",
+      "status": "PARTIAL",
+      "reasons": [
+        "spec_valid",
+        "glb.skin_present",
+        "glb.joints_attribute",
+        "glb.animations_present",
+        "armature_verified",
+        "weighting_verified",
+        "actions_verified"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": 0,
+      "glb_sha256_match": true,
+      "verify_status": "FAIL"
+    },
+    {
+      "index": 2,
+      "character_id": "kaan",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\02_kaan.png",
+      "reference_sha256": "d6b4ca5190c8bd007416fb270fa45da7186ae34841e0a13c9b12b05cbafe6318",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\kaan\\v1",
+      "status": "PARTIAL",
+      "reasons": [
+        "manifest_present",
+        "blend_sha256_match",
+        "glb_sha256_match",
+        "glb.skin_present",
+        "glb.joints_attribute",
+        "glb.animations_present",
+        "armature_verified",
+        "weighting_verified"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": 24,
+      "glb_sha256_match": false,
+      "verify_status": "FAIL"
+    },
+    {
+      "index": 3,
+      "character_id": "esra",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\03_esra.png",
+      "reference_sha256": "d7c01050f2670989d7a869cb7942c51265f5fbf71b0d201f4c3a25b3615eb98e",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\esra\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 4,
+      "character_id": "ahmet",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\04_ahmet.png",
+      "reference_sha256": "09d62dcd86d473b3281ef39f7585745aa2da41537765b63becede3b1b819aa65",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\ahmet\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 5,
+      "character_id": "esma",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\05_esma.png",
+      "reference_sha256": "8d0ab1f19b5f5ab688eed62bc77bba8eef86dc243d6313774386fb6762c33b9b",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\esma\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 6,
+      "character_id": "harun",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\06_harun.png",
+      "reference_sha256": "08f0eadeea76663c7a953d612898d5eae3f227da0f8b4b37a4c330b60c9096ff",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\harun\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 7,
+      "character_id": "veysel",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\07_veysel.png",
+      "reference_sha256": "cc177bb3d491931e1e748be1f864bc3bd2f07d968d3f708fbec7447c18d3e4a1",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\veysel\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 8,
+      "character_id": "oznur",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\08_oznur.png",
+      "reference_sha256": "838779a23b61249ab98700d328047f2f6755488ad5a84b89ed53ae74ef770b6d",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\oznur\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 9,
+      "character_id": "salih",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\09_salih.png",
+      "reference_sha256": "52c71a82380c11e6475e659812a31a75fd901f49ca86bc87cdf79db480f60926",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\salih\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 10,
+      "character_id": "medine",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\10_medine.png",
+      "reference_sha256": "7600e2c813030bd096ea753754dffd6af038afaa2145c36e057112eb581d4c72",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\medine\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 11,
+      "character_id": "davut",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\11_davut.png",
+      "reference_sha256": "ad76352aff8d78a1b3b7592b1c7bf0c0d9f2f2382adf923b87d409e9ebd65481",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\davut\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 12,
+      "character_id": "fatos",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\12_fatos.png",
+      "reference_sha256": "0f51de9eaad04c74301b8357a0bee13ab3a019f13b10aee8b86f72a6ecab2576",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\fatos\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 13,
+      "character_id": "emos",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\13_emos.png",
+      "reference_sha256": "9c43485766da553e7740819cda04d420f2bad0d2c983bd754248eb6a8e8529e1",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\emos\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 14,
+      "character_id": "berzan",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\14_berzan.png",
+      "reference_sha256": "948525013ea77d19a00f36d946943c6e702dfbaa8d5247a4c9f91f33d23b3ddd",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\berzan\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 15,
+      "character_id": "aras",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\15_aras.png",
+      "reference_sha256": "4a9e93d4932c28957d05444b422742c28bbfee5d809b12f550d052b2c07469e2",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\aras\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    },
+    {
+      "index": 16,
+      "character_id": "ramin",
+      "reference": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\reference\\owner_accepted_roster_v1\\characters\\16_ramin.png",
+      "reference_sha256": "998859b541e3b3f6739bfe982394139c9f9560ba0d4a6fa73e15f14141af9aec",
+      "asset_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\ramin\\v1",
+      "status": "BLOCKED",
+      "reasons": [
+        "ASSET_DIR_MISSING"
+      ],
+      "armature": false,
+      "weighting": false,
+      "actions": false,
+      "spec_bones": null,
+      "glb_sha256_match": false
+    }
+  ],
+  "summary": {
+    "READY": 0,
+    "PARTIAL": 2,
+    "BLOCKED": 14
+  }
+}

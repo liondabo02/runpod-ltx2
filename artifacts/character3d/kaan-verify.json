@@ -1,0 +1,223 @@
+{
+  "character_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\kaan\\v1",
+  "checks": {
+    "dir_exists": {
+      "ok": true,
+      "value": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\kaan\\v1"
+    },
+    "manifest_present": {
+      "ok": false,
+      "value": null
+    },
+    "blend_present": {
+      "ok": true,
+      "value": "kaan-character-v1.blend"
+    },
+    "glb_present": {
+      "ok": true,
+      "value": "kaan-character-v1.glb"
+    },
+    "blend_sha256_match": {
+      "ok": false,
+      "value": {
+        "expected": null,
+        "actual": "fd8af1792c1df68f8cbb9cccea237aac1456e778ec2dd1f052a53a635341ebfc"
+      }
+    },
+    "glb_sha256_match": {
+      "ok": false,
+      "value": {
+        "expected": null,
+        "actual": "3c742857420a9f73959ad8fedb20c301f800be935ff0d3ea88e38f4cc9508bc1"
+      }
+    },
+    "spec_valid": {
+      "ok": true,
+      "value": {
+        "file": "rig-spec.json",
+        "bones": 24,
+        "problems": []
+      }
+    },
+    "glb.glb_readable": {
+      "ok": true,
+      "value": 2
+    },
+    "glb.glb_has_bin": {
+      "ok": true,
+      "value": 757288
+    },
+    "glb.meshes_present": {
+      "ok": true,
+      "value": 49
+    },
+    "glb.vertices_present": {
+      "ok": true,
+      "value": 21968
+    },
+    "glb.skin_present": {
+      "ok": false,
+      "value": 0
+    },
+    "glb.joints_attribute": {
+      "ok": false,
+      "value": 49
+    },
+    "glb.weights_attribute": {
+      "ok": true,
+      "value": 0
+    },
+    "glb.animations_present": {
+      "ok": false,
+      "value": 0
+    },
+    "armature_verified": {
+      "ok": false,
+      "value": null
+    },
+    "weighting_verified": {
+      "ok": false,
+      "value": null
+    },
+    "actions_verified": {
+      "ok": false,
+      "value": null
+    },
+    "blend_reopened": {
+      "ok": true,
+      "value": null,
+      "status": "BLOCKED"
+    }
+  },
+  "problems": [
+    "manifest_present",
+    "blend_sha256_match",
+    "glb_sha256_match",
+    "glb.skin_present",
+    "glb.joints_attribute",
+    "glb.animations_present",
+    "armature_verified",
+    "weighting_verified",
+    "actions_verified"
+  ],
+  "armature_verified": false,
+  "weighting_verified": false,
+  "actions_verified": false,
+  "glb": {
+    "status": "FAIL",
+    "checks": {
+      "glb_readable": {
+        "ok": true,
+        "value": 2
+      },
+      "glb_has_bin": {
+        "ok": true,
+        "value": 757288
+      },
+      "meshes_present": {
+        "ok": true,
+        "value": 49
+      },
+      "vertices_present": {
+        "ok": true,
+        "value": 21968
+      },
+      "skin_present": {
+        "ok": false,
+        "value": 0
+      },
+      "joints_attribute": {
+        "ok": false,
+        "value": 49
+      },
+      "weights_attribute": {
+        "ok": true,
+        "value": 0
+      },
+      "animations_present": {
+        "ok": false,
+        "value": 0
+      }
+    },
+    "problems": [
+      "skin_present",
+      "joints_attribute",
+      "animations_present"
+    ],
+    "facts": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-CHARACTER-3D\\studio\\assets\\character-library\\kaan\\v1\\kaan-character-v1.glb",
+      "sha256": "3c742857420a9f73959ad8fedb20c301f800be935ff0d3ea88e38f4cc9508bc1",
+      "bytes": 802880,
+      "glb_version": 2,
+      "generator": "Khronos glTF Blender I/O v4.5.51",
+      "nodes": 49,
+      "meshes": 49,
+      "materials": 14,
+      "skins": 0,
+      "animations": 0,
+      "primitives": 49,
+      "vertices": 21968,
+      "attributes": [
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ],
+      "unweighted_vertices": 0,
+      "not_normalized_vertices": 0,
+      "out_of_range_joint_refs": 0,
+      "animation_names": [],
+      "joint_names_len": 0
+    }
+  },
+  "spec": {
+    "ok": true,
+    "problems": [],
+    "bones": 24,
+    "required_bones": 24,
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "mouth_open",
+      "mouth_width_m",
+      "smile"
+    ],
+    "actions": [
+      "blink_smile",
+      "idle_wave",
+      "walk_cycle"
+    ],
+    "schema": "ahos.character-rig-spec.v1",
+    "units": "meters",
+    "file": "rig-spec.json"
+  },
+  "blender": {
+    "status": "BLOCKED",
+    "reason": "BLENDER_NOT_FOUND",
+    "blender": null,
+    "returncode": null,
+    "searched": [
+      "env:AHOS_BLENDER=<unset>",
+      "env:BLENDER=<unset>",
+      "PATH:which(blender)=<none>",
+      "glob:C:\\Program Files\\Blender Foundation\\Blender*\\blender.exe",
+      "glob:C:\\Program Files\\Blender*\\blender.exe",
+      "glob:C:\\Program Files (x86)\\Blender Foundation\\Blender*\\blender.exe",
+      "glob:C:\\blender*\\blender.exe",
+      "glob:C:\\tools\\blender*\\blender.exe",
+      "glob:C:\\Users\\esmak\\scoop\\apps\\blender\\current\\blender.exe",
+      "glob:C:\\Users\\esmak\\AppData\\Local\\Programs\\Blender*\\blender.exe"
+    ]
+  },
+  "manifest": {
+    "schema": null,
+    "rig_status": null,
+    "identity_status": null,
+    "source_sha256": null
+  },
+  "hashes": {
+    "blend": "fd8af1792c1df68f8cbb9cccea237aac1456e778ec2dd1f052a53a635341ebfc",
+    "glb": "3c742857420a9f73959ad8fedb20c301f800be935ff0d3ea88e38f4cc9508bc1"
+  },
+  "status": "FAIL"
+}
