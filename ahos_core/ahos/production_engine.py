@@ -355,27 +355,54 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     if not pipeline.is_file():
         store.mark("render", "BLOCKED", reason="PIPELINE_MISSING")
         return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
-    import os
-
-    if os.environ.get("AHOS_ALLOW_OVERWRITE") != "1":
-        store.mark("render", "BLOCKED",
-                   reason="PIPELINE_OUTPUT_NOT_PARAMETERIZED",
-                   note="pipeline_p4 sabit artifacts/scene-p4 dizinine yazar; "
-                        "üzerine yazmamak için AHOS_ALLOW_OVERWRITE=1 gerekir")
-        return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
-    store.mark("render", "RUNNING")
-    proc = subprocess.run([sys.executable, str(pipeline), str(store.root / "render-out")],
+    scene_dir = store.root / "scene"
+    scene_dir.mkdir(parents=True, exist_ok=True)
+    store.mark("render", "RUNNING", out_dir=str(scene_dir))
+    proc = subprocess.run([sys.executable, str(pipeline), str(scene_dir)],
                           capture_output=True, text=True, timeout=3600)
+    log_path = store.root / "logs" / "render.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""),
+                        encoding="utf-8")
     if proc.returncode != 0:
         store.mark("render", "FAILED", returncode=proc.returncode,
-                   stderr=proc.stderr[-500:])
+                   stderr=(proc.stderr or "")[-500:])
         return {"run_id": store.run_id, "status": "FAILED", "stage": "render",
                 "returncode": proc.returncode}
-    store.mark("render", "COMPLETED")
-    store.mark("edit", "COMPLETED", note="render hattı kendi montajını yapar")
-    store.mark("qa", "PARTIAL", note="qa_p5 ile ayrıca ölçülmeli")
-    store.mark("evidence", "PARTIAL", note="EVIDENCE-P5 güncellenmeli")
-    return {"run_id": store.run_id, "status": "PARTIAL",
+    video = scene_dir / "scene-p4.mp4"
+    if not video.is_file():
+        store.mark("render", "FAILED", reason="VIDEO_MISSING")
+        return {"run_id": store.run_id, "status": "FAILED", "stage": "render"}
+    store.mark("render", "COMPLETED", video=str(video))
+    store.artifact("video", video)
+    store.mark("edit", "COMPLETED", note="pipeline kendi montajını yapar")
+
+    qa = {"status": "UNVERIFIED"}
+    qa_script = REPO / "tools" / "scene3d" / "qa_p5.py"
+    if qa_script.is_file():
+        qa_run = subprocess.run(
+            [sys.executable, "-c",
+             "import json,sys;sys.path.insert(0, r'%s');import qa_p5 as Q;"
+             "print(json.dumps(Q.run(r'%s'), ensure_ascii=False))"
+             % (qa_script.parent, scene_dir)],
+            capture_output=True, text=True, timeout=1800)
+        if qa_run.returncode == 0 and qa_run.stdout.strip():
+            try:
+                qa = json.loads(qa_run.stdout.strip().splitlines()[-1])
+            except ValueError:
+                qa = {"status": "UNVERIFIED", "error": "QA_OUTPUT_INVALID"}
+    evidence = {"run_id": store.run_id, "video": str(video),
+                "qa": qa, "stages": store.load()["stages"]}
+    evidence_path = store.root / "evidence" / "evidence.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2),
+                             encoding="utf-8")
+    store.artifact("evidence", evidence_path)
+    store.mark("qa", "COMPLETED", qa_status=qa.get("status", "UNVERIFIED"))
+    store.mark("evidence", "COMPLETED", path=str(evidence_path))
+    status = "PARTIAL" if qa.get("status") in {"FAIL", "UNVERIFIED", None} else "COMPLETED"
+    return {"run_id": store.run_id, "status": status, "video": str(video),
+            "evidence": str(evidence_path), "qa": qa.get("status"),
             "stages": store.load()["stages"]}
 
 

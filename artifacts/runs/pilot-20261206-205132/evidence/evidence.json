@@ -1,0 +1,145 @@
+{
+  "run_id": "pilot-20261206-205132",
+  "video": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\scene\\scene-p4.mp4",
+  "qa": {
+    "run_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\scene",
+    "fps": 24,
+    "characters": {
+      "aden": {
+        "shot": 2,
+        "lipsync": {
+          "status": "PASS",
+          "problems": [],
+          "lip_sync_correlation": 0.842,
+          "best_lag_r": 0.822,
+          "audio_visual_offset_ms": 0.0,
+          "lag_frames": 0,
+          "mouth_aperture_mean": 0.24634,
+          "mouth_aperture_p95": 0.29412,
+          "mouth_aperture_std_speech": 0.02982,
+          "static_mouth": false,
+          "mouth_activity_during_silence": 0.067,
+          "missing_mouth_detection_frames": 0,
+          "speech_frames": 48,
+          "frames": 192
+        },
+        "feet": {
+          "status": "PASS",
+          "problems": [],
+          "contact_frames": 742,
+          "contact_duration_s": 30.917,
+          "foot_sliding_world_units": 0.1723,
+          "foot_sliding_per_second": 0.0056,
+          "root_motion_consistency": 0.0768,
+          "ground_penetration": 0.0,
+          "per_foot": {
+            "foot.L": {
+              "contact_frames": 371,
+              "sliding_world_units": 0.0863,
+              "sliding_per_second": 0.0056,
+              "ground_z": 0.0447
+            },
+            "foot.R": {
+              "contact_frames": 371,
+              "sliding_world_units": 0.086,
+              "sliding_per_second": 0.0056,
+              "ground_z": 0.0447
+            }
+          },
+          "frames": 384,
+          "ground_contact_confidence": 0.966
+        }
+      },
+      "kaan": {
+        "shot": 1,
+        "lipsync": {
+          "status": "FAIL",
+          "problems": [
+            "AV_OFFSET_EXCEEDED",
+            "LOW_CORRELATION"
+          ],
+          "lip_sync_correlation": -0.779,
+          "best_lag_r": -0.184,
+          "audio_visual_offset_ms": -500.0,
+          "lag_frames": -12,
+          "mouth_aperture_mean": 0.02725,
+          "mouth_aperture_p95": 0.04977,
+          "mouth_aperture_std_speech": 0.01529,
+          "static_mouth": false,
+          "mouth_activity_during_silence": 0.218,
+          "missing_mouth_detection_frames": 0,
+          "speech_frames": 60,
+          "frames": 192
+        },
+        "feet": {
+          "status": "PASS",
+          "problems": [],
+          "contact_frames": 768,
+          "contact_duration_s": 32.0,
+          "foot_sliding_world_units": 0.2974,
+          "foot_sliding_per_second": 0.0093,
+          "root_motion_consistency": 0.0582,
+          "ground_penetration": 0.0,
+          "per_foot": {
+            "foot.L": {
+              "contact_frames": 384,
+              "sliding_world_units": 0.1858,
+              "sliding_per_second": 0.0116,
+              "ground_z": 0.0294
+            },
+            "foot.R": {
+              "contact_frames": 384,
+              "sliding_world_units": 0.1116,
+              "sliding_per_second": 0.007,
+              "ground_z": 0.0294
+            }
+          },
+          "frames": 384,
+          "ground_contact_confidence": 1.0
+        }
+      }
+    },
+    "status": "FAIL"
+  },
+  "stages": {
+    "script": {
+      "lines": 2,
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:51:33.151665+00:00"
+    },
+    "shotlist": {
+      "shots": 5,
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:51:33.163329+00:00"
+    },
+    "acting": {
+      "gestures": 2,
+      "expressions": 2,
+      "gaze": 3,
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:51:33.166875+00:00"
+    },
+    "audio": {
+      "status": "PENDING"
+    },
+    "lipsync": {
+      "status": "PENDING"
+    },
+    "render": {
+      "video": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\scene\\scene-p4.mp4",
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:52:24.718285+00:00"
+    },
+    "edit": {
+      "note": "pipeline kendi montajını yapar",
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:52:24.719668+00:00"
+    },
+    "qa": {
+      "status": "PENDING"
+    },
+    "evidence": {
+      "status": "PENDING"
+    }
+  }
+}

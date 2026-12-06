@@ -91,11 +91,18 @@ def test_pipeline_plan_writes_script_and_shotlist(tmp_path):
     assert state["artifacts"]["script"]["sha256"]
 
 
-def test_render_is_blocked_without_explicit_overwrite(tmp_path, monkeypatch):
-    monkeypatch.delenv("AHOS_ALLOW_OVERWRITE", raising=False)
-    result = PE.run_pipeline("pilot", ["aden", "kaan"], render=True, root=tmp_path)
-    assert result["status"] == "BLOCKED"
-    assert result["stage"] == "render"
+def test_run_ids_are_isolated(tmp_path):
+    """İki farklı run birbirinin dosyalarını değiştirmemeli (izole çıktı)."""
+    first = PE.run_pipeline("pilot", ["aden", "kaan"], root=tmp_path, run_id="run-a")
+    second = PE.run_pipeline("pilot", ["aden", "kaan"], root=tmp_path, run_id="run-b")
+    assert first["run_id"] == "run-a" and second["run_id"] == "run-b"
+    a_dir = tmp_path / "run-a"
+    b_dir = tmp_path / "run-b"
+    assert (a_dir / "script.json").is_file() and (b_dir / "script.json").is_file()
+    a_state = json.loads((a_dir / "run.json").read_text(encoding="utf-8"))
+    b_state = json.loads((b_dir / "run.json").read_text(encoding="utf-8"))
+    assert a_state["run_id"] == "run-a" and b_state["run_id"] == "run-b"
+    assert a_dir.resolve() != b_dir.resolve()
 
 
 def test_cli_returns_zero_for_plan(tmp_path):

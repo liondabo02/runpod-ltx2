@@ -1,0 +1,71 @@
+{
+  "run_id": "pilot-20261206-205132",
+  "created_at": "2026-12-06T19:51:33.148336+00:00",
+  "stages": {
+    "script": {
+      "lines": 2,
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:51:33.151665+00:00"
+    },
+    "shotlist": {
+      "shots": 5,
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:51:33.163329+00:00"
+    },
+    "acting": {
+      "gestures": 2,
+      "expressions": 2,
+      "gaze": 3,
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:51:33.166875+00:00"
+    },
+    "audio": {
+      "status": "PENDING"
+    },
+    "lipsync": {
+      "status": "PENDING"
+    },
+    "render": {
+      "video": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\scene\\scene-p4.mp4",
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:52:24.718285+00:00"
+    },
+    "edit": {
+      "note": "pipeline kendi montajını yapar",
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:52:24.719668+00:00"
+    },
+    "qa": {
+      "qa_status": "FAIL",
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:52:27.772773+00:00"
+    },
+    "evidence": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\evidence\\evidence.json",
+      "status": "COMPLETED",
+      "at": "2026-12-06T19:52:27.772773+00:00"
+    }
+  },
+  "artifacts": {
+    "script": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\script.json",
+      "sha256": "fe0cccb6d39ef46132a11f99632f8ff31d614ef144094b4fba6fe23a696c012a",
+      "bytes": 1851
+    },
+    "shotlist": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\shotlist.json",
+      "sha256": "0dcdddfff9654cae1540f15da17be444cc9437c393d93ff9bceb757656956c77",
+      "bytes": 1572
+    },
+    "video": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\scene\\scene-p4.mp4",
+      "sha256": "c13ad55445efe030cdf8403e3c77ba5f6bcb1c8dd84cc7b94b0bf885324476cc",
+      "bytes": 237043
+    },
+    "evidence": {
+      "path": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\runs\\pilot-20261206-205132\\evidence\\evidence.json",
+      "sha256": "8cc60fe4a9f307d444b872c666e2e1e1a4c0d6df03340b3a9e0139f6b380a36e",
+      "bytes": 4383
+    }
+  }
+}

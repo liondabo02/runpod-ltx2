@@ -20,13 +20,46 @@ REPO = Path(__file__).resolve().parents[2]
 ART = Path(r"C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d")
 ADEN = ART / "aden-rig" / "built" / "aden-rigged.blend"
 KAAN = ART / "kaan-rig" / "built" / "kaan-rigged.blend"
-OUT = REPO / "artifacts" / "scene-p4"
+
+# Çıktı izolasyonu: CLI argümanı verilirse oraya yaz (artifacts/runs/<run_id>).
+_cli_out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
+OUT = _cli_out if _cli_out is not None else REPO / "artifacts" / "scene-p4"
 BLENDER = Path(r"C:\actions-runner\_work\blender-4.5.16-windows-x64\blender.exe")
 SCENE_SCRIPT = REPO / "tools" / "scene3d" / "build_two_shot.py"
 PY = sys.executable
 
 FPS = 24
 DURATION = 16.0
+
+
+def character_blends() -> dict[str, Path]:
+    """AHOS_CHARACTER_BLENDS="id=path,id=path" ile yeni ID'ler kodsuz bağlanır."""
+    spec = os.environ.get("AHOS_CHARACTER_BLENDS", "").strip()
+    if spec:
+        rows: dict[str, Path] = {}
+        for part in spec.split(","):
+            character_id, _, path = part.partition("=")
+            candidate = Path(path.strip())
+            if character_id.strip() and candidate.is_file():
+                rows[character_id.strip()] = candidate
+        if len(rows) >= 2:
+            return rows
+    return {"aden": ADEN, "kaan": KAAN}
+
+
+def dialogue_lines() -> dict:
+    """İlk iki karakter için replikler; ses kimliği karakter sırasına göre atanır."""
+    ids = list(character_blends())
+    voices = {"first": "tr-TR-EmelNeural", "second": "tr-TR-AhmetNeural"}
+    return {
+        ids[1]: {"text": "Aden, buraya gel! Işıklar hâlâ yanıyor.",
+                 "voice": voices["second"], "start": 1.0},
+        ids[0]: {"text": "Geliyorum! Bu lunapark hiç kapanmamış.",
+                 "voice": voices["first"], "start": 9.0},
+    }
+
+
+LINES = dialogue_lines()
 LINES = {
     "kaan": {"text": "Aden, buraya gel! Işıklar hâlâ yanıyor.",
              "voice": "tr-TR-AhmetNeural", "start": 1.0},
@@ -129,18 +162,22 @@ def cue_document(rows: dict) -> dict:
     return document
 
 
-def render_scene() -> dict:
+def render_scene(blends: dict | None = None) -> dict:
+    blends = blends or character_blends()
+    ids = list(blends)
+    first, second = blends[ids[0]], blends[ids[1]]
     log = OUT / "render.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w", encoding="utf-8") as handle:
         proc = subprocess.run(
-            [str(BLENDER), "-b", str(ADEN), "--factory-startup", "--python",
-             str(SCENE_SCRIPT), "--", str(KAAN), str(OUT / "cues.json"),
+            [str(BLENDER), "-b", str(first), "--factory-startup", "--python",
+             str(SCENE_SCRIPT), "--", str(second), str(OUT / "cues.json"),
              str(OUT / "render")],
             stdout=handle, stderr=subprocess.STDOUT, text=True, timeout=1800)
     text = log.read_text(encoding="utf-8", errors="replace")
     if "SCENE_OK" not in text:
         raise SystemExit("SCENE_FAILED:" + text[-400:])
-    return {"returncode": proc.returncode,
+    return {"returncode": proc.returncode, "blends": {k: str(v) for k, v in blends.items()},
             "line": next((row for row in text.splitlines() if "SCENE_OK" in row), "")}
 
 
@@ -282,13 +319,14 @@ def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    for path in (ADEN, KAAN):
+    blends = character_blends()
+    for character_id, path in blends.items():
         if not path.is_file():
-            raise SystemExit(f"ASSET_MISSING:{path}")
+            raise SystemExit(f"ASSET_MISSING:{character_id}:{path}")
     rows = tts_lines()
     mix = build_mix(rows)
     cues = cue_document(rows)
-    scene = render_scene()
+    scene = render_scene(blends)
     frames = frame_files()
     if len(frames) < FPS * 15:
         raise SystemExit(f"FRAMES_TOO_FEW:{len(frames)}")
