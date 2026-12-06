@@ -145,8 +145,14 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
         shots=json.loads((root/'shots/shots.json').read_text(encoding='utf-8'))['shots']
         references=[root/'art'/shot['visual_asset'] for shot in shots]
         if engine=='universal':
-            # Yapılandırmayla açılan Universal Studio motoru (varsayılan: comfy, eski davranış).
+            # Konuşmalar ve viseme'ler voice aşamasının GERÇEK WAV'ına dayanır.
+            # Çok konuşmacılı sahneler ilk konuşmacıya sessizce indirgenmez.
             from .studio_executor import TalkingSceneBackend
+            from .studio_voice_binding import bind_voice_to_shots
+            story=json.loads((root/'story/story.json').read_text(encoding='utf-8'))
+            voice_manifest=json.loads((root/'voice/voices.json').read_text(encoding='utf-8'))
+            shots=bind_voice_to_shots(story=story,shots=shots,
+                voices=voice_manifest['voices'],voice_dir=root/'voice',production_id=ident)
             backend=visual_backend or TalkingSceneBackend(config.get('talking',{}))
             output=backend.produce('video',json.dumps(shots,ensure_ascii=False),folder/'render-job',check,references=references)
         else:
