@@ -48,7 +48,12 @@ for obj in bpy.data.objects:
         obj.hide_render = True
         obj.hide_viewport = True
 
-action = next((a for a in bpy.data.actions if a.name.startswith("idle_wave")), None)
+action = None
+mode = argv[4] if len(argv) > 4 else "idle_wave"
+for candidate in bpy.data.actions:
+    if candidate.name.startswith(mode):
+        action = candidate
+        break
 if action:
     arm.animation_data_create()
     arm.animation_data.action = action
@@ -103,12 +108,17 @@ if bg:
     bg.inputs[0].default_value = (0.92, 0.93, 0.96, 1.0)
 
 centre = Vector((0.0, 0.0, 0.0))
+head_size = 0.2
 if head_obj is not None:
     points = [head_obj.matrix_world @ Vector(corner) for corner in head_obj.bound_box]
     centre = sum(points, Vector()) / len(points)
+    head_size = max((max(p[i] for p in points) - min(p[i] for p in points))
+                    for i in range(3))
+# Kadraj garantisi: kafa boyutundan mesafe türet (bbox kadraj dışına taşmasın).
+distance = max(0.55, head_size * 3.4)
 camera = bpy.data.objects.new("QA_CAM", bpy.data.cameras.new("QA_CAM"))
-camera.data.lens = 85
-camera.location = (centre.x, centre.y - 0.62, centre.z - 0.03)
+camera.data.lens = 50
+camera.location = (centre.x, centre.y - distance, centre.z)
 look = centre - camera.location
 camera.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
 scene.collection.objects.link(camera)

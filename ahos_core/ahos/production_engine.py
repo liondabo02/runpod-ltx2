@@ -1,0 +1,405 @@
+"""AHOS Production Engine çekirdeği: sözleşmeler + yönetmen + checkpoint + CLI.
+
+Yeni kuyruk kurmaz; tek komutla pilot planı üretir, aşamaları checkpoint'ler ve
+istenirse mevcut render hattını (tools/scene3d/pipeline_p4.py) çağırır.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+RUNS = REPO / "artifacts" / "runs"
+STAGES = ("script", "shotlist", "acting", "audio", "lipsync", "render", "edit", "qa", "evidence")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@dataclass(frozen=True)
+class EmotionState:
+    name: str
+    valence: float
+    arousal: float
+    intensity: float = 0.6
+
+    def validate(self) -> list[str]:
+        problems = []
+        if not self.name.strip():
+            problems.append("EMOTION_NAME_EMPTY")
+        if not -1.0 <= self.valence <= 1.0:
+            problems.append(f"VALENCE_RANGE:{self.valence}")
+        if not 0.0 <= self.arousal <= 1.0:
+            problems.append(f"AROUSAL_RANGE:{self.arousal}")
+        if not 0.0 <= self.intensity <= 1.0:
+            problems.append(f"INTENSITY_RANGE:{self.intensity}")
+        return problems
+
+
+@dataclass(frozen=True)
+class GestureCue:
+    at_s: float
+    kind: str
+    duration_s: float = 0.8
+    amplitude: float = 1.0
+
+    def validate(self) -> list[str]:
+        problems = []
+        if self.at_s < 0:
+            problems.append("GESTURE_NEGATIVE_TIME")
+        if self.kind not in {"wave", "point", "nod", "shrug", "step", "reach"}:
+            problems.append(f"GESTURE_UNKNOWN:{self.kind}")
+        if self.duration_s <= 0:
+            problems.append("GESTURE_DURATION_INVALID")
+        return problems
+
+
+@dataclass(frozen=True)
+class GazeCue:
+    at_s: float
+    target: str
+    hold_s: float = 1.0
+
+    def validate(self) -> list[str]:
+        return ["GAZE_NEGATIVE_TIME"] if self.at_s < 0 else (
+            ["GAZE_TARGET_EMPTY"] if not self.target.strip() else [])
+
+
+@dataclass(frozen=True)
+class ExpressionCue:
+    at_s: float
+    shape_keys: dict
+    duration_s: float = 0.6
+
+    def validate(self) -> list[str]:
+        problems = []
+        allowed = {"blink.L", "blink.R", "smile", "mouth_open", "brow_up"}
+        for name, value in self.shape_keys.items():
+            if name not in allowed:
+                problems.append(f"EXPRESSION_KEY_UNKNOWN:{name}")
+            if not 0.0 <= float(value) <= 1.0:
+                problems.append(f"EXPRESSION_VALUE_RANGE:{name}")
+        if self.at_s < 0:
+            problems.append("EXPRESSION_NEGATIVE_TIME")
+        return problems
+
+
+@dataclass(frozen=True)
+class DialogueLine:
+    speaker: str
+    text: str
+    at_s: float
+    emotion: EmotionState
+    words_per_second: float = 2.6
+
+    def duration(self) -> float:
+        return round(max(1.0, len(self.text.split()) / max(0.5, self.words_per_second)), 2)
+
+    def validate(self) -> list[str]:
+        problems = list(self.emotion.validate())
+        if not self.speaker.strip():
+            problems.append("DIALOGUE_SPEAKER_EMPTY")
+        if len(self.text.split()) < 2:
+            problems.append("DIALOGUE_TOO_SHORT")
+        if self.at_s < 0:
+            problems.append("DIALOGUE_NEGATIVE_TIME")
+        return problems
+
+
+@dataclass(frozen=True)
+class CharacterState:
+    character_id: str
+    emotion: EmotionState
+    gestures: tuple[GestureCue, ...] = ()
+    gaze: tuple[GazeCue, ...] = ()
+    expressions: tuple[ExpressionCue, ...] = ()
+    outfit: str = "canonical"
+
+    def validate(self) -> list[str]:
+        problems = [f"{self.character_id}:{p}" for p in self.emotion.validate()]
+        for cue in self.gestures:
+            problems += [f"{self.character_id}:{p}" for p in cue.validate()]
+        for cue in self.gaze:
+            problems += [f"{self.character_id}:{p}" for p in cue.validate()]
+        for cue in self.expressions:
+            problems += [f"{self.character_id}:{p}" for p in cue.validate()]
+        if not self.character_id.strip():
+            problems.append("CHARACTER_ID_EMPTY")
+        return problems
+
+
+@dataclass(frozen=True)
+class ActingPlan:
+    characters: tuple[CharacterState, ...]
+    dialogue: tuple[DialogueLine, ...]
+
+    def validate(self) -> dict:
+        problems: list[str] = []
+        ids = [row.character_id for row in self.characters]
+        if len(set(ids)) != len(ids):
+            problems.append("DUPLICATE_CHARACTER")
+        speakers = {row.speaker for row in self.dialogue}
+        for speaker in speakers:
+            if speaker not in ids:
+                problems.append(f"SPEAKER_NOT_IN_CAST:{speaker}")
+        for line in self.dialogue:
+            problems.extend(line.validate())
+        for state in self.characters:
+            problems.extend(state.validate())
+        return {"ok": not problems, "problems": problems,
+                "total_s": round(sum(line.duration() for line in self.dialogue), 2)}
+
+
+@dataclass(frozen=True)
+class Shot:
+    index: int
+    kind: str
+    subject: str
+    start_s: float
+    duration_s: float
+    camera: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {"index": self.index, "kind": self.kind, "subject": self.subject,
+                "start_s": self.start_s, "duration_s": self.duration_s,
+                "camera": dict(self.camera)}
+
+
+SHOT_CAMERA = {
+    "wide": {"lens": 42, "height": 1.75, "distance": 5.4, "framing": "two-shot"},
+    "medium": {"lens": 62, "height": 1.35, "distance": 2.25, "framing": "bust"},
+    "close": {"lens": 85, "height": 1.45, "distance": 1.1, "framing": "face"},
+    "reaction": {"lens": 62, "height": 1.4, "distance": 2.0, "framing": "listener"},
+}
+
+
+def build_shotlist(plan: ActingPlan, *, established: bool = True) -> list[Shot]:
+    """Konuşana göre kadraj seçer; rastgele kesme yok."""
+    shots: list[Shot] = []
+    index = 0
+    cursor = 0.0
+    cast = [row.character_id for row in plan.characters]
+    if established and cast:
+        shots.append(Shot(0, "establishing", cast[0], 0.0, 2.0,
+                          dict(SHOT_CAMERA["wide"], role="establishing")))
+        index, cursor = 1, 2.0
+    for line in plan.dialogue:
+        duration = line.duration()
+        shots.append(Shot(index, "dialogue", line.speaker, round(cursor, 2),
+                          duration, dict(SHOT_CAMERA["medium"], role="speaker")))
+        index += 1
+        cursor += duration
+        listeners = [cid for cid in cast if cid != line.speaker]
+        if listeners:
+            shots.append(Shot(index, "reaction", listeners[0], round(cursor, 2),
+                              1.2, dict(SHOT_CAMERA["reaction"], role="listener")))
+            index += 1
+            cursor += 1.2
+    return shots
+
+
+def shotlist_problems(shots: list[Shot], *, cast: list[str]) -> list[str]:
+    problems: list[str] = []
+    if not shots:
+        return ["SHOTLIST_EMPTY"]
+    expected = 0.0
+    for shot in shots:
+        if abs(shot.start_s - expected) > 0.01:
+            problems.append(f"SHOT_GAP:{shot.index}")
+        if shot.duration_s <= 0.5:
+            problems.append(f"SHOT_TOO_SHORT:{shot.index}")
+        if shot.subject not in cast:
+            problems.append(f"SHOT_SUBJECT_UNKNOWN:{shot.subject}")
+        expected = round(shot.start_s + shot.duration_s, 2)
+    return problems
+
+
+class RunStore:
+    """Checkpoint: benzersiz run_id, atomik durum yazımı, resume."""
+
+    def __init__(self, run_id: str | None = None, root: Path | None = None):
+        self.run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        self.root = (root or RUNS) / self.run_id
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.state_path = self.root / "run.json"
+
+    def load(self) -> dict:
+        if self.state_path.is_file():
+            return json.loads(self.state_path.read_text(encoding="utf-8"))
+        state = {"run_id": self.run_id, "created_at": _now(), "stages": {},
+                 "artifacts": {}}
+        for stage in STAGES:
+            state["stages"][stage] = {"status": "PENDING"}
+        self.save(state)
+        return state
+
+    def save(self, state: dict) -> None:
+        tmp = self.state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.state_path)
+
+    def mark(self, stage: str, status: str, **facts) -> dict:
+        if stage not in STAGES:
+            raise ValueError(f"STAGE_UNKNOWN:{stage}")
+        if status not in {"PENDING", "RUNNING", "COMPLETED", "FAILED", "BLOCKED"}:
+            raise ValueError(f"STATUS_INVALID:{status}")
+        state = self.load()
+        state["stages"][stage] = dict(facts, status=status, at=_now())
+        self.save(state)
+        return state
+
+    def resume_stage(self) -> str:
+        """İlk tamamlanmamış aşamayı döndürür."""
+        state = self.load()
+        for stage in STAGES:
+            if state["stages"].get(stage, {}).get("status") != "COMPLETED":
+                return stage
+        return "evidence"
+
+    def artifact(self, name: str, path: Path) -> None:
+        import hashlib
+
+        state = self.load()
+        state["artifacts"][name] = {
+            "path": str(path),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None,
+            "bytes": path.stat().st_size if path.is_file() else 0}
+        self.save(state)
+
+
+def default_plan(episode: str, characters: list[str]) -> ActingPlan:
+    """Pilot için gerçekçi, deterministik bir oyunculuk planı üretir."""
+    lead = characters[0]
+    other = characters[1] if len(characters) > 1 else characters[0]
+    calm = EmotionState("curious", 0.3, 0.45, 0.6)
+    happy = EmotionState("joy", 0.8, 0.6, 0.7)
+    lines = (
+        DialogueLine(other, "Aden, buraya gel! Işıklar hâlâ yanıyor.", 0.0, happy),
+        DialogueLine(lead, "Geliyorum! Bu lunapark hiç kapanmamış.", 4.2, calm),
+    )
+    states = (
+        CharacterState(lead, calm,
+                       gestures=(GestureCue(4.6, "wave", 0.9),),
+                       gaze=(GazeCue(0.5, other, 3.5), GazeCue(4.4, other, 2.0)),
+                       expressions=(ExpressionCue(4.5, {"mouth_open": 0.6}),)),
+        CharacterState(other, happy,
+                       gestures=(GestureCue(0.4, "wave", 1.0),),
+                       gaze=(GazeCue(0.2, lead, 4.0),),
+                       expressions=(ExpressionCue(0.3, {"smile": 0.8}),)),
+    )
+    return ActingPlan(characters=states, dialogue=lines)
+
+
+def plan_to_dict(plan: ActingPlan) -> dict:
+    return {"characters": [{"character_id": row.character_id,
+                            "emotion": vars(row.emotion),
+                            "gestures": [vars(cue) for cue in row.gestures],
+                            "gaze": [vars(cue) for cue in row.gaze],
+                            "expressions": [vars(cue) for cue in row.expressions],
+                            "outfit": row.outfit} for row in plan.characters],
+            "dialogue": [{"speaker": line.speaker, "text": line.text,
+                          "at_s": line.at_s, "duration_s": line.duration(),
+                          "emotion": line.emotion.name} for line in plan.dialogue]}
+
+
+def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview",
+                 render: bool = False, run_id: str | None = None,
+                 root: Path | None = None) -> dict:
+    store = RunStore(run_id, root)
+    plan = default_plan(episode, characters)
+    check = plan.validate()
+    script_path = store.root / "script.json"
+    script_path.write_text(json.dumps(plan_to_dict(plan), ensure_ascii=False, indent=2),
+                           encoding="utf-8")
+    if not check["ok"]:
+        store.mark("script", "FAILED", problems=check["problems"])
+        return {"run_id": store.run_id, "status": "FAILED",
+                "stage": "script", "problems": check["problems"]}
+    store.mark("script", "COMPLETED", lines=len(plan.dialogue))
+    store.artifact("script", script_path)
+
+    shots = build_shotlist(plan)
+    problems = shotlist_problems(shots, cast=[row.character_id for row in plan.characters])
+    shotlist_path = store.root / "shotlist.json"
+    shotlist_path.write_text(json.dumps(
+        {"episode": episode, "quality": quality,
+         "shots": [shot.to_dict() for shot in shots], "problems": problems},
+        ensure_ascii=False, indent=2), encoding="utf-8")
+    store.artifact("shotlist", shotlist_path)
+    if problems:
+        store.mark("shotlist", "FAILED", problems=problems)
+        return {"run_id": store.run_id, "status": "FAILED", "stage": "shotlist",
+                "problems": problems}
+    store.mark("shotlist", "COMPLETED", shots=len(shots))
+
+    acting = {"gestures": sum(len(row.gestures) for row in plan.characters),
+              "expressions": sum(len(row.expressions) for row in plan.characters),
+              "gaze": sum(len(row.gaze) for row in plan.characters)}
+    store.mark("acting", "COMPLETED", **acting)
+    if not render:
+        store.mark("audio", "PENDING", reason="TTS aşaması mevcut pipeline'da")
+        store.mark("lipsync", "PENDING", reason="qa_p5 ile ölçülür")
+        store.mark("render", "PENDING", reason="--render verilmedi")
+        return {"run_id": store.run_id, "status": "PLAN_READY",
+                "stages": store.load()["stages"], "shotlist": str(shotlist_path),
+                "script": str(script_path)}
+
+    pipeline = REPO / "tools" / "scene3d" / "pipeline_p4.py"
+    if not pipeline.is_file():
+        store.mark("render", "BLOCKED", reason="PIPELINE_MISSING")
+        return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
+    import os
+
+    if os.environ.get("AHOS_ALLOW_OVERWRITE") != "1":
+        store.mark("render", "BLOCKED",
+                   reason="PIPELINE_OUTPUT_NOT_PARAMETERIZED",
+                   note="pipeline_p4 sabit artifacts/scene-p4 dizinine yazar; "
+                        "üzerine yazmamak için AHOS_ALLOW_OVERWRITE=1 gerekir")
+        return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
+    store.mark("render", "RUNNING")
+    proc = subprocess.run([sys.executable, str(pipeline), str(store.root / "render-out")],
+                          capture_output=True, text=True, timeout=3600)
+    if proc.returncode != 0:
+        store.mark("render", "FAILED", returncode=proc.returncode,
+                   stderr=proc.stderr[-500:])
+        return {"run_id": store.run_id, "status": "FAILED", "stage": "render",
+                "returncode": proc.returncode}
+    store.mark("render", "COMPLETED")
+    store.mark("edit", "COMPLETED", note="render hattı kendi montajını yapar")
+    store.mark("qa", "PARTIAL", note="qa_p5 ile ayrıca ölçülmeli")
+    store.mark("evidence", "PARTIAL", note="EVIDENCE-P5 güncellenmeli")
+    return {"run_id": store.run_id, "status": "PARTIAL",
+            "stages": store.load()["stages"]}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="AHOS production CLI")
+    parser.add_argument("--episode", required=True)
+    parser.add_argument("--characters", default="aden,kaan")
+    parser.add_argument("--quality", default="preview",
+                        choices=["preview", "final"])
+    parser.add_argument("--render", action="store_true")
+    parser.add_argument("--run-id", default=None)
+    parser.add_argument("--root", default=None)
+    args = parser.parse_args(argv)
+    characters = [row.strip() for row in args.characters.split(",") if row.strip()]
+    result = run_pipeline(args.episode, characters, quality=args.quality,
+                          render=args.render, run_id=args.run_id,
+                          root=Path(args.root) if args.root else None)
+    summary = {key: result[key] for key in ("run_id", "status", "shotlist", "script",
+                                            "stage", "problems") if key in result}
+    print(json.dumps(summary, ensure_ascii=False))
+    return 0 if result["status"] in {"PLAN_READY", "COMPLETED", "PARTIAL"} else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
