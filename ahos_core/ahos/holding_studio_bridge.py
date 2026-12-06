@@ -176,7 +176,43 @@ def run_holding_studio_mission(
         mission_id=mission_id, objective="Holding Studio integrated production",
         primary_department=WORKERS[steps[0].worker][1],
     )
+    # Reuse the EXISTING Holding memory and message bus. Only observed outcomes
+    # are recorded; reflections are rule-based, never claimed as model learning.
+    from . import message_bus, worker_mind
+    memory_errors = []
+    for outcome in result.steps:
+        step = work_by_id.get(f"{mission_id}:{outcome.step.step_id}")
+        record = observed.get(f"{mission_id}:{outcome.step.step_id}")
+        if step is None or record is None:
+            continue
+        wid, department, _, _ = WORKERS[step.worker]
+        verified = (
+            outcome.stage.value == "completed"
+            and record.get("evidence_ok") is True
+            and record.get("status") == "COMPLETED"
+            and outcome.qa_worker_id == "qa-01"
+        )
+        try:
+            mind = worker_mind.load(root, wid, department, role=step.worker)
+            mind.events.append({
+                "kind": "mission", "mission_id": record.get("mission_id"),
+                "step_id": step.step_id, "ok": verified,
+                "qa_worker_id": outcome.qa_worker_id,
+                "detail": outcome.reason[:160],
+            })
+            worker_mind.reflect(mind)
+            worker_mind.save(root, mind)
+            if verified:
+                message_bus.send(
+                    root, from_worker="qa-01", to_worker=wid,
+                    mission_id=record["mission_id"], message_type="review_result",
+                    payload={"verified": True, "step_id": step.step_id,
+                             "qa_worker_id": "qa-01"},
+                )
+        except (OSError, ValueError, PermissionError) as exc:
+            memory_errors.append({"worker_id": wid, "error": type(exc).__name__})
     return {
+        "memory_errors": memory_errors,
         "mission_id": mission_id, "status": result.status.value,
         "manager_id": result.manager_id, "reason": result.reason,
         "steps": [

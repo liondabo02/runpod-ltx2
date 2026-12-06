@@ -30,6 +30,15 @@ def test_holding_finance_to_data_real_workers_and_qa(tmp_path):
         assert (tmp_path / "output" / step["step_id"] / "qa-evidence.json").is_file()
     assert (tmp_path / "output" / "budget" / "budget-report.json").is_file()
     assert (tmp_path / "output" / "analytics" / "analytics-report.json").is_file()
+    assert result["memory_errors"] == []
+    from ahos import message_bus, worker_mind
+    mind = worker_mind.load(tmp_path / "output", "finance-01")
+    assert mind.success_rate == 1.0
+    assert mind.events[-1]["mission_id"] == "studio-test-1:s1:shot1:budget"
+    inbox = message_bus.inbox(tmp_path / "output", "finance-01")
+    assert len(inbox) == 1
+    assert inbox[0]["from_worker"] == "qa-01"
+    assert inbox[0]["message_type"] == "review_result"
 
 
 def test_holding_rejects_artifact_tamper_after_studio_qa(tmp_path, monkeypatch):
@@ -51,6 +60,10 @@ def test_holding_rejects_artifact_tamper_after_studio_qa(tmp_path, monkeypatch):
     assert result["status"] == "blocked"
     assert result["steps"][0]["status"] == "blocked"
     assert result["steps"][0]["qa_worker_id"] == "qa-01"
+    from ahos import message_bus, worker_mind
+    mind = worker_mind.load(tmp_path / "output", "finance-01")
+    assert mind.events[-1]["ok"] is False
+    assert message_bus.inbox(tmp_path / "output", "finance-01") == []
 
 
 def test_holding_rejects_unavailable_worker_without_queue_side_effect(tmp_path):
