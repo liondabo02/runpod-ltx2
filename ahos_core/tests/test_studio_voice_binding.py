@@ -8,7 +8,7 @@ from ahos.studio_voice_binding import VoiceBindingError, bind_voice_to_shots
 
 def _fixture(tmp_path):
     scene = {
-        "scene_id": "s1",
+        "scene_id": "s1", "duration_seconds": 3,
         "dialogue": [
             {"speaker_character_id": "char-A", "text": "Merhaba."},
             {"speaker_character_id": "char-B", "text": "Hoş geldin."},
@@ -125,3 +125,32 @@ def test_runtime_animation_injects_per_line_voice_into_universal_backend(tmp_pat
         tmp_path, ident, "animation-task", visual_backend=CapturingBackend())
     assert result["stage"] == "animation"
     assert (root / "animation" / "animation.mp4").is_file()
+
+
+@pytest.mark.parametrize("start,duration,expected", [
+    (float("nan"), 0.6, "VOICE_TIMELINE_INVALID"),
+    (float("inf"), 0.6, "VOICE_TIMELINE_INVALID"),
+    (1.0, float("inf"), "VOICE_TIMELINE_INVALID"),
+    (2.6, 0.6, "VOICE_OUTSIDE_SCENE_TIMELINE"),
+    (0.25, 0.6, "VOICE_TIMELINE_OVERLAP"),
+])
+def test_voice_time_integrity_rejects_bad_offsets(tmp_path, start, duration, expected):
+    fixture = _fixture(tmp_path)
+    fixture["voices"][1]["start_seconds"] = start
+    fixture["voices"][1]["duration_seconds"] = duration
+    with pytest.raises(VoiceBindingError, match=expected):
+        bind_voice_to_shots(**fixture)
+
+
+def test_story_duration_mismatch_rejected_before_render(tmp_path):
+    fixture = _fixture(tmp_path)
+    fixture["story"]["target_duration_seconds"] = 480
+    with pytest.raises(VoiceBindingError, match="STORY_TARGET_DURATION_MISMATCH"):
+        bind_voice_to_shots(**fixture)
+
+
+def test_voice_cross_scene_timeline_rejected(tmp_path):
+    fixture = _fixture(tmp_path)
+    fixture["story"]["scenes"][0]["duration_seconds"] = 1.2
+    with pytest.raises(VoiceBindingError, match="VOICE_OUTSIDE_SCENE_TIMELINE"):
+        bind_voice_to_shots(**fixture)

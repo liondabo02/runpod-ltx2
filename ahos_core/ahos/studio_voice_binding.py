@@ -6,6 +6,7 @@ multi-speaker scenes must not silently collapse onto the first speaker.
 from __future__ import annotations
 
 import hashlib
+import math
 from pathlib import Path
 
 
@@ -23,6 +24,26 @@ def bind_voice_to_shots(*, story: dict, shots: list[dict], voices: list[dict],
         raise VoiceBindingError("SHOT_SCENE_DUPLICATE")
     if set(scene_by_id) != {s["scene_id"] for s in shots}:
         raise VoiceBindingError("SHOT_SCENE_SET_MISMATCH")
+    if [shot["scene_id"] for shot in shots] != [s["scene_id"] for s in story["scenes"]]:
+        raise VoiceBindingError("SHOT_SCENE_ORDER_MISMATCH")
+
+    # Scene durations define the actual episode timeline. A valid WAV hash
+    # cannot authorize dialogue that overlaps another line or spills into
+    # the next scene. This protects the subsequent renderer and mix stage.
+    windows: dict[str, tuple[float, float]] = {}
+    cursor = 0.0
+    for scene in story["scenes"]:
+        value = scene.get("duration_seconds")
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value <= 0):
+            raise VoiceBindingError("STORY_SCENE_DURATION_INVALID")
+        windows[scene["scene_id"]] = (cursor, cursor + float(value))
+        cursor += float(value)
+    target = story.get("target_duration_seconds")
+    if target is not None and (isinstance(target, bool)
+            or not isinstance(target, (int, float))
+            or not math.isfinite(target) or abs(float(target) - cursor) > 0.01):
+        raise VoiceBindingError("STORY_TARGET_DURATION_MISMATCH")
 
     candidates: dict[tuple[str, str, str], list[dict]] = {}
     for voice in voices:
@@ -37,6 +58,7 @@ def bind_voice_to_shots(*, story: dict, shots: list[dict], voices: list[dict],
 
     result: list[dict] = []
     used: set[int] = set()
+    last_voice_end = 0.0
     for shot in shots:
         scene = scene_by_id[shot["scene_id"]]
         for index, line in enumerate(scene.get("dialogue") or []):
@@ -62,8 +84,15 @@ def bind_voice_to_shots(*, story: dict, shots: list[dict], voices: list[dict],
             duration = voice.get("duration_seconds")
             if (not isinstance(start, (int, float)) or isinstance(start, bool) or
                     not isinstance(duration, (int, float)) or isinstance(duration, bool) or
+                    not math.isfinite(start) or not math.isfinite(duration) or
                     start < 0 or duration <= 0):
                 raise VoiceBindingError("VOICE_TIMELINE_INVALID")
+            scene_start, scene_end = windows[scene["scene_id"]]
+            if start < scene_start - 0.001 or start + duration > scene_end + 0.001:
+                raise VoiceBindingError("VOICE_OUTSIDE_SCENE_TIMELINE")
+            if start < last_voice_end - 0.001:
+                raise VoiceBindingError("VOICE_TIMELINE_OVERLAP")
+            last_voice_end = start + duration
             result.append({
                 **shot, "shot_id": f"{scene['scene_id']}-line-{index:04d}",
                 "text": text, "character_id": speaker,
