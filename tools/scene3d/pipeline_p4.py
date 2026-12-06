@@ -135,10 +135,10 @@ def render_scene() -> dict:
         proc = subprocess.run(
             [str(BLENDER), "-b", str(ADEN), "--factory-startup", "--python",
              str(SCENE_SCRIPT), "--", str(KAAN), str(OUT / "cues.json"),
-             str(OUT / "render")],
+             str(OUT / "render"), "--mouth-probe"],
             stdout=handle, stderr=subprocess.STDOUT, text=True, timeout=1800)
     text = log.read_text(encoding="utf-8", errors="replace")
-    if "SCENE_OK" not in text:
+    if proc.returncode != 0 or "SCENE_OK" not in text:
         raise SystemExit("SCENE_FAILED:" + text[-400:])
     return {"returncode": proc.returncode,
             "line": next((row for row in text.splitlines() if "SCENE_OK" in row), "")}
@@ -234,17 +234,28 @@ def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
     motion2 = [_diff(gray2[i - 1], gray2[i]) for i in range(1, len(gray2))]
     cut = _diff(_load_gray(shot1[-1]), _load_gray(shot2[0]))
 
-    width, height = gray1[0].size
-    mouth_box = (int(width * 0.30), int(height * 0.22), int(width * 0.70),
-                 int(height * 0.55))
-    mouth_motion: list[float] = []
-    for i in range(1, len(gray2)):
-        mouth_motion.append(_diff(gray2[i - 1], gray2[i], box=mouth_box))
-    window_start = int(9.0 * FPS / 24)
-    window_end = min(len(mouth_motion), window_start + int(4.0 * FPS / 24))
-    aden_cues = [cue["v"] for cue in cues.get("aden", [])]
-    cue_window = aden_cues[: window_end - window_start]
-    lip_sync = _pearson(mouth_motion[window_start:window_end], cue_window)
+    # The legacy whole-frame heuristic used 8 frames sampled once per
+    # second and indexed second-shot speech by ABSOLUTE time (9), so the
+    # sampled window was empty and returned zero regardless of lip motion.
+    # This is not a valid pixel-based lipsync metric. A separately computed
+    # Blender-evaluated mouth curve + controlled render-pair QA replaces it.
+    from tools.scene3d.lipsync_probe_qa import independent_lipsync_report
+    curve_file = OUT / "render" / "mouth-curves.json"
+    probe_file = OUT / "render" / "mouth-probes.json"
+    if curve_file.is_file() and probe_file.is_file():
+        lipsync_evidence = independent_lipsync_report(
+            curve_file=curve_file, probe_file=probe_file,
+            voice_files={"aden": OUT / "aden.wav", "kaan": OUT / "kaan.wav"},
+            voice_offsets={"aden": LINES["aden"]["start"],
+                           "kaan": LINES["kaan"]["start"]})
+    else:
+        lipsync_evidence = {
+            "status": "UNVERIFIED_MOUTH_CURVES_OR_RENDER_PROBES_MISSING",
+            "all_envelope_timing_passed": False,
+            "all_mouth_probe_visible": False,
+            "phoneme_viseme_sync_approved": False,
+            "professional_release_approved": False,
+        }
 
     centers = []
     for frame in shot1[::12]:
@@ -269,10 +280,14 @@ def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
     identity = _diff(gray2[0], gray2[-1])
     return {"motion_shot1": round(sum(motion1) / max(1, len(motion1)), 5),
             "motion_shot2": round(sum(motion2) / max(1, len(motion2)), 5),
-            "cut_jump": cut, "mouth_motion_mean": round(
-                sum(mouth_motion) / max(1, len(mouth_motion)), 5),
-            "lip_sync_correlation": lip_sync,
+            "cut_jump": cut,
+            "mouth_motion_mean": None,
+            "lip_sync_correlation": None,
+            "lip_sync_measurement_note": "legacy sampled window was empty; retired",
+            "independent_lipsync": lipsync_evidence,
             "foot_slide_proxy_px": drift,
+            "foot_slide_verified": False,
+            "foot_slide_note": "pixel centroid proxy mixes camera/body motion; not foot contact",
             "identity_drift_shot2": identity,
             "audio": {"peak": round(peak, 3), "rms_dbfs": dbfs,
                       "clipped": peak >= 0.999, "duration_s": round(len(samples) / rate, 2),

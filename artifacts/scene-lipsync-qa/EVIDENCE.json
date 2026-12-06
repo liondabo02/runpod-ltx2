@@ -1,0 +1,69 @@
+{
+  "schema": "ahos-scene-lipsync-qa/1",
+  "original_input_commit": "45caf1632d34d115514c79c12332d07f0908ff8b",
+  "original_mp4_sha256": "9fc925a45f470f4bde3d122eddb854ee8db972e94cd045aba1b4848b0613b3f8",
+  "new_mp4_sha256": "e9a8587abca7ceeff84232a78fd93e2e7c038cb6b1cf1b95ac726d60e233e867",
+  "new_mp4_bytes": 237120,
+  "duration_seconds": 16.043,
+  "frame_count": 384,
+  "resolution": [
+    640,
+    360
+  ],
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "qa": {
+    "schema": "ahos-independent-scene-lipsync-qa/1",
+    "actors": {
+      "aden": {
+        "timing": {
+          "status": "TIMING_PASS_VISUAL_UNVERIFIED",
+          "curve_audio_correlation": 0.9825,
+          "mouth_active_in_silence": 1,
+          "active_audio_frames": 40,
+          "visual_lipsync_verified": false,
+          "phoneme_viseme_verified": false,
+          "professional_release_approved": false
+        },
+        "visibility": {
+          "status": "VISIBLE_MOUTH_DEFORMATION",
+          "reason": null,
+          "mouth_changed_pixels": 1905,
+          "outside_mouth_changed_pixels": 15,
+          "mouth_changed_area_ratio": 0.26425,
+          "lip_sync_visually_verified": false,
+          "professional_release_approved": false
+        }
+      },
+      "kaan": {
+        "timing": {
+          "status": "TIMING_PASS_VISUAL_UNVERIFIED",
+          "curve_audio_correlation": 0.9882,
+          "mouth_active_in_silence": 0,
+          "active_audio_frames": 55,
+          "visual_lipsync_verified": false,
+          "phoneme_viseme_verified": false,
+          "professional_release_approved": false
+        },
+        "visibility": {
+          "status": "NEEDS_REVIEW",
+          "reason": "MOUTH_VISIBILITY_TOO_SMALL",
+          "mouth_changed_pixels": 16,
+          "outside_mouth_changed_pixels": 0,
+          "mouth_changed_area_ratio": 0.01724,
+          "lip_sync_visually_verified": false,
+          "professional_release_approved": false
+        }
+      }
+    },
+    "all_envelope_timing_passed": true,
+    "all_mouth_probe_visible": false,
+    "phoneme_viseme_sync_approved": false,
+    "commercial_release_approved": false,
+    "professional_visual_quality_approved": false
+  },
+  "original_bad_qa_root_cause": "global 9-second speech index applied to 8 samples of shot2; empty window",
+  "foot_slide_verified": false,
+  "professional_release_approved": false,
+  "test_only_character_pilot": true
+}

@@ -20,7 +20,11 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 second_blend = argv[0]
 cues_path = argv[1]
 out_dir = argv[2]
+QA_ONLY = "--qa-only" in argv[3:]
+MOUTH_PROBE = "--mouth-probe" in argv[3:]
 os.makedirs(out_dir, exist_ok=True)
+sys.path.insert(0, os.path.dirname(__file__))
+from lipsync_contract import sparse_scene_cues_to_values
 
 FPS = 24
 WIDTH, HEIGHT = 640, 360
@@ -99,21 +103,16 @@ second_mouths = mouth_meshes(new_objects)
 
 
 def keyframe_mouths(blocks, cues_rows, label: str) -> int:
-    if not blocks or not cues_rows:
+    if not blocks:
+        log("NO_MOUTH_SHAPE_KEY:" + label)
         return 0
+    total = SHOT_FRAMES * 2
+    values = sparse_scene_cues_to_values(cues_rows, total_frames=total, fps=FPS)
     for block in blocks:
-        block.value = 0.0
-        block.keyframe_insert("value", frame=1)
-    for row in cues_rows:
-        frame = max(1, int(round(float(row["t"]) * FPS)) + 1)
-        value = max(0.0, min(1.0, float(row["v"])))
-        for block in blocks:
+        for index, value in enumerate(values):
             block.value = value
-            block.keyframe_insert("value", frame=frame)
-    for block in blocks:
-        block.value = 0.0
-        block.keyframe_insert("value", frame=SHOT_FRAMES * 2)
-    log(f"mouth cues {label}: {len(cues_rows)}")
+            block.keyframe_insert("value", frame=index + 1)
+    log(f"mouth cues {label}: {len(cues_rows)} active_frames={sum(v>0 for v in values)}")
     return len(cues_rows)
 
 
@@ -162,6 +161,9 @@ scene.collection.objects.link(medium)
 
 # --- 4) iki çekim ----------------------------------------------------------
 def render_shot(camera, start: int, end: int, folder: str, shot_name: str) -> None:
+    if QA_ONLY:
+        log(f"shot {shot_name}: render skipped in QA_ONLY mode")
+        return
     scene.camera = camera
     scene.frame_start, scene.frame_end = start, end
     target = os.path.join(out_dir, folder)
@@ -179,6 +181,77 @@ log("actions: aden wave=" + str(assign_action(first_arm, pick_action("idle_wave"
     " kaan walk=" + str(assign_action(second_arm, pick_action("walk_cycle", True))))
 render_shot(medium, SHOT_FRAMES + 1, SHOT_FRAMES * 2, "shot2", "medium")
 
+# Independent Blender-evaluated mouth curves are sampled across the
+# full scene timeline; no guessed image ROI or off-by-shot indexing.
+curve_frames = {"aden": [], "kaan": []}
+for global_frame in range(1, SHOT_FRAMES * 2 + 1):
+    scene.frame_set(global_frame)
+    for label, blocks in (("aden", first_mouths), ("kaan", second_mouths)):
+        curve_frames[label].append(
+            round(sum(float(block.value) for block in blocks) / len(blocks), 5)
+            if blocks else 0.0)
+with open(os.path.join(out_dir, "mouth-curves.json"), "w", encoding="utf-8") as handle:
+    json.dump({"fps": FPS, "total_frames": SHOT_FRAMES * 2,
+               "source": "Blender evaluated shape-key property per frame",
+               "curves": curve_frames,
+               "shape_key_counts": {"aden": len(first_mouths),
+                                    "kaan": len(second_mouths)},
+               "visual_lipsync_verified": False}, handle, indent=2)
+
+# Render pairs at identical frames, cameras and poses with only the mouth
+# openness changed. This measures actual visible shape-key deformation
+# independently of audio timing; it cannot prove phoneme articulation.
+if MOUTH_PROBE:
+    from bpy_extras.object_utils import world_to_camera_view
+
+    probe_rows = []
+    for label, frame, camera, mouth_blocks, character_objects in (
+        ("kaan", 43, wide, second_mouths, new_objects),
+        ("aden", 229, medium, first_mouths,
+         [obj for obj in bpy.data.objects if obj not in new_objects]),
+    ):
+        scene.camera = camera
+        scene.frame_set(frame)
+        mouth_objects = [obj for obj in character_objects if obj.type == "MESH"
+                         and obj.data.shape_keys
+                         and "mouth_open" in obj.data.shape_keys.key_blocks]
+        projected = []
+        for obj in mouth_objects:
+            for corner in obj.bound_box:
+                uv = world_to_camera_view(scene, camera, obj.matrix_world @ Vector(corner))
+                projected.append((uv.x * WIDTH, (1.0 - uv.y) * HEIGHT))
+        region = None
+        if projected:
+            xs = [p[0] for p in projected]
+            ys = [p[1] for p in projected]
+            region = [
+                max(0, int(min(xs)) - 12), max(0, int(min(ys)) - 12),
+                min(WIDTH, int(max(xs)) + 13), min(HEIGHT, int(max(ys)) + 13),
+            ]
+        filenames = {}
+        original_values = [block.value for block in mouth_blocks]
+        for tag, openness in (("closed", 0.0), ("open", 1.0)):
+            for block in mouth_blocks:
+                block.value = openness
+                block.keyframe_insert("value", frame=frame)
+            scene.frame_set(frame)
+            log(f"probe {label} {tag}: evaluated="+repr(
+                [round(block.value,4) for block in mouth_blocks]))
+            filename = f"mouth-probe-{label}-{tag}.png"
+            scene.render.filepath = os.path.join(out_dir, filename)
+            bpy.ops.render.render(write_still=True)
+            filenames[tag] = filename
+        for block, value in zip(mouth_blocks, original_values):
+            block.value = value
+        probe_rows.append({"character_id": label, "global_frame": frame,
+                           "camera": camera.name, "mouth_roi": region,
+                           "mouth_shape_keys": len(mouth_blocks),
+                           "images": filenames, "visual_motion_pass": False})
+    with open(os.path.join(out_dir, "mouth-probes.json"), "w", encoding="utf-8") as handle:
+        json.dump({"schema": "ahos-mouth-render-probes/1",
+                   "characters": probe_rows,
+                   "visual_lipsync_approved": False}, handle, indent=2)
+
 with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") as handle:
     json.dump({"fps": FPS, "width": WIDTH, "height": HEIGHT,
                "shots": [{"name": "wide", "start": 1, "end": SHOT_FRAMES},
@@ -186,6 +259,6 @@ with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") a
                           "end": SHOT_FRAMES * 2}],
                "characters": [first_arm.name, second_arm.name],
                "mouth_cues": {"aden": count_a, "kaan": count_b},
-               "actions": {action.name for action in bpy.data.actions}}, handle, indent=2)
+               "actions": sorted(action.name for action in bpy.data.actions)}, handle, indent=2)
 print("SCENE_OK shots=2 frames=%d cues=%d/%d" % (SHOT_FRAMES * 2, count_a, count_b))
 
