@@ -75,7 +75,9 @@ def test_voice_artifact_carries_provenance():
     """voices.json kaydı scene_id/production_id/wav_sha256 taşımalı (tek kaynak zinciri)."""
     source = (Path(__file__).resolve().parents[1] / "ahos" / "studio_runtime.py").read_text(
         encoding="utf-8")
-    assert "scene_id=s['scene_id']" in source
+    # Voice loop variable is "scene"; stale "s" used to raise NameError.
+    assert "scene_id=scene['scene_id']" in source
+    assert "scene_id=s['scene_id'],production_id=ident" not in source
     assert "production_id=ident" in source
     assert "wav_sha256=hashlib.sha256(path.read_bytes()).hexdigest()" in source
     assert "text_sha256=hashlib.sha256(line['text'].encode()).hexdigest()" in source

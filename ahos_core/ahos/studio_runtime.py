@@ -135,7 +135,7 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
                 if cursor+duration>scene_start+scene['duration_seconds']:raise BackendUnavailable('Diyalog sahne süresini aşıyor; kesilmeden yeniden planlanmalı')
                 voices.append(dict(character_id=speaker,file=path.name,language=task['language'],start_seconds=cursor,
                     duration_seconds=duration,text_sha256=hashlib.sha256(line['text'].encode()).hexdigest(),voice_model=voice['model'],
-                    scene_id=s['scene_id'],production_id=ident,
+                    scene_id=scene['scene_id'],production_id=ident,
                     wav_sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
                 cursor+=duration+.15;ordinal+=1
             scene_start+=scene['duration_seconds']
