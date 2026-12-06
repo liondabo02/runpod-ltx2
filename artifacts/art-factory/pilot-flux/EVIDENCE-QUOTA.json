@@ -1,0 +1,77 @@
+{
+  "provider": "black-forest-labs/FLUX.1-schnell (HF Space, ZeroGPU)",
+  "model_license": "Apache-2.0",
+  "cost": "free",
+  "requires_key": false,
+  "images_generated": 4,
+  "images_planned": 14,
+  "images": [
+    {
+      "name": "mira-arm-l",
+      "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3B\\artifacts\\art-factory\\pilot-flux\\source\\mira-arm-l.png",
+      "bytes": 69010,
+      "sha256": "53efb744512372e4c9718fedd7594a14f4f1f04daaff177dd95c8b9bcddd2a6d",
+      "validate": {
+        "ok": true,
+        "problems": [],
+        "size": [
+          640,
+          640
+        ],
+        "mode": "RGB",
+        "stddev": 35.4
+      }
+    },
+    {
+      "name": "mira-arm-r",
+      "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3B\\artifacts\\art-factory\\pilot-flux\\source\\mira-arm-r.png",
+      "bytes": 99225,
+      "sha256": "eee9d2e978d49f58ba5c9b16451b82ce2933567e04e249e59312076fd9176833",
+      "validate": {
+        "ok": true,
+        "problems": [],
+        "size": [
+          640,
+          640
+        ],
+        "mode": "RGB",
+        "stddev": 43.03
+      }
+    },
+    {
+      "name": "mira-head",
+      "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3B\\artifacts\\art-factory\\pilot-flux\\source\\mira-head.png",
+      "bytes": 163653,
+      "sha256": "42c329a6fa2572776c45e8c4e2307ef0669b80c048429ff20057b6be3dab7132",
+      "validate": {
+        "ok": true,
+        "problems": [],
+        "size": [
+          640,
+          640
+        ],
+        "mode": "RGB",
+        "stddev": 96.07
+      }
+    },
+    {
+      "name": "mira-torso",
+      "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3B\\artifacts\\art-factory\\pilot-flux\\source\\mira-torso.png",
+      "bytes": 247876,
+      "sha256": "5a291787e50f20f197b51a37d5155a33a85404902d9679f8e29fc0b0e7600ca2",
+      "validate": {
+        "ok": true,
+        "problems": [],
+        "size": [
+          640,
+          640
+        ],
+        "mode": "RGB",
+        "stddev": 74.65
+      }
+    }
+  ],
+  "quota_blocker": "ZeroGPU runs limit exceeded (anonymous). HF PRO or login required.",
+  "pilot_status": "PARTIAL_PROVIDER_QUOTA",
+  "sprite_status": "BLOCKED (mouth+legs eksik; 14/14 tamamlanmadan katman kurulmaz)"
+}
