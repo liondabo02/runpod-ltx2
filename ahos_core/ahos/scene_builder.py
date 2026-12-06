@@ -91,7 +91,8 @@ def foot_contact_slide(rig: R.Rig2D, action: R.Action, *, fps: int = 24) -> dict
 
 def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
                       character_id: str = "TEST-PUPPET", framing_scale: float = 1.25,
-                      background=None, canvas: tuple[int, int] = CANVAS) -> dict:
+                      background=None, canvas: tuple[int, int] = CANVAS,
+                      sprite_manifest: str | Path | None = None) -> dict:
     """Mevcut voice WAV'ından animasyon üretir — **ikinci TTS yok**.
 
     Rhubarb cue'ları aynı WAV'dan çıkar; kareler sessiz videoya yazılır (final ses mix.wav).
@@ -117,7 +118,14 @@ def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
     if not cues:
         raise RuntimeError("VISEME_EMPTY: WAV'dan cue üretilemedi")
     frames_needed = max(2, int(_math.ceil(seconds * fps)))
-    rig, layers = RR.test_puppet(character_id, scale=framing_scale)
+    sprite = None
+    if sprite_manifest is not None:
+        from .studio_sprite2d import load_sprite_character
+        sprite = load_sprite_character(sprite_manifest, character_id=character_id)
+        rig, layers = sprite.rig, list(sprite.layers)
+        canvas = (640, 720)  # real-cutout render has actual HD-height dimensions
+    else:
+        rig, layers = RR.test_puppet(character_id, scale=framing_scale)
     track = _mouth_track(cues, fps)
     frames_dir = root / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
@@ -133,8 +141,13 @@ def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
         blink = 1.0 if index % max(1, fps * 3) == 0 else 0.0
         rig.set("eye.blink.L", blink)
         rig.set("eye.blink.R", blink)
-        RR.render_frame(rig, layers, size=canvas, background=background).save(
-            frames_dir / f"mouth-{index:03d}.png")
+        if sprite is None:
+            frame = RR.render_frame(rig, layers, size=canvas, background=background)
+        else:
+            from .studio_sprite2d import render_sprite_frame
+            frame = render_sprite_frame(sprite, size=canvas,
+                background=background or (255, 255, 255))
+        frame.save(frames_dir / f"mouth-{index:03d}.png")
     files = [str(p) for p in sorted(frames_dir.glob("*.png"))]
     video = make_video(files, root / "speech-silent.mp4", fps=fps)
     frame_times = [i / fps for i in range(len(files))]
@@ -143,7 +156,11 @@ def speaking_from_wav(wav: str | Path, out_dir: str | Path, *, fps: int = 24,
     return {"video": video["video"], "wav": str(source), "wav_sha256": digest,
             "seconds": round(seconds, 3), "frames": len(files), "cue_count": len(cues),
             "cue_frame_offset_max": round(max(offsets) * fps, 2) if offsets else 0.0,
-            "audio_stream": False}
+            "audio_stream": False,
+            "art_sha256": sprite.art_sha256 if sprite else None,
+            "canonical_sha256": sprite.canonical_sha256 if sprite else None,
+            "test_only_character_puppet": sprite is None,
+            "professional_visual_quality_approved": False}
 
 def build_talking_scene(text: str, out_dir: str | Path, *,
                         idle_frames: int = 12, walk_frames: int = 12,

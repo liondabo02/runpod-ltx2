@@ -45,10 +45,17 @@ def _assert_frame_sequence(frames: list[Path]) -> None:
         raise TimelineError("TIMELINE_SPEECH_FRAME_SEQUENCE_INVALID")
 
 
-def _idle_cycle(root: Path, character: str, fps: int) -> list[Path]:
-    """Draw actual low-amplitude idle movement for unvoiced intervals."""
+def _idle_cycle(root: Path, character: str, fps: int,
+                sprite_manifest: str | Path | None = None) -> list[Path]:
+    """Draw idle motion with the SAME cutout assets as the speaking shot."""
     from . import rig_render as RR
-    rig, layers = RR.test_puppet(character, scale=1.25)
+    sprite = None
+    if sprite_manifest is None:
+        rig, layers = RR.test_puppet(character, scale=1.25)
+    else:
+        from .studio_sprite2d import load_sprite_character
+        sprite = load_sprite_character(sprite_manifest, character_id=character)
+        rig, layers = sprite.rig, list(sprite.layers)
     folder = root / ("idle-" + hashlib.sha256(character.encode()).hexdigest()[:14])
     folder.mkdir(parents=True, exist_ok=True)
     out = []
@@ -61,7 +68,12 @@ def _idle_cycle(root: Path, character: str, fps: int) -> list[Path]:
         rig.set("eye.blink.L", blink)
         rig.set("eye.blink.R", blink)
         image = folder / f"idle-{i:03}.png"
-        RR.render_frame(rig, layers, size=(320, 400)).save(image)
+        if sprite is None:
+            frame = RR.render_frame(rig, layers, size=(320, 400))
+        else:
+            from .studio_sprite2d import render_sprite_frame
+            frame = render_sprite_frame(sprite, size=(640, 720))
+        frame.save(image)
         out.append(image)
     return out
 
@@ -75,7 +87,7 @@ def _link_or_copy(source: Path, target: Path) -> None:
 
 def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
                          out_dir: str | Path, fps: int = 24,
-                         check=None) -> dict:
+                         check=None, sprite_manifests: dict[str, str] | None = None) -> dict:
     """Place produced speaking frames at specified global offsets.
 
     source_frames and time offsets are mandatory; silent gaps are real idle
@@ -146,7 +158,10 @@ def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
         else:
             cycle = idle_cache.get(fill_character)
             if cycle is None:
-                cycle = _idle_cycle(root, fill_character, fps)
+                selected = (sprite_manifests or {}).get(fill_character)
+                if sprite_manifests is not None and not selected:
+                    raise TimelineError("TIMELINE_CHARACTER_ART_MISSING")
+                cycle = _idle_cycle(root, fill_character, fps, selected)
                 idle_cache[fill_character] = cycle
             source = cycle[pos % len(cycle)]
             idle += 1
@@ -159,7 +174,9 @@ def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
         "schema": "studio-timeline/1",
         "target_seconds": float(target_seconds), "fps": fps,
         "frames": len(timeline_files), "speaking_frames": spoken,
-        "idle_motion_frames": idle, "test_only_character_puppet": True,
+        "idle_motion_frames": idle,
+        "test_only_character_puppet": sprite_manifests is None,
+        "sprite_asset_backed": sprite_manifests is not None,
         "commercial_release_approved": False,
         "speech_segments": len(shots),
         "sources": [str(Path(p)) for p in shot_roots],
@@ -171,7 +188,7 @@ def compose_timed_frames(*, shots: list[dict], shot_roots: list[str | Path],
 
 def render_timed_chunks(*, shots: list[dict], shot_roots: list[str | Path],
                         out_dir: str | Path, fps: int = 24, chunk_seconds: int = 300,
-                        check=None) -> dict:
+                        check=None, sprite_manifests: dict[str, str] | None = None) -> dict:
     """Render real timeline chunks with bounded frame buffers and verified concat.
 
     Existing speaking PNGs and TEST_ONLY idle puppets are reused. The caller
@@ -264,7 +281,10 @@ def render_timed_chunks(*, shots: list[dict], shot_roots: list[str | Path],
             if frame is None:
                 cycle = idle_cache.get(active_character)
                 if cycle is None:
-                    cycle = _idle_cycle(root, active_character, fps)
+                    selected = (sprite_manifests or {}).get(active_character)
+                    if sprite_manifests is not None and not selected:
+                        raise TimelineError("CHUNK_CHARACTER_ART_MISSING")
+                    cycle = _idle_cycle(root, active_character, fps, selected)
                     idle_cache[active_character] = cycle
                 frame = cycle[global_pos % len(cycle)]
                 idle_total += 1
@@ -298,6 +318,8 @@ def render_timed_chunks(*, shots: list[dict], shot_roots: list[str | Path],
     return {
         "video": assembled["video"], "plan": source_plan,
         "speaking_frames": spoken_total, "idle_motion_frames": idle_total,
-        "test_only_character_puppet": True, "commercial_release_approved": False,
+        "test_only_character_puppet": sprite_manifests is None,
+        "sprite_asset_backed": sprite_manifests is not None,
+        "commercial_release_approved": False,
         "assembly_report": assembled["report"],
     }

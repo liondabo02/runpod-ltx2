@@ -80,6 +80,14 @@ class TalkingSceneBackend:
         root = Path(out_dir)
         root.mkdir(parents=True, exist_ok=True)
         fps = int(self.config.get("fps", 24))
+        sprite_manifests = self.config.get("sprite_manifest_by_character") or {}
+        if not isinstance(sprite_manifests, dict):
+            raise ProductionError("SPRITE_MANIFEST_MAP_INVALID")
+        production_required = self.config.get("production_assets_required", False) is True
+        if (production_required or sprite_manifests) and any(
+                not isinstance(sprite_manifests.get(s["character_id"]), str)
+                for s in shots):
+            raise ProductionError("PRODUCTION_CHARACTER_SPRITE_ASSETS_MISSING")
         clips: list[Path] = []
         provenance: list[dict] = []
         for index, shot in enumerate(shots):
@@ -89,7 +97,8 @@ class TalkingSceneBackend:
                 raise ProductionError(f"SHOT_VOICE_MISSING: çekim {index} (voice WAV yok)")
             report = speaking_from_wav(
                 wav, root / f"shot{index}", fps=fps, character_id=shot["character_id"],
-                framing_scale=float(self.config.get("framing_scale", 1.25)))
+                framing_scale=float(self.config.get("framing_scale", 1.25)),
+                sprite_manifest=sprite_manifests.get(shot["character_id"]))
             expected_digest = shot.get("voice_wav_sha256")
             if expected_digest is not None and report["wav_sha256"] != expected_digest:
                 raise ProductionError(f"SHOT_WAV_CHANGED_AFTER_BIND:{index}")
@@ -97,7 +106,20 @@ class TalkingSceneBackend:
             provenance.append({"shot": shot["id"], "wav": report["wav"],
                                "wav_sha256": report["wav_sha256"],
                                "cue_count": report["cue_count"],
-                               "cue_frame_offset_max": report["cue_frame_offset_max"]})
+                               "cue_frame_offset_max": report["cue_frame_offset_max"],
+                               "art_sha256": report.get("art_sha256"),
+                               "canonical_sha256": report.get("canonical_sha256")})
+        if sprite_manifests:
+            receipt = {
+                "schema": "ahos-sprite2d-render/1",
+                "characters": provenance,
+                "test_only_character_puppet": False,
+                "verified_cutout_assets": True,
+                "professional_visual_quality_approved": False,
+                "commercial_release_approved": False,
+            }
+            (root / "character-render-receipt.json").write_text(
+                json.dumps(receipt, indent=2), encoding="utf-8")
         check()
         timed = [s for s in shots if s.get("episode_duration_seconds") is not None]
         if timed:
@@ -116,14 +138,14 @@ class TalkingSceneBackend:
                     shot_roots=[root / f"shot{i}" for i in range(len(shots))],
                     out_dir=root / "timed", fps=fps,
                     chunk_seconds=self.config.get("timeline_chunk_seconds", 300),
-                    check=check,
+                    check=check, sprite_manifests=sprite_manifests or None,
                 )
                 return Path(chunked["video"])
             assembled = compose_timed_frames(
                 shots=shots,
                 shot_roots=[root / f"shot{i}" for i in range(len(shots))],
                 out_dir=root / "timed",
-                fps=fps, check=check,
+                fps=fps, check=check, sprite_manifests=sprite_manifests or None,
             )
             # Existing PNG -> MP4 renderer works with the installed old ffmpeg.
             # Explicit TEST_ONLY idle frames preserve the full story timeline.

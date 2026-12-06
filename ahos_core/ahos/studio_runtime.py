@@ -185,7 +185,11 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
             voice_manifest=json.loads((root/'voice/voices.json').read_text(encoding='utf-8'))
             shots=bind_voice_to_shots(story=story,shots=shots,
                 voices=voice_manifest['voices'],voice_dir=root/'voice',production_id=ident)
-            backend=visual_backend or TalkingSceneBackend(config.get('talking',{}))
+            # Never mistake geometric TEST-PUPPET footage for deliverable art.
+            # Real cutout assets are supplied by the separate character factory.
+            talking_config=dict(config.get('talking',{}))
+            talking_config['production_assets_required']=True
+            backend=visual_backend or TalkingSceneBackend(talking_config)
             output=backend.produce('video',json.dumps(shots,ensure_ascii=False),folder/'render-job',check,references=references)
         else:
             backend=visual_backend or ComfyProduction(config.get('comfy',{}))
@@ -194,6 +198,11 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
             # The approved workflow must handle the complete episode timeline.
             output=backend.produce('video',json.dumps(shots,ensure_ascii=False),folder/'render-job',check,references=references)
         shutil.copyfile(output,folder/'animation.mp4');production_kind='animated_scenes'
+        if engine=='universal' and visual_backend is None:
+            receipt=folder/'render-job/character-render-receipt.json'
+            if not receipt.is_file():
+                raise BackendUnavailable('PRODUCTION_CHARACTER_ART_RECEIPT_MISSING')
+            shutil.copyfile(receipt,folder/'character-render-receipt.json')
     elif kind=='mix':
         data=json.loads((root/'voice/voices.json').read_text(encoding='utf-8'))
         seconds=data['target_duration_seconds']
