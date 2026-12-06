@@ -18,6 +18,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 RUNS = REPO / "artifacts" / "runs"
+BLENDER_EXECUTABLE = Path(r"C:\actions-runner\_work\blender-4.5.16-windows-x64\blender.exe")
 STAGES = ("script", "shotlist", "acting", "audio", "lipsync", "render", "edit", "qa", "evidence")
 
 
@@ -316,6 +317,92 @@ def plan_to_dict(plan: ActingPlan) -> dict:
                           "emotion": line.emotion.name} for line in plan.dialogue]}
 
 
+def _rig_preflight(store: RunStore, characters: list[str], env: dict) -> dict:
+    """Inspect actual Blender assets and fail closed on missing speech controls."""
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,39}", cid) for cid in characters):
+        return {"status": "BLOCKED", "reason": "CHARACTER_ID_INVALID"}
+    legacy = Path(r"C:\actions-runner\_work\AHOS-CLINE-ART-P3\artifacts\character3d")
+    defaults = {
+        "aden": legacy / "aden-rig" / "built" / "aden-rigged.blend",
+        "kaan": legacy / "kaan-rig" / "built" / "kaan-rigged.blend",
+    }
+    spec = env.get("AHOS_CHARACTER_BLENDS", "").strip()
+    if spec:
+        pairs = [part.partition("=") for part in spec.split(",")]
+        if any(not sep or not cid.strip() or not path.strip() for cid, sep, path in pairs):
+            return {"status": "BLOCKED", "reason": "CHARACTER_ASSET_MAPPING_INVALID"}
+        assets = {cid.strip(): Path(path.strip()) for cid, _, path in pairs}
+        if len(assets) != len(pairs) or list(assets) != characters:
+            return {"status": "BLOCKED", "reason": "CHARACTER_ASSET_MAPPING_MISMATCH"}
+    else:
+        if characters != list(defaults):
+            return {"status": "BLOCKED", "reason": "CHARACTER_ASSET_MAPPING_REQUIRED"}
+        assets = defaults
+    if len(assets) != 2:
+        return {"status": "BLOCKED", "reason": "TWO_CHARACTER_PILOT_ONLY"}
+    tool = REPO / "tools" / "scene3d" / "rig_analyzer_blender.py"
+    blender = BLENDER_EXECUTABLE
+    if not tool.is_file() or not blender.is_file():
+        return {"status": "BLOCKED", "reason": "RIG_ANALYZER_MISSING"}
+    target = store.root / "profiles"
+    target.mkdir(parents=True, exist_ok=True)
+    results = {}
+    for cid, asset in assets.items():
+        if not asset.is_file():
+            return {"status": "BLOCKED", "reason": "CHARACTER_ASSET_MISSING", "character_id": cid}
+        out = target / (cid + ".json")
+        command = [str(blender), "-b", str(asset), "--factory-startup", "--python",
+                   str(tool), "--", str(out), cid]
+        try:
+            proc = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"status": "BLOCKED", "reason": "RIG_ANALYZER_UNAVAILABLE",
+                    "character_id": cid, "detail": str(exc)[:300]}
+        if proc.returncode != 0 or not out.is_file():
+            return {"status": "BLOCKED", "reason": "RIG_ANALYSIS_FAILED",
+                    "character_id": cid, "returncode": proc.returncode,
+                    "detail": (proc.stderr or proc.stdout)[-300:]}
+        try:
+            report = json.loads(out.read_text(encoding="utf-8"))
+            speech = report["analysis"]["capabilities"]["speech"]
+        except (KeyError, ValueError, TypeError) as exc:
+            return {"status": "BLOCKED", "reason": "RIG_ANALYSIS_INVALID",
+                    "character_id": cid, "detail": str(exc)[:300]}
+        store.artifact("rig-profile-" + cid, out)
+        results[cid] = {"status": report.get("status"), "speech": speech,
+                        "unmapped_bones": len(report.get("unmapped_bones", []))}
+        if not speech:
+            return {"status": "BLOCKED", "reason": "SPEECH_CAPABILITY_MISSING",
+                    "character_id": cid, "rigs": results}
+    return {"status": "READY", "rigs": results}
+
+
+def compare_render_to_shotlist(planned: list[Shot], manifest: dict) -> dict:
+    """Prevent reporting a static two-shot renderer as a dynamic shot director."""
+    actual = manifest.get("shots") if isinstance(manifest, dict) else None
+    if not isinstance(actual, list) or not actual:
+        return {"status": "UNVERIFIED", "reason": "RENDER_SHOT_MANIFEST_MISSING",
+                "planned_shots": len(planned), "rendered_shots": None}
+    valid = all(isinstance(item, dict) and isinstance(item.get("start"), int)
+                and isinstance(item.get("end"), int) and item["end"] >= item["start"]
+                for item in actual)
+    if not valid:
+        return {"status": "UNVERIFIED", "reason": "RENDER_SHOT_MANIFEST_INVALID",
+                "planned_shots": len(planned), "rendered_shots": len(actual)}
+    expected_frames = sum(item["end"] - item["start"] + 1 for item in actual)
+    if len(actual) != len(planned):
+        return {"status": "FAIL", "reason": "SHOTLIST_RENDER_COUNT_MISMATCH",
+                "planned_shots": len(planned), "rendered_shots": len(actual),
+                "rendered_frames": expected_frames}
+    if any(item.get("kind") != shot.kind or item.get("subject") != shot.subject
+           for item, shot in zip(actual, planned)):
+        return {"status": "UNVERIFIED", "reason": "RENDER_SHOT_IDENTITY_UNVERIFIED",
+                "planned_shots": len(planned), "rendered_shots": len(actual),
+                "rendered_frames": expected_frames}
+    return {"status": "PASS", "planned_shots": len(planned),
+            "rendered_shots": len(actual), "rendered_frames": expected_frames}
+
+
 def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview",
                  render: bool = False, run_id: str | None = None,
                  root: Path | None = None) -> dict:
@@ -378,6 +465,13 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     if len(characters) != 2:
         store.mark("render", "BLOCKED", reason="TWO_CHARACTER_PILOT_ONLY")
         return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
+    preflight = _rig_preflight(store, characters, env)
+    if preflight["status"] != "READY":
+        store.mark("render", "BLOCKED", **{key: value for key, value in preflight.items()
+                                          if key != "status"})
+        return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render",
+                "reason": preflight["reason"]}
+    store.mark("acting", "COMPLETED", **acting, rig_preflight=preflight["rigs"])
     voices = ("tr-TR-EmelNeural", "tr-TR-AhmetNeural")
     dialogue = {characters[1]: {"text": plan.dialogue[0].text, "start": 1.0, "voice": voices[1]},
                 characters[0]: {"text": plan.dialogue[1].text, "start": 9.0, "voice": voices[0]}}
@@ -402,6 +496,14 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
         return {"run_id": store.run_id, "status": "FAILED", "stage": "render"}
     store.mark("render", "COMPLETED", video=str(video))
     store.artifact("video", video)
+    audio_path = scene_dir / "mix.wav"
+    cues_path = scene_dir / "cues.json"
+    if audio_path.is_file() and cues_path.is_file():
+        store.artifact("audio", audio_path)
+        store.artifact("lipsync-cues", cues_path)
+        store.mark("audio", "COMPLETED", path=str(audio_path))
+    else:
+        store.mark("audio", "FAILED", reason="AUDIO_OR_CUES_MISSING")
     store.mark("edit", "COMPLETED", note="pipeline kendi montajını yapar")
 
     qa = {"status": "UNVERIFIED"}
@@ -418,18 +520,32 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
                 qa = json.loads(qa_run.stdout.strip().splitlines()[-1])
             except ValueError:
                 qa = {"status": "UNVERIFIED", "error": "QA_OUTPUT_INVALID"}
+    manifest_path = scene_dir / "render" / "scene-manifest.json"
+    try:
+        render_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        render_manifest = {}
+    shot_conformance = compare_render_to_shotlist(shots, render_manifest)
     qa_status = qa.get("status", "UNVERIFIED")
-    store.mark("qa", "COMPLETED" if qa_status == "PASS" else "FAILED",
-               qa_status=qa_status)
+    lip_states = {cid: row.get("lipsync", {}).get("status", "UNVERIFIED")
+                  for cid, row in qa.get("characters", {}).items()}
+    lips_pass = bool(lip_states) and all(state == "PASS" for state in lip_states.values())
+    store.mark("lipsync", "COMPLETED" if lips_pass else "FAILED",
+               character_statuses=lip_states, verification="visual_proxy_only")
+    audio_ok = audio_path.is_file() and cues_path.is_file()
+    all_pass = audio_ok and lips_pass and qa_status == "PASS" and shot_conformance["status"] == "PASS"
+    store.mark("qa", "COMPLETED" if all_pass else "FAILED",
+               qa_status=qa_status, shot_conformance=shot_conformance)
     evidence = {"run_id": store.run_id, "video": str(video),
-                "qa": qa, "stages": store.load()["stages"]}
+                "qa": qa, "shot_conformance": shot_conformance,
+                "rig_preflight": preflight, "stages": store.load()["stages"]}
     evidence_path = store.root / "evidence" / "evidence.json"
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2),
                              encoding="utf-8")
     store.artifact("evidence", evidence_path)
     store.mark("evidence", "COMPLETED", path=str(evidence_path))
-    status = "PARTIAL" if qa.get("status") in {"FAIL", "UNVERIFIED", None} else "COMPLETED"
+    status = "COMPLETED" if all_pass else "PARTIAL"
     return {"run_id": store.run_id, "status": status, "video": str(video),
             "evidence": str(evidence_path), "qa": qa.get("status"),
             "stages": store.load()["stages"]}
@@ -450,7 +566,8 @@ def main(argv: list[str] | None = None) -> int:
                           render=args.render, run_id=args.run_id,
                           root=Path(args.root) if args.root else None)
     summary = {key: result[key] for key in ("run_id", "status", "shotlist", "script",
-                                            "stage", "problems") if key in result}
+                                            "stage", "problems", "reason", "video",
+                                            "evidence", "qa") if key in result}
     print(json.dumps(summary, ensure_ascii=False))
     # A rendered video with failing QA is not a successful release.
     return 0 if result["status"] in {"PLAN_READY", "COMPLETED"} else 2 if result["status"] == "PARTIAL" else 1

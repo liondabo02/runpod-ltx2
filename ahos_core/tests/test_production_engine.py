@@ -111,6 +111,61 @@ def test_cli_returns_zero_for_plan(tmp_path):
     assert code == 0
 
 
+def test_shotlist_render_conformance_is_fail_closed():
+    shots = PE.build_shotlist(PE.default_plan("pilot", ["hero", "friend"]))
+    two_shot_manifest = {"shots": [{"name": "wide", "start": 1, "end": 192},
+                                   {"name": "medium", "start": 193, "end": 384}]}
+    report = PE.compare_render_to_shotlist(shots, two_shot_manifest)
+    assert report["status"] == "FAIL"
+    assert report["reason"] == "SHOTLIST_RENDER_COUNT_MISMATCH"
+    assert report["planned_shots"] == 5
+    assert report["rendered_shots"] == 2
+    assert PE.compare_render_to_shotlist(shots, {})["status"] == "UNVERIFIED"
+    matching = {"shots": [{"start": i * 24 + 1, "end": (i + 1) * 24,
+                           "kind": shot.kind, "subject": shot.subject}
+                          for i, shot in enumerate(shots)]}
+    assert PE.compare_render_to_shotlist(shots, matching)["status"] == "PASS"
+    for item in matching["shots"]:
+        item.pop("subject")
+    assert PE.compare_render_to_shotlist(shots, matching)["status"] == "UNVERIFIED"
+
+
+def test_rig_preflight_validates_real_rig_capabilities(monkeypatch, tmp_path):
+    import subprocess
+    monkeypatch.setattr(PE, "REPO", tmp_path)
+    analyzer = tmp_path / "tools" / "scene3d" / "rig_analyzer_blender.py"
+    analyzer.parent.mkdir(parents=True)
+    analyzer.write_text("# test fixture", encoding="utf-8")
+    blender = tmp_path / "blender.exe"
+    blender.write_bytes(b"fixture")
+    monkeypatch.setattr(PE, "BLENDER_EXECUTABLE", blender)
+    a, b = tmp_path / "a.blend", tmp_path / "b.blend"
+    a.write_bytes(b"fixture")
+    b.write_bytes(b"fixture")
+    env = {"AHOS_CHARACTER_BLENDS": f"hero={a},friend={b}"}
+
+    def blender_probe(command, **kwargs):
+        out = Path(command[-2])
+        character_id = command[-1]
+        speech = character_id == "hero"
+        out.write_text(json.dumps({
+            "character_id": character_id, "status": "PARTIAL",
+            "analysis": {"capabilities": {"speech": speech}},
+            "unmapped_bones": ["extra"],
+        }), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, stdout="OK", stderr="")
+
+    monkeypatch.setattr(PE.subprocess, "run", blender_probe)
+    store = PE.RunStore("rig-preflight", root=tmp_path)
+    result = PE._rig_preflight(store, ["hero", "friend"], env)
+    assert result["status"] == "BLOCKED"
+    assert result["reason"] == "SPEECH_CAPABILITY_MISSING"
+    assert result["character_id"] == "friend"
+    assert (store.root / "profiles" / "hero.json").is_file()
+    assert store.load()["artifacts"]["rig-profile-hero"]["sha256"]
+    assert PE._rig_preflight(store, ["../evil", "friend"], env)["reason"] == "CHARACTER_ID_INVALID"
+
+
 def test_partial_qa_is_not_cli_success(monkeypatch):
     monkeypatch.setattr(PE, "run_pipeline", lambda *args, **kwargs: {
         "run_id": "partial-fixture", "status": "PARTIAL", "qa": "FAIL"})
