@@ -1,0 +1,27 @@
+{
+  "frames": 32,
+  "frame_sha256_first_last": [
+    "af393c447a5f460429cf3cf3cd7fea731cd326a4c5eccea45ee5ef8579de4af4",
+    "b0cfbf7849a71e01ed81d8e12cc82d91967ecadb6ad8ead053121bf514a6f711"
+  ],
+  "rendered_from": "aden-rigged.blend action=walk_cycle 32 frames 512px (Blender 4.5.16 Workbench)",
+  "voice": "edge-tts 7.3.1 tr-TR-EmelNeural",
+  "files": {
+    "aden-walk-16x9.mp4": {
+      "bytes": 61436,
+      "sha256": "e4a443fe2e580b1e31858bac99e1a9d7603955fb2dab5bc7150acde686a654d9"
+    },
+    "aden-walk-9x16.mp4": {
+      "bytes": 61789,
+      "sha256": "4974b7739483ca788892271f5a9205b989d52b02e6b9888d04a10dd6d64eb1eb"
+    },
+    "aden-walk-16x9-voice.mp4": {
+      "bytes": 83030,
+      "sha256": "5cab23aec03d0b773961c95ad4f583507432778a0ccb678fe61929ba96f5af12"
+    },
+    "narration.mp3": {
+      "bytes": 35568,
+      "sha256": "f98528054d52f0eea6ccda4db43d446560e527a7a19c8cee21cdbaf60d185dd1"
+    }
+  }
+}

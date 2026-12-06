@@ -37,7 +37,24 @@ Büyük dosyalar repoya eklenmedi; yerel yol:
 - Bu, Phase 1–3'te "BLOCKED" denen 3D üretim engelinin **kalktığı** anlamına gelir;
   kalan iş render (kare/MP4), ses ve sanat üretimi.
 
-## Sıradaki adım (bu kanıtın üstüne)
+## Phase 5 — GERÇEK ANİMASYON + SES (bu turda üretildi)
+
+```
+render:  blender -b aden-rigged.blend --python tools/character3d/render_rig_action.py
+         -- frames-walk walk_cycle 32 512   →  32 PNG (0.06 s/kare, Workbench CPU)
+         RENDER_OK action=walk_cycle frames=32
+mp4   :  ffmpeg 24 fps
+         aden-walk-16x9.mp4        1280x720   1.33 s
+         aden-walk-9x16.mp4         720x1280  1.33 s
+ses   :  edge-tts 7.3.1 (tr-TR-EmelNeural)  → narration.mp3 (35.568 B)
+         aden-walk-16x9-voice.mp4   1280x720 + audio   1.41 s
+```
+Kanıt: `artifacts/character3d/aden-rig/VIDEO-EVIDENCE.json`
+(32 kare, ilk/son kare SHA-256, dosya boyutları/hash'leri)
+
+Bunlar **teknik kanıt** klipleridir: gerçek riglenmiş karakterin gerçek aksiyon kareleri,
+gerçek TTS sesi. Sanatsal kalite (ışık/kompozisyon/oyunculuk) ayrı bir iş kalemidir.
+
 1. `aden-rigged.blend` üzerinden idle/walk/blink karelerini render et (EEVEE/Workbench, CPU).
 2. Kareleri ffmpeg ile 16:9 ve 9:16 MP4'e çevir, `studio_qa` ile hareket/süre ölç.
 3. Aynı `--mode derive/build` zincirini diğer karakterlere uygula (her karakterin .blend'i varsa).
