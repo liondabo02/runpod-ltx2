@@ -1,0 +1,111 @@
+{
+  "schema": "ahos.evidence.p5/1",
+  "run_id": "20261206T190213Z-b9135e",
+  "generated_at": "2026-12-06T19:02:13.969527+00:00",
+  "git_sha": "bc566d7e2a8c87890ebfdd0d2cd1d85eea77139e",
+  "python": "3.12.7",
+  "mp4": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\scene-p4\\scene-p4.mp4",
+  "mp4_sha256": "dc672031bdc0e03c9fdcd33536b60ef06c1dd9d12e5ace82252a6fdbfae30fa5",
+  "mp4_bytes": 237718,
+  "qa": {
+    "run_dir": "C:\\actions-runner\\_work\\AHOS-CLINE-SCENE-P4\\artifacts\\scene-p4",
+    "fps": 24,
+    "characters": {
+      "aden": {
+        "shot": 2,
+        "lipsync": {
+          "status": "PASS",
+          "problems": [],
+          "lip_sync_correlation": 0.843,
+          "best_lag_r": 0.823,
+          "audio_visual_offset_ms": 0.0,
+          "lag_frames": 0,
+          "mouth_aperture_mean": 0.24609,
+          "mouth_aperture_p95": 0.29191,
+          "mouth_aperture_std_speech": 0.02885,
+          "static_mouth": false,
+          "mouth_activity_during_silence": 0.076,
+          "missing_mouth_detection_frames": 0,
+          "speech_frames": 48,
+          "frames": 192
+        },
+        "feet": {
+          "status": "PASS",
+          "problems": [],
+          "contact_frames": 742,
+          "contact_duration_s": 30.917,
+          "foot_sliding_world_units": 0.1723,
+          "foot_sliding_per_second": 0.0056,
+          "root_motion_consistency": 0.0768,
+          "ground_penetration": 0.0,
+          "per_foot": {
+            "foot.L": {
+              "contact_frames": 371,
+              "sliding_world_units": 0.0863,
+              "sliding_per_second": 0.0056,
+              "ground_z": 0.0447
+            },
+            "foot.R": {
+              "contact_frames": 371,
+              "sliding_world_units": 0.086,
+              "sliding_per_second": 0.0056,
+              "ground_z": 0.0447
+            }
+          },
+          "frames": 384,
+          "ground_contact_confidence": 0.966
+        }
+      },
+      "kaan": {
+        "shot": 1,
+        "lipsync": {
+          "status": "FAIL",
+          "problems": [
+            "AV_OFFSET_EXCEEDED",
+            "LOW_CORRELATION"
+          ],
+          "lip_sync_correlation": -0.784,
+          "best_lag_r": -0.184,
+          "audio_visual_offset_ms": -500.0,
+          "lag_frames": -12,
+          "mouth_aperture_mean": 0.02722,
+          "mouth_aperture_p95": 0.04977,
+          "mouth_aperture_std_speech": 0.01521,
+          "static_mouth": false,
+          "mouth_activity_during_silence": 0.229,
+          "missing_mouth_detection_frames": 0,
+          "speech_frames": 60,
+          "frames": 192
+        },
+        "feet": {
+          "status": "PASS",
+          "problems": [],
+          "contact_frames": 768,
+          "contact_duration_s": 32.0,
+          "foot_sliding_world_units": 0.2974,
+          "foot_sliding_per_second": 0.0093,
+          "root_motion_consistency": 0.0582,
+          "ground_penetration": 0.0,
+          "per_foot": {
+            "foot.L": {
+              "contact_frames": 384,
+              "sliding_world_units": 0.1858,
+              "sliding_per_second": 0.0116,
+              "ground_z": 0.0294
+            },
+            "foot.R": {
+              "contact_frames": 384,
+              "sliding_world_units": 0.1116,
+              "sliding_per_second": 0.007,
+              "ground_z": 0.0294
+            }
+          },
+          "frames": 384,
+          "ground_contact_confidence": 1.0
+        }
+      }
+    },
+    "status": "FAIL"
+  },
+  "status": "FAIL"
+}
