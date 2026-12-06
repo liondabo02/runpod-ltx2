@@ -1,0 +1,74 @@
+{
+  "verify": {
+    "blender": "4.5.16 LTS",
+    "file": "C:\\actions-runner\\_work\\AHOS-CLINE-ART-P3\\artifacts\\character3d\\kaan-rig\\built\\kaan-rigged.blend",
+    "armature": "AHOS_Rig_kaan",
+    "bones": 24,
+    "meshes": 49,
+    "vertices": 5376,
+    "faces": 5706,
+    "parented": 49,
+    "with_armature_modifier": 49,
+    "unweighted_vertices": 0,
+    "shape_keys": [
+      "blink.L",
+      "blink.R",
+      "brow_up",
+      "mouth_open",
+      "smile"
+    ],
+    "actions": [
+      "blink_smile",
+      "idle_wave",
+      "walk_cycle"
+    ],
+    "bone_names": [
+      "eye.L",
+      "eye.R",
+      "eyelid.L",
+      "eyelid.R",
+      "foot.L",
+      "foot.R",
+      "forearm.L",
+      "forearm.R",
+      "hand.L",
+      "hand.R",
+      "head",
+      "hips",
+      "jaw",
+      "neck",
+      "root",
+      "shin.L",
+      "shin.R",
+      "shoulder.L",
+      "shoulder.R",
+      "spine",
+      "thigh.L",
+      "thigh.R",
+      "upper_arm.L",
+      "upper_arm.R"
+    ],
+    "status": "OK",
+    "problems": []
+  },
+  "glb_status": "PASS",
+  "glb_problems": [],
+  "joints": 24,
+  "animations": [
+    "blink_smile",
+    "idle_wave",
+    "walk_cycle"
+  ],
+  "unweighted": 0,
+  "meshes": 49,
+  "hashes": {
+    "kaan-rigged.blend": {
+      "bytes": 2059504,
+      "sha256": "02f1841bab84670a7fc193d7d8dae6542600c4124533c604df3a22c6489380d6"
+    },
+    "kaan-rigged.glb": {
+      "bytes": 1379420,
+      "sha256": "1509434cb5892b5499e92404fb903ce81e21bbcde80b1ea98816c0c24e32f012"
+    }
+  }
+}

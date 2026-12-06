@@ -9,8 +9,10 @@ import math
 from dataclasses import dataclass
 
 FORMATS = ("series", "film", "documentary")
-RANGES = {"series": (60.0, 3600.0), "film": (480.0, 10800.0),
-          "documentary": (300.0, 7200.0)}
+# Süre yapımcının isteğine bağlıdır: 1 dakika da olur, 4 saat de. Aralıklar yalnız
+# matematik/QA saçmalamasını engeller (0 sn, negatif, 12 saat gibi).
+RANGES = {"series": (30.0, 3600.0), "film": (60.0, 14400.0),
+          "documentary": (60.0, 14400.0)}
 SETTINGS = ("Park", "Ev", "Sokak", "Köprü", "Okul", "Pazar", "Sahil", "Orman",
             "Meydan", "Tepe", "Arşiv", "Atölye")
 
