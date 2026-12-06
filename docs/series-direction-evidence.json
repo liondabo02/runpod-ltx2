@@ -1,0 +1,27 @@
+{
+  "generated_at": "2026-12-06T12:54:49.423211+00:00",
+  "cwd": "C:\\actions-runner\\_work\\AHOS-main-integration-v2\\ahos_core",
+  "command": [
+    "C:\\Users\\esmak\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "--no-header",
+    "tests/test_series_direction.py",
+    "tests/test_character_memory.py",
+    "tests/test_character_canon.py",
+    "tests/test_studio_rights_worker.py",
+    "tests/test_studio_timeline.py",
+    "tests/test_studio_voice_binding.py",
+    "tests/test_studio_eight_minute_contract.py",
+    "tests/test_studio_executor.py",
+    "tests/test_holding_studio_bridge.py",
+    "tests/test_studio_av.py",
+    "tests/test_studio_delivery_worker.py",
+    "tests/test_studio_offline_story_fixture.py"
+  ],
+  "exit_code": 0,
+  "stdout": "....................................ss.................................. [ 73%]\n..........................                                               [100%]\n=========================== short test summary info ===========================\nSKIPPED [1] tests\\test_character_canon.py:29: private character bible yok (beklenen: yerel makine)\nSKIPPED [1] tests\\test_character_canon.py:44: private character bible yok\n96 passed, 2 skipped in 33.80s\n",
+  "stderr": "C:\\Users\\esmak\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\pytest_asyncio\\plugin.py:252: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\n"
+}
