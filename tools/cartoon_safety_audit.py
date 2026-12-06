@@ -21,7 +21,8 @@ def git(repo: Path, *args: str) -> str:
                           capture_output=True, text=True, timeout=30)
     if proc.returncode:
         raise RuntimeError(f"GIT_FAILED:{' '.join(args)}:{proc.stderr[-150:]}")
-    return proc.stdout.strip()
+    # Git porcelain status uses significant leading spaces in XY columns.
+    return proc.stdout.rstrip("\r\n")
 
 
 def sha256(path: Path) -> str:

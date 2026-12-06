@@ -13,6 +13,13 @@ assert SPEC.loader is not None
 SPEC.loader.exec_module(MOD)
 
 
+def test_git_preserves_porcelain_leading_space(monkeypatch, tmp_path):
+    import subprocess
+    monkeypatch.setattr(MOD.subprocess, "run", lambda *a, **k:
+        subprocess.CompletedProcess(a, 0, stdout=" M artifacts/scene-p4/EVIDENCE.json" + chr(10), stderr=""))
+    assert MOD.git(tmp_path, "status", "--porcelain") == " M artifacts/scene-p4/EVIDENCE.json"
+
+
 def test_same_sha_clean_sources_pass(monkeypatch, tmp_path):
     for part in ("AHOS_CARTOON_STUDIO_ROADMAP.md", "AHOS_CARTOON_HOURLY_TASKS.json",
                  "tools/cartoon_hourly_dispatch.py"):
