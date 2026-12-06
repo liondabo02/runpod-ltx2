@@ -172,6 +172,27 @@ def acceptance(runtime, idea_id, task, *, owner_review=None):
         if stage=='shots':
             shots=_json(paths['shots.json']).get('shots',[])
             if not shots or any(not s.get('action') or not s.get('visual_asset') for s in shots):raise ValueError('Görsel ve hareketli çekim planı eksik')
+            story_path=root/'story/story.json'
+            story=_json(story_path) if story_path.is_file() else {}
+            metadata=story.get('production') or {}
+            direction_required=(
+                any(isinstance(s,dict) and 'direction' in s for s in story.get('scenes',[]))
+                or bool(story.get('universe_id')) or bool(metadata.get('universe_id')))
+            if direction_required and 'direction.json' not in paths:
+                return ['DIRECTION_PLAN_MISSING']
+            if 'direction.json' in paths:
+                from .studio_direction import direction_issues,music_worker_sheet
+                universe_id=story.get('universe_id') or metadata.get('universe_id') or idea_id
+                plan=_json(paths['direction.json'])
+                problems=direction_issues(story,plan,
+                    universe_id=universe_id,production_id=idea_id)
+                if problems:return problems
+                if 'audio-beats.json' not in paths:
+                    return ['DIRECTION_AUDIO_BEATS_MISSING']
+                expected_beats=music_worker_sheet(story,plan,
+                    universe_id=universe_id,production_id=idea_id)
+                if _json(paths['audio-beats.json'])!=expected_beats:
+                    return ['DIRECTION_AUDIO_BEATS_MISMATCH']
         if stage=='qa':
             review=_json(paths['review.json'])
             if any(review.get(k) is not True for k in ('language_reviewed','continuity_reviewed','visual_reviewed','voice_reviewed','owner_approved')):

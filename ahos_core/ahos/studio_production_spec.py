@@ -45,10 +45,21 @@ def production_spec(text, settings=None):
     topic = re.sub(pattern, " ", text)
     topic = re.sub(r"\b(belgesel|documentary|film|movie|hazirla|uret|yap|hakkinda|dakikalik|saatlik)\b", " ", topic)
     topic = " ".join(topic.split())
+    # Reuse the same universe identity across its episodes, NEVER across
+    # unrelated films. Missing universe_id stays unbound rather than guessed.
+    universe_id = settings.get("universe_id")
+    if universe_id is not None and (
+        not isinstance(universe_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}", universe_id)
+    ):
+        raise ValueError("PRODUCTION_UNIVERSE_ID_INVALID")
     # A bounded work plan, not evidence that a long film has rendered.
     chunks = [{"start_seconds": start, "duration_seconds": min(300, seconds-start)}
               for start in range(0, seconds, 300)]
-    return {"production_type": kind, "target_duration_seconds": seconds,
+    result = {"production_type": kind, "target_duration_seconds": seconds,
             "research_required": factual,
             "research_topic": settings.get("research_topic") or topic or text,
             "execution_chunks": chunks, "long_render_verified": False}
+    if universe_id is not None:
+        result["universe_id"] = universe_id
+    return result

@@ -140,6 +140,13 @@ def produce(runtime,ident,task_id,*,story_backend=None,visual_backend=None,speec
                 visual_asset=art['images'][i],duration_seconds=s['duration_seconds'],
                 text=text,character_id=speaker,language=task['language']))
         dump(folder/'shots.json',dict(shots=shots_list))
+        from .studio_direction import build_direction_plan,music_worker_sheet
+        production_metadata=story.get('production') or {}
+        universe_id=story.get('universe_id') or production_metadata.get('universe_id') or ident
+        direction=build_direction_plan(story,universe_id=universe_id,production_id=ident)
+        audio_beats=music_worker_sheet(story,direction,universe_id=universe_id,production_id=ident)
+        dump(folder/'direction.json',direction)
+        dump(folder/'audio-beats.json',audio_beats)
     elif kind=='voice':
         story=json.loads((root/'story/story.json').read_text(encoding='utf-8'));voices=[]
         bank=config.get('voices',{})
