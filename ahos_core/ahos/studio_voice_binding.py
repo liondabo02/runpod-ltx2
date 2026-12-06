@@ -98,6 +98,7 @@ def bind_voice_to_shots(*, story: dict, shots: list[dict], voices: list[dict],
                 "text": text, "character_id": speaker,
                 "voice_wav": str(wav), "voice_wav_sha256": source_hash,
                 "start_seconds": start, "voice_duration_seconds": duration,
+                "episode_duration_seconds": cursor,
             })
     if len(used) != len(voices):
         raise VoiceBindingError("VOICE_RECORDS_UNUSED_OR_DUPLICATED")

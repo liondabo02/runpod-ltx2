@@ -62,7 +62,11 @@ class TalkingSceneBackend:
             if not character:
                 raise ProductionError(f"SHOT_CHARACTER_MISSING: çekim {index}")
             shots.append({"id": str(shot.get("shot_id") or shot.get("scene_id") or index),
-                          "text": text, "character_id": character, "voice_wav": voice_wav})
+                          "text": text, "character_id": character, "voice_wav": voice_wav,
+                          "voice_wav_sha256": shot.get("voice_wav_sha256"),
+                          "start_seconds": shot.get("start_seconds"),
+                          "voice_duration_seconds": shot.get("voice_duration_seconds"),
+                          "episode_duration_seconds": shot.get("episode_duration_seconds")})
         return shots
 
     def produce(self, kind: str, prompt: str, out_dir, check, *, references=None):
@@ -86,12 +90,30 @@ class TalkingSceneBackend:
             report = speaking_from_wav(
                 wav, root / f"shot{index}", fps=fps, character_id=shot["character_id"],
                 framing_scale=float(self.config.get("framing_scale", 1.25)))
+            expected_digest = shot.get("voice_wav_sha256")
+            if expected_digest is not None and report["wav_sha256"] != expected_digest:
+                raise ProductionError(f"SHOT_WAV_CHANGED_AFTER_BIND:{index}")
             clips.append(Path(report["video"]))
             provenance.append({"shot": shot["id"], "wav": report["wav"],
                                "wav_sha256": report["wav_sha256"],
                                "cue_count": report["cue_count"],
                                "cue_frame_offset_max": report["cue_frame_offset_max"]})
         check()
+        timed = [s for s in shots if s.get("episode_duration_seconds") is not None]
+        if timed:
+            if len(timed) != len(shots) or str(self.config.get("audio", "external")) != "external":
+                raise ProductionError("TIMED_SHOTS_REQUIRE_EXTERNAL_MIX")
+            from .studio_timeline import compose_timed_frames
+            assembled = compose_timed_frames(
+                shots=shots,
+                shot_roots=[root / f"shot{i}" for i in range(len(shots))],
+                out_dir=root / "timed",
+                fps=fps, check=check,
+            )
+            # Existing PNG -> MP4 renderer works with the installed old ffmpeg.
+            # Explicit TEST_ONLY idle frames preserve the full story timeline.
+            video = make_video(assembled["files"], root / "animation-silent.mp4", fps=fps)
+            return Path(video["video"])
         if len(clips) == 1:
             produced = clips[0]
         else:
