@@ -325,6 +325,8 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
         append_task_log(tasks_log, record)
         return record
 
+    if not isinstance(timeout, (int, float)) or not 1 <= timeout <= 3600:
+        raise ValueError("WORKER_TIMEOUT_INVALID")
     queue = B.open_queue(db_path)
     submission = B.submit(queue, production_id=production_id, scene_id=scene_id,
                           shot_id=shot_id, stage=stage, objective=objective)
@@ -334,7 +336,10 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
                       evidence_ok=False)
         append_task_log(tasks_log, record)
         return record
-    job = B.claim(queue, owner=worker_id, lease_seconds=300,
+    # QA may itself run a bounded subprocess and a separately leased QA-lead.
+    # A shorter producer lease can expire while independent inspection is live.
+    job = B.claim(queue, owner=worker_id,
+                  lease_seconds=max(600, int(timeout) + 60),
                   mission_id_filter=submission["mission_id"])
     if job is None:
         record.update(status="NOT_CLAIMED", evidence_ok=False)
@@ -404,9 +409,22 @@ def run_worker_task(db_path: str | Path, *, worker_id: str, production_id: str,
         env["PYTHONPATH"] = package_root + os.pathsep + env["PYTHONPATH"]
     else:
         env["PYTHONPATH"] = package_root
-    proc = subprocess.run([sys.executable, str(QA_WORKER_SCRIPT), str(request_path),
-                           str(evidence_path)], capture_output=True, text=True,
-                          timeout=timeout, env=env)
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(QA_WORKER_SCRIPT), str(request_path),
+             str(evidence_path)], capture_output=True, text=True,
+            timeout=timeout, env=env)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        # Never strand a production lease in RUNNING when QA cannot return.
+        # Fail through the existing queue API, not direct SQLite mutations.
+        reason = f"QA_PROCESS_FAILED:{type(exc).__name__}"
+        done = B.finish(queue, job, owner=worker_id, artifacts=files,
+                        evidence={}, reason=reason)
+        record.update(status=done.get("status"), reason=reason,
+                      evidence_ok=False,
+                      qa={"exit_code": None, "error": reason})
+        append_task_log(tasks_log, record)
+        return record
     record["qa"] = {"exit_code": proc.returncode, "stdout": proc.stdout.strip()[:800],
                     "stderr": proc.stderr.strip()[-800:]}
     evidence: dict = {}
