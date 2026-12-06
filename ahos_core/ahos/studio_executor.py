@@ -103,7 +103,22 @@ class TalkingSceneBackend:
         if timed:
             if len(timed) != len(shots) or str(self.config.get("audio", "external")) != "external":
                 raise ProductionError("TIMED_SHOTS_REQUIRE_EXTERNAL_MIX")
-            from .studio_timeline import compose_timed_frames
+            from .studio_timeline import compose_timed_frames, render_timed_chunks
+            from .studio_production_spec import validate_duration
+            total_seconds = shots[0].get("episode_duration_seconds")
+            validate_duration(total_seconds)
+            needs_chunks = total_seconds * fps > 72000
+            if needs_chunks or "timeline_chunk_seconds" in self.config:
+                # Small bounded frame buffers feed existing verified MP4 concat.
+                # Explicit chunk_seconds also enables tiny integration tests.
+                chunked = render_timed_chunks(
+                    shots=shots,
+                    shot_roots=[root / f"shot{i}" for i in range(len(shots))],
+                    out_dir=root / "timed", fps=fps,
+                    chunk_seconds=self.config.get("timeline_chunk_seconds", 300),
+                    check=check,
+                )
+                return Path(chunked["video"])
             assembled = compose_timed_frames(
                 shots=shots,
                 shot_roots=[root / f"shot{i}" for i in range(len(shots))],
