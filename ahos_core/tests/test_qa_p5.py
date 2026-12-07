@@ -126,6 +126,43 @@ def test_envelope_uses_fps_correctly():
     assert at30[30] > 0.0 and at30[24] == 0.0
 
 
+def test_manifest_dialogue_shot_selection_is_not_hardcoded(tmp_path, monkeypatch):
+    """QA must use manifest tracks/folders, not legacy wide/medium filenames."""
+    root, render = tmp_path, tmp_path / "render"
+    render.mkdir()
+    (root / "cues.json").write_text(json.dumps({"hero": [], "friend": []}), encoding="utf-8")
+    manifest = {"characters": {"hero": "A", "friend": "B"}, "shots": [
+        {"kind": "establishing", "subject": "hero", "folder": "shot01", "start": 1, "end": 2},
+        {"kind": "dialogue", "subject": "friend", "folder": "shot02", "track": "m2.json", "feet": "f2.json", "start": 3, "end": 4},
+        {"kind": "reaction", "subject": "hero", "folder": "shot03", "start": 5, "end": 6},
+        {"kind": "dialogue", "subject": "hero", "folder": "shot04", "track": "m4.json", "feet": "f4.json", "start": 7, "end": 8}]}
+    (render / "scene-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for name, character, frame in (("m2.json", "friend", 3), ("m4.json", "hero", 7)):
+        (render / name).write_text(json.dumps([{"f": frame, "hero": None, "friend": None}]), encoding="utf-8")
+    for name in ("f2.json", "f4.json"):
+        (render / name).write_text("[]", encoding="utf-8")
+    for folder, frame in (("shot02", 3), ("shot04", 7)):
+        (render / folder).mkdir()
+        (render / folder / f"{frame:04d}.png").write_bytes(b"fixture")
+    monkeypatch.setattr(Q, "aperture_from_frames", lambda *_: [None])
+    report = Q.run(root)
+    assert report["characters"]["friend"]["shots"] == [2]
+    assert report["characters"]["hero"]["shots"] == [4]
+    assert report["characters"]["friend"]["lipsync"]["status"] == "UNVERIFIED"
+
+
+def test_rig_lipsync_is_a_separate_primary_measurement():
+    cues = [{"t": index / 24.0, "v": value}
+            for index, value in enumerate([0.0, 0.2, 0.8, 0.4, 0.0, 0.7, 0.1])]
+    payload = {"schema": "ahos.rig-lipsync.v1", "characters": {"hero": [
+        {"f": index + 1, "aperture": value * 0.1}
+        for index, value in enumerate([0.0, 0.2, 0.8, 0.4, 0.0, 0.7, 0.1])]}}
+    report = Q.rig_lipsync_report(payload, cues, "hero", fps=24)
+    assert report["status"] == "PASS", report
+    assert report["metric"] == "rig_control_mesh_aperture"
+    assert Q.rig_lipsync_report({}, cues, "hero", fps=24)["status"] == "UNVERIFIED"
+
+
 def test_real_run_integration_when_artifacts_exist():
     root = REPO / "artifacts" / "scene-p4"
     if not (root / "render" / "mouth-track-medium.json").is_file():

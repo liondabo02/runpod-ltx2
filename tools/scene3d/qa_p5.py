@@ -231,43 +231,79 @@ def aperture_from_frames(frame_paths: dict, mouth_rows: list[dict], character: s
     return values
 
 
+def rig_lipsync_report(payload: object, cues: list[dict], character: str, *, fps: int) -> dict:
+    """Primary rig/control aperture evidence; rendered pixels remain secondary."""
+    if not isinstance(payload, dict) or payload.get("schema") != "ahos.rig-lipsync.v1":
+        return {"status": "UNVERIFIED", "reason": "RIG_LIPSYNC_EVIDENCE_MISSING"}
+    rows = (payload.get("characters") or {}).get(character)
+    if not isinstance(rows, list) or not rows:
+        return {"status": "UNVERIFIED", "reason": "RIG_LIPSYNC_CHARACTER_MISSING"}
+    try:
+        frames = [int(row["f"]) for row in rows]
+        aperture = [float(row["aperture"]) for row in rows]
+    except (KeyError, TypeError, ValueError):
+        return {"status": "UNVERIFIED", "reason": "RIG_LIPSYNC_EVIDENCE_INVALID"}
+    report = lip_sync_report(aperture, envelope_from_cues(cues, frames, fps), fps=fps)
+    report["metric"] = "rig_control_mesh_aperture"
+    return report
+
+
 def run(run_dir: str | Path = REPO / "artifacts" / "scene-p4", *, fps: int = FPS_DEFAULT) -> dict:
     root = Path(run_dir)
     render = root / "render"
     cues = load_json(root / "cues.json")
     if not isinstance(cues, dict) or len(cues) != 2:
         raise QAError("TWO_CHARACTER_CUES_REQUIRED")
-    # The scene contract gives shot 1 to the second speaker and shot 2
-    # to the first character. IDs are read from the generated scene manifest.
     manifest = load_json(render / "scene-manifest.json")
     cast = manifest.get("characters", {})
-    # Old manifests stored Blender object names rather than logical IDs.
-    # Legacy dialogue order is second speaker then first speaker.
     ids = list(cast) if isinstance(cast, dict) else list(reversed(list(cues)))
     if len(ids) != 2 or set(ids) != set(cues):
         raise QAError("SCENE_CHARACTER_CUE_MISMATCH")
-    first, second = ids
-    plans = {first: {"shot": 2, "track": "mouth-track-medium.json",
-                     "feet": ["feet-medium.json", "feet-wide.json"]},
-             second: {"shot": 1, "track": "mouth-track-wide.json",
-                      "feet": ["feet-wide.json", "feet-medium.json"]}}
+    shots = manifest.get("shots")
+    if not isinstance(shots, list) or not shots:
+        raise QAError("SCENE_SHOTS_MISSING")
+    plans = {character: {"shots": []} for character in ids}
+    try:
+        rig_payload = load_json(render / "rig-lipsync.json")
+    except QAError:
+        rig_payload = None
+    for position, shot in enumerate(shots, 1):
+        if not isinstance(shot, dict):
+            raise QAError(f"SCENE_SHOT_INVALID:{position}")
+        subject = shot.get("subject")
+        if subject not in plans or shot.get("kind") != "dialogue":
+            continue
+        folder = str(shot.get("folder") or f"shot{position}")
+        track = str(shot.get("track") or "")
+        feet = str(shot.get("feet") or "")
+        if not track or not feet:
+            raise QAError(f"SCENE_DIALOGUE_TRACK_MISSING:{position}")
+        plans[subject]["shots"].append({"position": position, "folder": folder,
+                                         "track": track, "feet": feet})
     result: dict = {"run_dir": str(root), "fps": fps, "characters": {}}
     for character, plan in plans.items():
-        rows = load_json(render / plan["track"])
-        frames = [int(row["f"]) for row in rows]
-        frame_paths = {int(path.stem): path
-                       for path in sorted((render / f"shot{plan['shot']}").glob("*.png"))}
-        aperture = aperture_from_frames(frame_paths, rows, character)
-        envelope = envelope_from_cues(cues.get(character, []), frames, fps)
-        lips = lip_sync_report(aperture, envelope, fps=fps)
+        if not plan["shots"]:
+            lips = {"status": "UNVERIFIED", "reason": "NO_DIALOGUE_SHOT_FOR_CHARACTER",
+                    "problems": ["NO_DIALOGUE_SHOT_FOR_CHARACTER"]}
+        else:
+            rows, frame_paths = [], {}
+            for row in plan["shots"]:
+                rows.extend(load_json(render / row["track"]))
+                frame_paths.update({int(path.stem): path for path in
+                                    sorted((render / row["folder"]).glob("*.png"))})
+            frames = [int(row["f"]) for row in rows]
+            aperture = aperture_from_frames(frame_paths, rows, character)
+            envelope = envelope_from_cues(cues.get(character, []), frames, fps)
+            lips = lip_sync_report(aperture, envelope, fps=fps)
         feet_rows: list = []
-        for name in plan["feet"]:
+        for row in plan["shots"]:
             try:
-                feet_rows.extend(load_json(render / name))
+                feet_rows.extend(load_json(render / row["feet"]))
             except QAError:
                 continue
         result["characters"][character] = {
-            "shot": plan["shot"], "lipsync": lips,
+            "shots": [row["position"] for row in plan["shots"]], "lipsync": lips,
+            "rig_lipsync": rig_lipsync_report(rig_payload, cues.get(character, []), character, fps=fps),
             "feet": foot_report(feet_rows, character, fps=fps)}
     states = [row["lipsync"]["status"] for row in result["characters"].values()]
     result["status"] = ("PASS" if states and all(state == "PASS" for state in states)

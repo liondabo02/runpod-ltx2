@@ -25,6 +25,8 @@ def test_timeline_has_exact_contiguous_frames_and_voice_anchors():
                for row in out["voice"])
     assert out["status"] == "CONSISTENT"
     assert out["mismatched_script_line_indices"] == []
+    assert out["shots"][0]["camera"]["framing"] == "two-shot"
+    assert out["shots"][1]["camera"]["role"] == "speaker"
 
 
 def test_changed_script_start_is_detected_without_silent_retiming():

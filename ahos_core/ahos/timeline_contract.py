@@ -38,9 +38,13 @@ def make_timeline(shots: list[dict], dialogue: list[dict], *,
             raise ValueError(f"TIMELINE_SHOT_GAP_OR_OVERLAP:{number}:{cursor}:{start}")
         if end <= start:
             raise ValueError(f"TIMELINE_SHOT_EMPTY:{number}")
+        camera = shot.get("camera")
+        if camera is not None and not isinstance(camera, dict):
+            raise ValueError(f"TIMELINE_CAMERA_INVALID:{number}")
         output.append({"index": number, "kind": kind, "subject": subject,
                        "start_frame": start, "end_frame_exclusive": end,
-                       "start_s": round(start/fps, 6), "duration_s": round((end-start)/fps, 6)})
+                        "start_s": round(start/fps, 6), "duration_s": round((end-start)/fps, 6),
+                        "camera": dict(camera or {})})
         cursor = end
     dialogue_shots = [row for row in output if row["kind"] == "dialogue"]
     if len(dialogue_shots) != len(dialogue):

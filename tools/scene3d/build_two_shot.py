@@ -1,10 +1,7 @@
-"""İki karakterli, iki çekimli sahne: mevcut rigli .blend'leri birleştirir ve render eder.
+"""İki karakterli sahne: mevcut rigli .blend'leri birleştirir ve timeline shot'larını render eder.
 
     blender -b aden-rigged.blend --factory-startup --python build_two_shot.py -- \
-        <kaan-rigged.blend> <cues.json> <out_dir>
-
-Çekim 1 (kare 1-192): geniş plan, aden yürür, kaan el sallar + konuşur.
-Çekim 2 (kare 193-384): aden orta plan, konuşur; kaan arkada yürür.
+        <second-rigged.blend> <cues.json> <out_dir> <first_id> <second_id> [timeline.json]
 """
 from __future__ import annotations
 
@@ -16,18 +13,57 @@ import sys
 import bpy
 from mathutils import Vector
 
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(REPO, "ahos_core"))
+from ahos import character_engine as CE  # noqa: E402
+
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if len(argv) not in {5, 6} or not argv[3] or not argv[4] or argv[3] == argv[4]:
+    raise SystemExit("SCENE_CHARACTER_IDS_INVALID")
 second_blend = argv[0]
 cues_path = argv[1]
 out_dir = argv[2]
-if len(argv) != 5 or not argv[3] or not argv[4] or argv[3] == argv[4]:
-    raise SystemExit("SCENE_CHARACTER_IDS_INVALID")
 first_id, second_id = argv[3], argv[4]
+timeline_path = argv[5] if len(argv) == 6 else ""
 os.makedirs(out_dir, exist_ok=True)
 
 FPS = 24
 WIDTH, HEIGHT = 640, 360
-SHOT_FRAMES = 192  # 8 sn x 24 fps
+SHOT_FRAMES = 192  # legacy two-shot fallback
+
+
+def load_shots() -> list[dict]:
+    """Timeline v1 -> Blender's inclusive, 1-based frame convention."""
+    if not timeline_path:
+        return [
+            {"index": 0, "kind": "establishing", "subject": first_id,
+             "start": 1, "end": SHOT_FRAMES, "camera": {"framing": "two-shot", "lens": 42}},
+            {"index": 1, "kind": "dialogue", "subject": first_id,
+             "start": SHOT_FRAMES + 1, "end": SHOT_FRAMES * 2,
+             "camera": {"framing": "bust", "lens": 62}},
+        ]
+    try:
+        with open(timeline_path, encoding="utf-8") as handle:
+            payload = json.load(handle)
+        if payload.get("fps") != FPS or not isinstance(payload.get("shots"), list):
+            raise ValueError("TIMELINE_SCHEMA_INVALID")
+        rows = []
+        for index, row in enumerate(payload["shots"]):
+            start, end = int(row["start_frame"]) + 1, int(row["end_frame_exclusive"])
+            if end < start or row.get("subject") not in {first_id, second_id}:
+                raise ValueError("TIMELINE_SHOT_INVALID")
+            rows.append({"index": int(row.get("index", index)), "kind": str(row["kind"]),
+                         "subject": str(row["subject"]), "start": start, "end": end,
+                         "camera": dict(row.get("camera") or {})})
+        if not rows or any(row["start"] != (rows[i - 1]["end"] + 1 if i else 1)
+                           for i, row in enumerate(rows)):
+            raise ValueError("TIMELINE_SHOT_CONTINUITY_INVALID")
+        return rows
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SystemExit("TIMELINE_LOAD_FAILED:" + str(exc)) from exc
+
+
+SHOT_PLAN = load_shots()
 
 
 def log(msg: str) -> None:
@@ -151,19 +187,7 @@ if "AHOS_SUN" not in bpy.data.objects:
     light.rotation_euler = (math.radians(58), 0, math.radians(28))
     scene.collection.objects.link(light)
 
-wide = bpy.data.objects.new("CAM_WIDE", bpy.data.cameras.new("CAM_WIDE"))
-wide.data.lens = 42
-wide.location = (0.35, -5.4, 1.75)
-look_at(wide, Vector((0.35, 0, 1.05)))
-scene.collection.objects.link(wide)
-
-medium = bpy.data.objects.new("CAM_MED", bpy.data.cameras.new("CAM_MED"))
-medium.data.lens = 62
-medium.location = (-0.55, -2.25, 1.35)
-look_at(medium, Vector((-0.5, 0, 1.02)))
-scene.collection.objects.link(medium)
-
-# --- 4) iki çekim ----------------------------------------------------------
+# --- 4) timeline çekimleri --------------------------------------------------
 def keyframe_jaw(arm, cues_rows) -> int:
     bone = arm.pose.bones.get("jaw")
     if bone is None or not cues_rows:
@@ -176,7 +200,7 @@ def keyframe_jaw(arm, cues_rows) -> int:
         bone.rotation_euler.x = -0.22 * max(0.0, min(1.0, float(row["v"])))
         bone.keyframe_insert("rotation_euler", index=0, frame=frame)
     bone.rotation_euler.x = 0.0
-    bone.keyframe_insert("rotation_euler", index=0, frame=SHOT_FRAMES * 2)
+    bone.keyframe_insert("rotation_euler", index=0, frame=SHOT_PLAN[-1]["end"])
     return len(cues_rows)
 
 
@@ -256,21 +280,78 @@ def sample_feet(start: int, end: int) -> list[dict]:
                      second_id: feet_world(second_arm)})
     return rows
 
-keyframe_jaw(second_arm, cues.get(second_id, []))
-render_shot(wide, 1, SHOT_FRAMES, "shot1", "wide")
 
-log(f"actions: {first_id} wave=" + str(assign_action(first_arm, pick_action("idle_wave", False))) +
-    f" {second_id} walk=" + str(assign_action(second_arm, pick_action("walk_cycle", True))))
+def rig_aperture(blocks, arm) -> float:
+    """Same calibrated control-to-aperture metric as the standalone retarget proof."""
+    mouth_value = max((block.value for block in blocks), default=0.0)
+    jaw = arm.pose.bones.get("jaw") if arm else None
+    jaw_deg = math.degrees(abs(jaw.rotation_euler.x)) if jaw else 0.0
+    return round(CE.mesh_space_aperture(mouth_value, jaw_deg, {"jaw_gain": 1.0 / 25.0}), 5)
+
+
+def sample_rig_lipsync(start: int, end: int) -> dict:
+    rows = {first_id: [], second_id: []}
+    for frame in range(start, end + 1):
+        scene.frame_set(frame)
+        rows[first_id].append({"f": frame, "aperture": rig_aperture(first_mouths, first_arm)})
+        rows[second_id].append({"f": frame, "aperture": rig_aperture(second_mouths, second_arm)})
+    return rows
+
 keyframe_jaw(first_arm, cues.get(first_id, []))
-render_shot(medium, SHOT_FRAMES + 1, SHOT_FRAMES * 2, "shot2", "medium")
+keyframe_jaw(second_arm, cues.get(second_id, []))
+log(f"actions: {first_id} walk=" + str(assign_action(first_arm, pick_action("walk_cycle", False))) +
+    f" {second_id} wave=" + str(assign_action(second_arm, pick_action("idle_wave", True))))
+
+
+def camera_for_shot(row: dict):
+    framing = row["camera"].get("framing")
+    if framing == "two-shot" or row["kind"] == "establishing":
+        location, target, lens = (0.35, -5.4, 1.75), (0.35, 0, 1.05), 42
+    else:
+        arm = first_arm if row["subject"] == first_id else second_arm
+        mouth = first_mouth_obj if row["subject"] == first_id else second_mouth_obj
+        # Appended rigs may have a root offset while their armature stays at origin.
+        # Frame the evaluated face mesh, not the armature object origin.
+        point = mouth.matrix_world.translation if mouth is not None else arm.matrix_world.translation
+        target_x, target_y, target_z = float(point.x), float(point.y), float(point.z)
+        location, target, lens = (target_x, target_y - 2.25, target_z + 0.18), \
+                                 (target_x, target_y, target_z), 62
+        if framing == "face":
+            location, lens = (target_x, target_y - 1.1, target_z + 0.08), 85
+    camera = bpy.data.objects.new("CAM_SHOT_%d" % row["index"], bpy.data.cameras.new("CAM"))
+    camera.data.lens = float(row["camera"].get("lens", lens))
+    camera.location = location
+    look_at(camera, Vector(target))
+    scene.collection.objects.link(camera)
+    return camera
+
+
+manifest_shots = []
+rig_lipsync = {first_id: [], second_id: []}
+for position, row in enumerate(SHOT_PLAN, 1):
+    folder = "shot%02d" % position
+    shot_name = "%02d-%s" % (position, row["kind"])
+    render_shot(camera_for_shot(row), row["start"], row["end"], folder, shot_name)
+    samples = sample_rig_lipsync(row["start"], row["end"])
+    for character_id, values in samples.items():
+        rig_lipsync[character_id].extend(values)
+    manifest_shots.append({"index": row["index"], "name": shot_name, "folder": folder,
+                           "track": "mouth-track-%s.json" % shot_name,
+                           "feet": "feet-%s.json" % shot_name,
+                           "start": row["start"], "end": row["end"],
+                           "kind": row["kind"], "subject": row["subject"]})
+
+with open(os.path.join(out_dir, "rig-lipsync.json"), "w", encoding="utf-8") as handle:
+    json.dump({"schema": "ahos.rig-lipsync.v1", "fps": FPS,
+               "metric": "mesh_space_aperture_from_mouth_open_and_jaw", "characters": rig_lipsync},
+              handle, indent=2)
 
 with open(os.path.join(out_dir, "scene-manifest.json"), "w", encoding="utf-8") as handle:
     json.dump({"fps": FPS, "width": WIDTH, "height": HEIGHT,
-               "shots": [{"name": "wide", "start": 1, "end": SHOT_FRAMES},
-                         {"name": "medium", "start": SHOT_FRAMES + 1,
-                          "end": SHOT_FRAMES * 2}],
+                "shots": manifest_shots,
                "characters": {first_id: first_arm.name, second_id: second_arm.name},
                "mouth_cues": {first_id: count_a, second_id: count_b},
                "actions": sorted(action.name for action in bpy.data.actions)}, handle, indent=2)
-print("SCENE_OK shots=2 frames=%d cues=%d/%d" % (SHOT_FRAMES * 2, count_a, count_b))
+print("SCENE_OK shots=%d frames=%d cues=%d/%d" %
+      (len(manifest_shots), SHOT_PLAN[-1]["end"], count_a, count_b))
 

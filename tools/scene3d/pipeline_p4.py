@@ -29,7 +29,25 @@ SCENE_SCRIPT = REPO / "tools" / "scene3d" / "build_two_shot.py"
 PY = sys.executable
 
 FPS = 24
-DURATION = 16.0
+
+
+def timeline_document() -> dict | None:
+    path = os.environ.get("AHOS_TIMELINE_JSON", "").strip()
+    if not path:
+        return None
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if payload.get("schema") != "ahos.timeline.v1" or payload.get("fps") != FPS:
+            raise ValueError("TIMELINE_SCHEMA_INVALID")
+        if not isinstance(payload.get("shots"), list) or not payload["shots"]:
+            raise ValueError("TIMELINE_SHOTS_INVALID")
+        return payload
+    except (OSError, ValueError, TypeError) as exc:
+        raise SystemExit("TIMELINE_LOAD_FAILED:" + str(exc)) from exc
+
+
+TIMELINE = timeline_document()
+DURATION = float(TIMELINE["total_seconds"]) if TIMELINE else 16.0
 
 
 def character_blends() -> dict[str, Path]:
@@ -181,7 +199,8 @@ def render_scene(blends: dict | None = None) -> dict:
         proc = subprocess.run(
             [str(BLENDER), "-b", str(first), "--factory-startup", "--python",
              str(SCENE_SCRIPT), "--", str(second), str(OUT / "cues.json"),
-             str(OUT / "render"), ids[0], ids[1]],
+             str(OUT / "render"), ids[0], ids[1],
+             *([os.environ["AHOS_TIMELINE_JSON"]] if TIMELINE else [])],
             stdout=handle, stderr=subprocess.STDOUT, text=True, timeout=1800)
     text = log.read_text(encoding="utf-8", errors="replace")
     if "SCENE_OK" not in text:
@@ -191,11 +210,16 @@ def render_scene(blends: dict | None = None) -> dict:
 
 
 def frame_files() -> list[Path]:
-    shots = []
-    for name in ("shot1", "shot2"):
-        folder = OUT / "render" / name
-        shots.extend(sorted(folder.glob("*.png")))
-    return shots
+    manifest = json.loads((OUT / "render" / "scene-manifest.json").read_text(encoding="utf-8"))
+    frames: list[Path] = []
+    for shot in manifest.get("shots", []):
+        folder = OUT / "render" / str(shot.get("folder") or "")
+        rows = sorted(folder.glob("*.png"))
+        expected = int(shot["end"]) - int(shot["start"]) + 1
+        if len(rows) != expected:
+            raise SystemExit(f"SHOT_FRAME_COUNT_MISMATCH:{shot.get('name')}:{len(rows)}:{expected}")
+        frames.extend(rows)
+    return frames
 
 
 def encode(frames: list[Path], mix: Path) -> Path:
@@ -271,30 +295,26 @@ def _pearson(xs: list[float], ys: list[float]) -> float:
 
 
 def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
-    from PIL import ImageChops
-
-    shot1 = sorted((OUT / "render" / "shot1").glob("*.png"))
-    shot2 = sorted((OUT / "render" / "shot2").glob("*.png"))
-    gray1 = [_load_gray(path) for path in shot1[::24]]
-    gray2 = [_load_gray(path) for path in shot2[::24]]
-    motion1 = [_diff(gray1[i - 1], gray1[i]) for i in range(1, len(gray1))]
-    motion2 = [_diff(gray2[i - 1], gray2[i]) for i in range(1, len(gray2))]
-    cut = _diff(_load_gray(shot1[-1]), _load_gray(shot2[0]))
-
-    width, height = gray1[0].size
-    mouth_box = (int(width * 0.30), int(height * 0.22), int(width * 0.70),
-                 int(height * 0.55))
-    mouth_motion: list[float] = []
-    for i in range(1, len(gray2)):
-        mouth_motion.append(_diff(gray2[i - 1], gray2[i], box=mouth_box))
-    window_start = int(9.0 * FPS / 24)
-    window_end = min(len(mouth_motion), window_start + int(4.0 * FPS / 24))
-    aden_cues = [cue["v"] for cue in cues.get("aden", [])]
-    cue_window = aden_cues[: window_end - window_start]
-    lip_sync = _pearson(mouth_motion[window_start:window_end], cue_window)
-
+    manifest = json.loads((OUT / "render" / "scene-manifest.json").read_text(encoding="utf-8"))
+    shot_rows = []
+    for shot in manifest.get("shots", []):
+        rows = sorted((OUT / "render" / str(shot.get("folder") or "")).glob("*.png"))
+        if rows:
+            shot_rows.append((shot, rows))
+    if not shot_rows:
+        raise SystemExit("QUALITY_SHOTS_MISSING")
+    motion = {}
+    cuts = []
+    previous = None
+    for shot, rows in shot_rows:
+        sampled = [_load_gray(path) for path in rows[::max(1, FPS)]]
+        changes = [_diff(sampled[i - 1], sampled[i]) for i in range(1, len(sampled))]
+        motion[str(shot.get("name"))] = round(sum(changes) / max(1, len(changes)), 5)
+        if previous is not None:
+            cuts.append(_diff(previous, _load_gray(rows[0])))
+        previous = _load_gray(rows[-1])
     centers = []
-    for frame in shot1[::12]:
+    for frame in frames[::12]:
         image = _load_gray(frame)
         center, _ = _centroid_bottom(image)
         centers.append(center)
@@ -313,18 +333,17 @@ def quality(frames: list[Path], cues: dict, mix: Path) -> dict:
                     max(1, len(samples[::7]))) / 32768.0
     dbfs = round(20 * math.log10(max(rms, 1e-9)), 2)
     silent = sum(1 for v in samples[::rate // 10] if abs(v) < 200) if samples else 0
-    identity = _diff(gray2[0], gray2[-1])
-    return {"motion_shot1": round(sum(motion1) / max(1, len(motion1)), 5),
-            "motion_shot2": round(sum(motion2) / max(1, len(motion2)), 5),
-            "cut_jump": cut, "mouth_motion_mean": round(
-                sum(mouth_motion) / max(1, len(mouth_motion)), 5),
-            "lip_sync_correlation": lip_sync,
+    first_frame, last_frame = shot_rows[0][1][0], shot_rows[-1][1][-1]
+    identity = _diff(_load_gray(first_frame), _load_gray(last_frame))
+    return {"motion_by_shot": motion,
+            "cut_jump_mean": round(sum(cuts) / max(1, len(cuts)), 5),
+            "visual_lipsync": "UNVERIFIED_MANIFEST_TECHNICAL_ONLY",
             "foot_slide_proxy_px": drift,
-            "identity_drift_shot2": identity,
+            "identity_drift_episode": identity,
             "audio": {"peak": round(peak, 3), "rms_dbfs": dbfs,
                       "clipped": peak >= 0.999, "duration_s": round(len(samples) / rate, 2),
                       "silent_samples_ratio": round(silent / max(1, len(samples[::rate // 10])), 3)},
-            "frames": {"shot1": len(shot1), "shot2": len(shot2)}}
+            "frames": {str(shot.get("name")): len(rows) for shot, rows in shot_rows}}
 
 
 def main() -> int:
@@ -339,7 +358,7 @@ def main() -> int:
     cues = cue_document(rows)
     scene = render_scene(blends)
     frames = frame_files()
-    if len(frames) < FPS * 15:
+    if len(frames) < max(1, int(round(DURATION * FPS))):
         raise SystemExit(f"FRAMES_TOO_FEW:{len(frames)}")
     video = encode(frames, mix)
     info = probe(video)
@@ -360,7 +379,7 @@ def main() -> int:
         "mp4_local_path": str(video),
         "status": "PARTIAL_TECHNICAL",
         "notes": ["ağız hareketi ses zarfından (phoneme viseme değil)",
-                  "kamera planları sabit, geçiş kesme ile",
+                  "kamera planları timeline manifestinden gelir; geçiş kesme ile",
                   "modeller prosedürel; profesyonel kalite onayı değildir"]}
     (OUT / "EVIDENCE.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2),
                                        encoding="utf-8")

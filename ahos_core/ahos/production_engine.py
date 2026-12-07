@@ -534,6 +534,7 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     dialogue_path.write_text(json.dumps(dialogue, ensure_ascii=False, indent=2), encoding="utf-8")
     store.artifact("dialogue", dialogue_path)
     env["AHOS_DIALOGUE_JSON"] = str(dialogue_path)
+    env["AHOS_TIMELINE_JSON"] = str(timeline_path)
     log_path = store.root / "logs" / "render.log"
     video = scene_dir / "scene-p4.mp4"
     if store.artifact_valid("video"):
@@ -568,9 +569,12 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     store.artifact("final-export", export)
     audio_path = scene_dir / "mix.wav"
     cues_path = scene_dir / "cues.json"
+    rig_lipsync_path = scene_dir / "render" / "rig-lipsync.json"
     if audio_path.is_file() and cues_path.is_file():
         store.artifact("audio", audio_path)
         store.artifact("lipsync-cues", cues_path)
+        if rig_lipsync_path.is_file():
+            store.artifact("rig-lipsync", rig_lipsync_path)
         store.mark("audio", "COMPLETED", path=str(audio_path))
     else:
         store.mark("audio", "FAILED", reason="AUDIO_OR_CUES_MISSING")
@@ -610,9 +614,12 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     qa_status = qa.get("status", "UNVERIFIED")
     lip_states = {cid: row.get("lipsync", {}).get("status", "UNVERIFIED")
                   for cid, row in qa.get("characters", {}).items()}
+    rig_lip_states = {cid: row.get("rig_lipsync", {}).get("status", "UNVERIFIED")
+                      for cid, row in qa.get("characters", {}).items()}
     lips_pass = bool(lip_states) and all(state == "PASS" for state in lip_states.values())
     store.mark("lipsync", "COMPLETED" if lips_pass else "FAILED",
-               character_statuses=lip_states, verification="visual_proxy_only")
+               character_statuses=lip_states, rig_character_statuses=rig_lip_states,
+               verification="visual_proxy_secondary_rig_primary")
     audio_ok = audio_path.is_file() and cues_path.is_file()
     all_pass = (audio_ok and lips_pass and qa_status == "PASS"
                 and shot_conformance["status"] == "PASS"
