@@ -107,6 +107,23 @@ def test_run_ids_are_isolated(tmp_path):
     b_state = json.loads((b_dir / "run.json").read_text(encoding="utf-8"))
     assert a_state["run_id"] == "run-a" and b_state["run_id"] == "run-b"
     assert a_dir.resolve() != b_dir.resolve()
+    for run_dir in (a_dir, b_dir):
+        assert {path.name for path in run_dir.iterdir() if path.is_dir()} >= set(PE.RUN_DIRECTORIES)
+
+
+def test_artifact_digest_detects_tampering_and_media_probe_is_fail_closed(tmp_path, monkeypatch):
+    store = PE.RunStore("digest-check", root=tmp_path)
+    artifact = store.root / "video" / "fixture.mp4"
+    artifact.write_bytes(b"original")
+    store.artifact("video", artifact)
+    assert store.artifact_valid("video") is True
+    artifact.write_bytes(b"tampered")
+    assert store.artifact_valid("video") is False
+
+    import subprocess
+    monkeypatch.setattr(PE.subprocess, "run", lambda *args, **kwargs:
+                        subprocess.CompletedProcess(args[0], 0, stdout='{"format": {}, "streams": []}', stderr=""))
+    assert PE.probe_media(artifact) == {"ok": False, "reason": "FFPROBE_CONTRACT_INVALID", "raw": {"format": {}, "streams": []}}
 
 
 def test_cli_returns_zero_for_plan(tmp_path):
@@ -188,6 +205,13 @@ def test_pipeline_records_audio_and_rejects_mismatched_shots(monkeypatch, tmp_pa
                                       {"name": "medium", "start": 193, "end": 384}]}),
                 encoding="utf-8")
             return subprocess.CompletedProcess(command, 0, stdout="rendered", stderr="")
+        if command[0] == "ffprobe":
+            probe = {"format": {"duration": "16.0", "size": "13"}, "streams": [
+                {"codec_type": "video", "codec_name": "h264", "width": 640,
+                 "height": 360, "r_frame_rate": "24/1"},
+                {"codec_type": "audio", "codec_name": "aac", "sample_rate": "24000",
+                 "channels": 1}]}
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(probe), stderr="")
         qa = {"status": "PASS", "characters": {
             "hero": {"lipsync": {"status": "PASS"}},
             "friend": {"lipsync": {"status": "PASS"}}}}

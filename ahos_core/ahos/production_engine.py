@@ -6,9 +6,11 @@ istenirse mevcut render hattını (tools/scene3d/pipeline_p4.py) çağırır.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -20,6 +22,7 @@ REPO = Path(__file__).resolve().parents[2]
 RUNS = REPO / "artifacts" / "runs"
 BLENDER_EXECUTABLE = Path(r"C:\actions-runner\_work\blender-4.5.16-windows-x64\blender.exe")
 STAGES = ("script", "shotlist", "acting", "audio", "lipsync", "render", "edit", "qa", "evidence")
+RUN_DIRECTORIES = ("scene", "profiles", "animation", "audio", "frames", "video", "qa", "evidence", "logs")
 
 
 def _now() -> str:
@@ -236,6 +239,8 @@ class RunStore:
         if self.root.parent != base:
             raise ValueError("RUN_PATH_OUTSIDE_ROOT")
         self.root.mkdir(parents=True, exist_ok=True)
+        for name in RUN_DIRECTORIES:
+            (self.root / name).mkdir(exist_ok=True)
         self.state_path = self.root / "run.json"
 
     def load(self) -> dict:
@@ -272,14 +277,45 @@ class RunStore:
         return "evidence"
 
     def artifact(self, name: str, path: Path) -> None:
-        import hashlib
-
         state = self.load()
         state["artifacts"][name] = {
             "path": str(path),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None,
             "bytes": path.stat().st_size if path.is_file() else 0}
         self.save(state)
+
+    def artifact_valid(self, name: str) -> bool:
+        """Only a file matching its recorded digest is a resumable checkpoint."""
+        row = self.load().get("artifacts", {}).get(name, {})
+        path = Path(str(row.get("path") or ""))
+        expected = row.get("sha256")
+        return bool(expected and path.is_file()
+                    and hashlib.sha256(path.read_bytes()).hexdigest() == expected)
+
+
+def probe_media(video: Path) -> dict:
+    """FFprobe-backed release gate; do not infer codecs/duration from file names."""
+    try:
+        proc = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries",
+             "format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels",
+             "-of", "json", str(video)], capture_output=True, text=True, timeout=60)
+        payload = json.loads(proc.stdout) if proc.returncode == 0 else {}
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return {"ok": False, "reason": "FFPROBE_FAILED"}
+    streams = {row.get("codec_type"): row for row in payload.get("streams", []) if isinstance(row, dict)}
+    try:
+        duration = float(payload["format"]["duration"])
+        video_stream, audio_stream = streams["video"], streams["audio"]
+        width, height = int(video_stream["width"]), int(video_stream["height"])
+        channels = int(audio_stream["channels"])
+    except (KeyError, TypeError, ValueError):
+        return {"ok": False, "reason": "FFPROBE_CONTRACT_INVALID", "raw": payload}
+    if duration <= 0 or width <= 0 or height <= 0 or channels <= 0:
+        return {"ok": False, "reason": "FFPROBE_MEDIA_INVALID", "raw": payload}
+    return {"ok": True, "duration_s": duration, "bytes": int(payload["format"].get("size") or 0),
+            "video": {key: video_stream.get(key) for key in ("codec_name", "width", "height", "r_frame_rate")},
+            "audio": {key: audio_stream.get(key) for key in ("codec_name", "sample_rate", "channels")}}
 
 
 def default_plan(episode: str, characters: list[str]) -> ActingPlan:
@@ -472,7 +508,6 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
         return {"run_id": store.run_id, "status": "BLOCKED", "stage": "render"}
     scene_dir = store.root / "scene"
     scene_dir.mkdir(parents=True, exist_ok=True)
-    store.mark("render", "RUNNING", out_dir=str(scene_dir))
     env = os.environ.copy()
     asset_spec = env.get("AHOS_CHARACTER_BLENDS", "").strip()
     if asset_spec:
@@ -499,23 +534,38 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     dialogue_path.write_text(json.dumps(dialogue, ensure_ascii=False, indent=2), encoding="utf-8")
     store.artifact("dialogue", dialogue_path)
     env["AHOS_DIALOGUE_JSON"] = str(dialogue_path)
-    proc = subprocess.run([sys.executable, str(pipeline), str(scene_dir)],
-                          capture_output=True, text=True, timeout=3600, env=env)
     log_path = store.root / "logs" / "render.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""),
-                        encoding="utf-8")
-    if proc.returncode != 0:
-        store.mark("render", "FAILED", returncode=proc.returncode,
-                   stderr=(proc.stderr or "")[-500:])
-        return {"run_id": store.run_id, "status": "FAILED", "stage": "render",
-                "returncode": proc.returncode}
     video = scene_dir / "scene-p4.mp4"
-    if not video.is_file():
-        store.mark("render", "FAILED", reason="VIDEO_MISSING")
-        return {"run_id": store.run_id, "status": "FAILED", "stage": "render"}
-    store.mark("render", "COMPLETED", video=str(video))
-    store.artifact("video", video)
+    if store.artifact_valid("video"):
+        media = probe_media(video)
+        if not media["ok"]:
+            store.mark("render", "FAILED", reason=media["reason"])
+            return {"run_id": store.run_id, "status": "FAILED", "stage": "render"}
+        store.mark("render", "COMPLETED", video=str(video), resumed=True, ffprobe=media)
+    else:
+        store.mark("render", "RUNNING", out_dir=str(scene_dir))
+        proc = subprocess.run([sys.executable, str(pipeline), str(scene_dir)],
+                              capture_output=True, text=True, timeout=3600, env=env)
+        log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""),
+                            encoding="utf-8")
+        if proc.returncode != 0:
+            store.mark("render", "FAILED", returncode=proc.returncode,
+                       stderr=(proc.stderr or "")[-500:])
+            return {"run_id": store.run_id, "status": "FAILED", "stage": "render",
+                    "returncode": proc.returncode}
+        if not video.is_file():
+            store.mark("render", "FAILED", reason="VIDEO_MISSING")
+            return {"run_id": store.run_id, "status": "FAILED", "stage": "render"}
+        media = probe_media(video)
+        if not media["ok"]:
+            store.mark("render", "FAILED", reason=media["reason"])
+            return {"run_id": store.run_id, "status": "FAILED", "stage": "render"}
+        store.artifact("video", video)
+        store.mark("render", "COMPLETED", video=str(video), resumed=False, ffprobe=media)
+    export = store.root / "video" / "final.mp4"
+    if not export.is_file() or hashlib.sha256(export.read_bytes()).hexdigest() != hashlib.sha256(video.read_bytes()).hexdigest():
+        shutil.copy2(video, export)
+    store.artifact("final-export", export)
     audio_path = scene_dir / "mix.wav"
     cues_path = scene_dir / "cues.json"
     if audio_path.is_file() and cues_path.is_file():
@@ -570,7 +620,10 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     store.mark("qa", "COMPLETED" if all_pass else "FAILED",
                qa_status=qa_status, shot_conformance=shot_conformance,
                timing_conformance=timing_conformance)
-    evidence = {"run_id": store.run_id, "video": str(video),
+    evidence = {"schema": "ahos.production-evidence.v1", "run_id": store.run_id,
+                "video": str(video), "final_export": str(export),
+                "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                "ffprobe": media,
                 "qa": qa, "shot_conformance": shot_conformance,
                 "timing_conformance": timing_conformance,
                 "rig_preflight": preflight, "stages": store.load()["stages"]}
