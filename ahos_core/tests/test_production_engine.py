@@ -85,6 +85,10 @@ def test_pipeline_plan_writes_script_and_shotlist(tmp_path):
     shotlist = json.loads((run_dir / "shotlist.json").read_text(encoding="utf-8"))
     assert len(script["dialogue"]) == 2 and script["characters"]
     assert shotlist["problems"] == [] and len(shotlist["shots"]) >= 4
+    timeline = json.loads((run_dir / "timeline.json").read_text(encoding="utf-8"))
+    assert timeline["status"] == "CONSISTENT"
+    assert timeline["fps"] == 24 and len(timeline["shots"]) == len(shotlist["shots"])
+    assert timeline["mismatched_script_line_indices"] == []
     state = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert state["stages"]["acting"]["status"] == "COMPLETED"
     assert state["stages"]["render"]["status"] == "PENDING"
@@ -194,10 +198,16 @@ def test_pipeline_records_audio_and_rejects_mismatched_shots(monkeypatch, tmp_pa
     assert result["status"] == "PARTIAL"
     state = json.loads((tmp_path / result["run_id"] / "run.json").read_text(encoding="utf-8"))
     assert state["stages"]["audio"]["status"] == "COMPLETED"
+    dialogue = json.loads((tmp_path / result["run_id"] / "dialogue.json").read_text(encoding="utf-8"))
+    timeline = json.loads((tmp_path / result["run_id"] / "timeline.json").read_text(encoding="utf-8"))
+    assert {row["speaker"]: row["start_s"] for row in timeline["voice"]} == {
+        speaker: item["start"] for speaker, item in dialogue.items()}
     assert state["stages"]["lipsync"]["status"] == "COMPLETED"
     assert state["stages"]["qa"]["status"] == "FAILED"
     assert state["stages"]["qa"]["shot_conformance"]["planned_shots"] == 5
     assert state["stages"]["qa"]["shot_conformance"]["rendered_shots"] == 2
+    assert state["stages"]["qa"]["timing_conformance"]["status"] == "FAIL"
+    assert state["stages"]["qa"]["timing_conformance"]["reason"] == "RENDER_SHOT_COUNT_MISMATCH"
 
 
 def test_partial_qa_is_not_cli_success(monkeypatch):

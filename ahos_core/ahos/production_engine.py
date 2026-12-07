@@ -288,9 +288,11 @@ def default_plan(episode: str, characters: list[str]) -> ActingPlan:
     other = characters[1] if len(characters) > 1 else characters[0]
     calm = EmotionState("curious", 0.3, 0.45, 0.6)
     happy = EmotionState("joy", 0.8, 0.6, 0.7)
+    opening = DialogueLine(other, "Buraya gel! Işıklar hâlâ yanıyor.", 2.0, happy)
+    second_start = round(opening.at_s + opening.duration() + 1.2, 2)
     lines = (
-        DialogueLine(other, "Buraya gel! Işıklar hâlâ yanıyor.", 1.0, happy),
-        DialogueLine(lead, "Geliyorum! Burası gerçekten çok ilginç.", 9.0, calm),
+        opening,
+        DialogueLine(lead, "Geliyorum! Burası gerçekten çok ilginç.", second_start, calm),
     )
     states = (
         CharacterState(lead, calm,
@@ -431,7 +433,26 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
         store.mark("shotlist", "FAILED", problems=problems)
         return {"run_id": store.run_id, "status": "FAILED", "stage": "shotlist",
                 "problems": problems}
-    store.mark("shotlist", "COMPLETED", shots=len(shots))
+    from .timeline_contract import make_timeline, voice_map
+
+    try:
+        timeline = make_timeline([shot.to_dict() for shot in shots],
+                                 plan_to_dict(plan)["dialogue"])
+    except ValueError as exc:
+        store.mark("shotlist", "FAILED", reason=str(exc))
+        return {"run_id": store.run_id, "status": "FAILED", "stage": "shotlist",
+                "problems": [str(exc)]}
+    timeline_path = store.root / "timeline.json"
+    timeline_path.write_text(json.dumps(timeline, ensure_ascii=False, indent=2),
+                             encoding="utf-8")
+    store.artifact("timeline", timeline_path)
+    if timeline["status"] != "CONSISTENT":
+        store.mark("shotlist", "FAILED", reason="TIMELINE_SCRIPT_DRIFT",
+                   mismatched_lines=timeline["mismatched_script_line_indices"])
+        return {"run_id": store.run_id, "status": "FAILED", "stage": "shotlist",
+                "problems": ["TIMELINE_SCRIPT_DRIFT"]}
+    store.mark("shotlist", "COMPLETED", shots=len(shots),
+               timeline_frames=timeline["total_frames"], fps=timeline["fps"])
 
     acting = {"gestures": sum(len(row.gestures) for row in plan.characters),
               "expressions": sum(len(row.expressions) for row in plan.characters),
@@ -473,8 +494,7 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
                 "reason": preflight["reason"]}
     store.mark("acting", "COMPLETED", **acting, rig_preflight=preflight["rigs"])
     voices = ("tr-TR-EmelNeural", "tr-TR-AhmetNeural")
-    dialogue = {characters[1]: {"text": plan.dialogue[0].text, "start": 1.0, "voice": voices[1]},
-                characters[0]: {"text": plan.dialogue[1].text, "start": 9.0, "voice": voices[0]}}
+    dialogue = voice_map(timeline, {characters[0]: voices[0], characters[1]: voices[1]})
     dialogue_path = store.root / "dialogue.json"
     dialogue_path.write_text(json.dumps(dialogue, ensure_ascii=False, indent=2), encoding="utf-8")
     store.artifact("dialogue", dialogue_path)
@@ -526,6 +546,17 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     except (OSError, ValueError):
         render_manifest = {}
     shot_conformance = compare_render_to_shotlist(shots, render_manifest)
+    from .timeline_contract import compare_render_timing
+
+    try:
+        render_evidence = json.loads((scene_dir / "EVIDENCE.json").read_text(encoding="utf-8"))
+        video_seconds = float(render_evidence["duration_s"])
+        audio_seconds = float(render_evidence["quality"]["audio"]["duration_s"])
+    except (OSError, ValueError, KeyError, TypeError):
+        video_seconds, audio_seconds = None, None
+    timing_conformance = compare_render_timing(timeline, render_manifest,
+                                               video_seconds=video_seconds,
+                                               audio_seconds=audio_seconds)
     qa_status = qa.get("status", "UNVERIFIED")
     lip_states = {cid: row.get("lipsync", {}).get("status", "UNVERIFIED")
                   for cid, row in qa.get("characters", {}).items()}
@@ -533,11 +564,15 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     store.mark("lipsync", "COMPLETED" if lips_pass else "FAILED",
                character_statuses=lip_states, verification="visual_proxy_only")
     audio_ok = audio_path.is_file() and cues_path.is_file()
-    all_pass = audio_ok and lips_pass and qa_status == "PASS" and shot_conformance["status"] == "PASS"
+    all_pass = (audio_ok and lips_pass and qa_status == "PASS"
+                and shot_conformance["status"] == "PASS"
+                and timing_conformance["status"] == "PASS")
     store.mark("qa", "COMPLETED" if all_pass else "FAILED",
-               qa_status=qa_status, shot_conformance=shot_conformance)
+               qa_status=qa_status, shot_conformance=shot_conformance,
+               timing_conformance=timing_conformance)
     evidence = {"run_id": store.run_id, "video": str(video),
                 "qa": qa, "shot_conformance": shot_conformance,
+                "timing_conformance": timing_conformance,
                 "rig_preflight": preflight, "stages": store.load()["stages"]}
     evidence_path = store.root / "evidence" / "evidence.json"
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
