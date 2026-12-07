@@ -1,0 +1,30 @@
+{
+  "schema": "ahos.cartoon.milestone-progress.v1",
+  "milestone": "C04",
+  "status": "PARTIAL",
+  "git_commit": "65a044badad0b4d4c86fb13750c1f21f71228bd5",
+  "tests": {
+    "passed": 60,
+    "failed": 0,
+    "exit_code": 0,
+    "command": "python -m pytest tests/test_timeline_contract.py tests/test_production_engine.py tests/test_scene_cast_contract.py tests/test_qa_p5.py tests/test_character_engine.py tests/test_cartoon_hourly_dispatch.py tests/test_cartoon_roadmap_status.py -q --disable-warnings"
+  },
+  "real_plan": {
+    "path": "artifacts/runs/c04-timeline-plan-20261207/timeline.json",
+    "sha256": "b35fa73de2410ceff0c667a5c4a32016045f4b9fc7cbb22fd62b11982f9258b5",
+    "fps": 24,
+    "frames": 198,
+    "shots": 5,
+    "lines": 2,
+    "timing_status": "CONSISTENT"
+  },
+  "real_render_comparison": {
+    "manifest": "artifacts/runs/universal-rig-gate-20261206/scene/render/scene-manifest.json",
+    "status": "FAIL",
+    "reason": "RENDER_SHOT_COUNT_MISMATCH",
+    "planned_shots": 5,
+    "rendered_shots": 2
+  },
+  "acceptance_met": false,
+  "next": "Make Blender consume dynamic shotlist and verify rendered scene/audio durations; no checkmark until actual video passes"
+}

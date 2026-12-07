@@ -78,12 +78,12 @@
       "depends_on": [
         "C00"
       ],
-      "status": "PENDING",
-      "owner": "unassigned",
-      "attempts": 0,
-      "run_id": null,
-      "checkpoint": null,
-      "acceptance_evidence": [],
+      "status": "PARTIAL",
+      "owner": "director",
+      "attempts": 1,
+      "run_id": "c04-timeline-plan-20261207",
+      "checkpoint": "studio/evidence/C04-progress.json",
+      "acceptance_evidence": ["studio/evidence/C04-progress.json"],
       "priority": "P0"
     },
     {
