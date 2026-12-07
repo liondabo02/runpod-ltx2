@@ -49,7 +49,8 @@ class CharacterProfile:
         problems: list[str] = []
         if self.schema != PROFILE_SCHEMA:
             problems.append(f"SCHEMA_MISMATCH:{self.schema}")
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,39}", self.character_id or ""):
+        if not isinstance(self.character_id, str) or not re.fullmatch(
+                r"[a-z0-9][a-z0-9._-]{0,39}", self.character_id):
             problems.append(f"CHARACTER_ID_INVALID:{self.character_id}")
         if self.species not in SPECIES:
             problems.append(f"SPECIES_UNKNOWN:{self.species}")

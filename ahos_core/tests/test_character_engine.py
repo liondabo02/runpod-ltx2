@@ -1,6 +1,7 @@
 """Evrensel karakter motoru: hardcode yok, yetenek matrisi, retargeting, registry."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -129,4 +130,29 @@ def test_acting_plan_reports_partial_and_ready():
     assert partial["unsupported"] == [{"action": "wave", "reason": "UNSUPPORTED:arms"}]
     ready = CE.plan_acting(human(), [{"action": "walk"}, {"action": "speak"}])
     assert ready["status"] == "READY" and ready["unsupported"] == []
+
+
+@pytest.mark.parametrize("character_id", [None, 42, True, b"hero", ["hero"], {"id": "hero"}])
+def test_registry_rejects_non_string_ids_without_side_effects(tmp_path, character_id):
+    profile = human(character_id)
+    assert profile.validate() == [f"CHARACTER_ID_INVALID:{character_id}"]
+    assert CE.analyze_rig(profile)["status"] == "INVALID"
+    registry = CE.CharacterRegistry(tmp_path)
+    with pytest.raises(CE.ProfileError, match="CHARACTER_ID_INVALID"):
+        registry.add(profile)
+    assert registry.ids() == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("character_id", ["z", "7", "custom.hero_42-v2", "x" * 40])
+def test_registry_preserves_arbitrary_valid_ids(tmp_path, character_id):
+    profile = human(character_id)
+    registry = CE.CharacterRegistry(tmp_path)
+    result = registry.add(profile)
+    saved = json.loads((tmp_path / character_id / "profile.json").read_text(encoding="utf-8"))
+    assert profile.validate() == []
+    assert result["character_id"] == character_id
+    assert registry.ids() == [character_id]
+    assert registry.get(character_id) is profile
+    assert saved == profile.to_dict()
 
