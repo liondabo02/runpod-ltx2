@@ -256,7 +256,7 @@ class _Stubs:
         self.saved = (sr.vw.run, wr.llm_call, wr.time.sleep, sr.aw.run, sr.rw.run, sr.cw.run)
         sr.aw.run = lambda out: {"status": "PASSED", "duration_s": 480, "voiced_lines": 3}
         sr.rw.run = lambda *a, **k: {"status": "BLOCKED", "error": "FAKE"}
-        sr.cw.run = lambda d, b: {"status": "PASSED", "characters": [], "approximations": []}
+        sr.cw.run = lambda d, b, **kwargs: {"status": "PASSED", "characters": [], "approximations": []}
         sr.vw.run = lambda out, bible: {"status": "PASSED", "lines": 3, "problems": []}
         wr.time.sleep = lambda *_: None
         return self

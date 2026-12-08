@@ -42,3 +42,50 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_existing_2d_worker_preserves_shape_and_never_uses_blender(tmp_path):
+    import puppet2d
+    from PIL import Image, ImageChops
+
+    cast = {"characters": [
+        {"id": "shape-a", "name": "Shape A", "age": 9},
+        {"id": "shape-b", "name": "Shape B", "age": 9},
+    ]}
+    profiles = iter([
+        {"eye_shape": "round", "brow_shape": "arched", "nose": "button", "face_w": 0.84},
+        {"eye_shape": "almond", "brow_shape": "thick", "nose": "long", "face_w": 1.18},
+    ])
+    palette = {"hair": [.22, .15, .12], "skin": [.96, .8, .68], "shirt": [.1, .5, .3],
+               "shorts": [.2, .2, .2], "accent": [.7, .18, .2]}
+
+    def fixtures(*args, **kwargs):
+        return dict(next(profiles), class_ignored=True, palette=palette,
+                    eye_color=[0.35, 0.25, 0.17], hair_style="short")
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("locked spec re-generated or Blender started on a 2D job")
+
+    result = cw.run(str(tmp_path), cast, llm=fixtures, backend=unexpected, engine="2d")
+    a = tmp_path / "assets"
+    evidence = json.loads((a / "character_2d_evidence.json").read_text())
+    assert result["engine"] == "2d" and evidence["engine"] == "puppet2d"
+    assert evidence["owner_approval"] == "PENDING" and evidence["creative_quality"] == "NOT_EVALUATED"
+    ds = puppet2d.designs_for(cast, a)
+    assert ds["shape-a"]["eye_shape"] == "round"
+    assert ds["shape-b"]["eye_shape"] == "almond" and ds["shape-b"]["nose"] == "long"
+    assert ds["shape-b"]["brow_shape"] == "thick"
+    assert ds["shape-a"]["shirt"] == ds["shape-b"]["shirt"]
+    with Image.open(a / "character-2d/shape-a.png") as im_a, Image.open(a / "character-2d/shape-b.png") as im_b:
+        assert ImageChops.difference(im_a.crop((70, 50, 450, 320)), im_b.crop((70, 50, 450, 320))).getbbox()
+    original = {cid: (a / f"{cid}.spec.json").read_bytes() for cid in ds}
+    cw.run(str(tmp_path), cast, llm=unexpected, backend=unexpected, engine="2d")
+    assert original == {cid: (a / f"{cid}.spec.json").read_bytes() for cid in ds}
+
+
+def test_offline_character_design_does_not_call_configured_provider():
+    def unexpected(*args, **kwargs):
+        raise AssertionError("offline worker called a provider")
+    a = cw.design(BIBLE["characters"][0], unexpected, offline=True)
+    b = cw.design(BIBLE["characters"][0], unexpected, offline=True)
+    assert a == b and a["design_source"] == "default_offline"

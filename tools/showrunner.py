@@ -365,11 +365,11 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
             led.add("edit", "BLOCKED", f"{type(e).__name__}: {str(e)[:200]}")
             report["steps"].append({"worker": "edit(animatic)", "status": "BLOCKED", "error": str(e)[:200]})
 
-    # 5c) Karakter Tasarımcısı (Blender gerekir; yoksa dürüstçe BLOCKED)
+    # 5c) Karakter Tasarımcısı (var olan 2D çizici ve yüz okunurluğu kontrolü)
     if sheet:
         try:
             with we.working("character", "karakter tasarımlarını hazırlıyor") as act:
-                cr = cw.run(os.path.join(base, sid), bible)
+                cr = cw.run(os.path.join(base, sid), bible, engine="2d")
                 (act.done if cr["status"] in ("DONE", "DONE_DRAFT", "PASSED") else act.failed)("%d karakter, durum %s" % (len(cr["characters"]), cr["status"]))
             led.add("character_model", cr["status"], f"{len(cr['characters'])} karakter; yaklaşık: {cr['approximations']}",
                     os.path.join(base, sid, "assets", "character_plan.json"))

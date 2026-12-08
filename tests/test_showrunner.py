@@ -20,7 +20,7 @@ class T(unittest.TestCase):
     def setUp(self):
         self._vr, self._ll, self._sl, self._ar = sr.vw.run, wr.llm_call, wr.time.sleep, sr.aw.run
         sr.aw.run = lambda out: {'status': 'PASSED', 'duration_s': 480, 'voiced_lines': 3}
-        self._rr = sr.rw.run; sr.rw.run = lambda *a, **k: {'status': 'BLOCKED', 'error': 'FAKE'}; self._cr = sr.cw.run; sr.cw.run = lambda d, b: {'status': 'PASSED', 'characters': [], 'approximations': []}
+        self._rr = sr.rw.run; sr.rw.run = lambda *a, **k: {'status': 'BLOCKED', 'error': 'FAKE'}; self._cr = sr.cw.run; sr.cw.run = lambda d, b, **kwargs: {'status': 'PASSED', 'characters': [], 'approximations': []}
 
     def tearDown(self):
         sr.vw.run, wr.llm_call, wr.time.sleep, sr.aw.run = self._vr, self._ll, self._sl, self._ar

@@ -9,7 +9,7 @@ Kimlik onayı yalnız sahibindedir: sonuç 'TECHNICAL_ONLY / owner_approval PEND
 Not: mevcut mesh_factory insansı gövde üretir. İnsansı olmayan karakterler (hayvan, nesne)
 "humanoid_approximation" olarak işaretlenir; gerçek form için yeni yetenek gerekir.
 """
-import argparse, json, os, re, subprocess, sys, datetime
+import argparse, json, os, re, subprocess, sys, datetime, hashlib, math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -17,15 +17,18 @@ sys.path.insert(0, HERE)
 import writers_room as wr  # noqa: E402
 
 PALETTE_KEYS = ["skin", "skin_shadow", "shirt", "shorts", "shoe", "sole", "hair",
-                "eye_white", "iris", "pupil", "mouth", "tongue", "star", "accent"]
+                "eye_white", "iris", "pupil", "mouth", "tongue", "star", "accent", "scarf", "lower"]
 CLASS_RANGE = {"infant": (0.45, 0.85), "toddler": (0.75, 1.05), "child": (1.0, 1.55), "adult": (1.5, 1.95)}
 NONHUMAN = re.compile(r"kirpi|kedi|köpek|kuş|hayvan|robot|bulut|ağaç|hedgehog|cat|dog|bird|animal|cloud", re.I)
 
 SYS = ("Sen bir çizgi film Karakter Tasarımcısısın. Verilen karakter için SADECE JSON döndür: "
        '{"class":"infant|toddler|child|adult","height_m":sayı,"eye_scale":0.8-1.4,'
        '"palette":{"skin":[r,g,b,1],"shirt":[...],"shorts":[...],"shoe":[...],"hair":[...],"accent":[...]},'
+       '"eye_shape":"round|almond|wide|narrow|sleepy","brow_shape":"flat|arched|soft|thick",'
+       '"nose":"line|dot|button|round|long","face_w":0.8-1.2,"eye_dist":0.85-1.15,"mouth_w":0.8-1.2,'
+       '"hair_style":"short|bob|ponytail|spiky|bun|bald|hijab|wavy_long|curly|bangs",'
        '"design_note":"tek cümle, özgün ve akılda kalıcı bir tasarım fikri"} '
-       "Renkler 0-1 arası. Çocuk dostu, canlı, birbirinden ayırt edilebilir renkler seç.")
+       "Renkler 0-1 arası. Tarifteki kimliği koru; karakterleri sadece renkle değil yüz ve silüetle ayır.")
 
 
 def age_class(age):
@@ -61,19 +64,44 @@ def sanitize(raw, ch):
     except (TypeError, ValueError):
         eye = 1.0
     pal = {}
-    for k, v in (raw.get("palette") or {}).items():
+    palette = raw.get("palette")
+    for k, v in (palette if isinstance(palette, dict) else {}).items():
         c = _color(v)
         if k in PALETTE_KEYS and c:
             pal[k] = c
     look = " ".join(str(ch.get(k, "")) for k in ("name", "role", "look"))
-    return {"character_id": ch["id"], "class": cls, "height_m": h, "eye_scale": round(eye, 2),
+    spec = {"character_id": ch["id"], "class": cls, "height_m": h, "eye_scale": round(eye, 2),
             "palette": pal, "license_status": "own",
-            "hair_style": raw.get("hair_style") if raw.get("hair_style") in ("short", "bob", "ponytail", "spiky", "bun", "bald") else None,
+            "hair_style": raw.get("hair_style") if raw.get("hair_style") in ("short", "bob", "ponytail", "spiky", "bun", "bald", "hijab", "wavy_long", "curly", "bangs") else None,
             "species": raw.get("species") if raw.get("species") in ("human", "hedgehog") else None,
             "accessory": raw.get("accessory") if raw.get("accessory") in ("none", "glasses", "hat", "bow") else None,
             "humanoid_approximation": bool(NONHUMAN.search(look)),
             "design_note": str(raw.get("design_note", ""))[:200],
             "notes": f"{ch.get('name', ch['id'])} teknik spec - TECHNICAL_ONLY, kimlik onayı yok"}
+    for name, options in {
+        "eye_shape": ("round", "almond", "wide", "narrow", "sleepy"),
+        "brow_shape": ("flat", "arched", "soft", "thick"),
+        "nose": ("line", "dot", "button", "round", "long"),
+    }.items():
+        if raw.get(name) in options:
+            spec[name] = raw[name]
+    for name, (low, high) in {"face_w": (0.8, 1.2), "eye_dist": (0.85, 1.15),
+                              "mouth_w": (0.8, 1.2), "blush": (0.0, 1.0)}.items():
+        try:
+            value = float(raw.get(name))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value):
+            spec[name] = round(max(low, min(high, value)), 3)
+    if type(raw.get("freckles")) is int:
+        spec["freckles"] = max(0, min(5, raw["freckles"]))
+    for name in ("dimple", "lashes", "earrings"):
+        if type(raw.get(name)) is bool:
+            spec[name] = raw[name]
+    eye_color = _color(raw.get("eye_color"))
+    if eye_color:
+        spec["eye_color"] = eye_color
+    return spec
 
 
 def default_palette(cid):
@@ -89,7 +117,12 @@ def default_palette(cid):
             "skin": skin + [1.0], "accent": list(colorsys.hsv_to_rgb((hue + 0.15) % 1.0, 0.9, 1.0)) + [1.0]}
 
 
-def design(ch, llm=None):
+def design(ch, llm=None, *, offline=False):
+    if offline:
+        spec = sanitize({}, ch)
+        spec["palette"] = default_palette(ch["id"])
+        spec["design_source"] = "default_offline"
+        return spec
     llm = llm or wr.llm_json
     user = "Karakter: " + json.dumps({k: ch.get(k) for k in ("id", "name", "age", "role", "look", "personality")},
                                      ensure_ascii=False)
@@ -119,7 +152,43 @@ def run_backend(plan_path, job_dir, evidence_path):
     return ev if ev else {"status": "BLOCKED", "blocked": [{"code": "NO_EVIDENCE", "remediation": (p.stdout + p.stderr)[-300:]}]}
 
 
-def run(series_dir, bible, llm=None, backend=run_backend):
+def _write_2d_evidence(assets, bible, specs):
+    """Reuse the production puppet drawing and face QA; no Blender or new engine."""
+    import puppet2d
+    import face_visibility
+
+    view = ("front", 0.0, 0.0)
+    pose = face_visibility.pose(*view)
+    art = os.path.join(assets, "character-2d")
+    os.makedirs(art, exist_ok=True)
+    records, blocked = {}, []
+    designs = puppet2d.designs_for(bible, assets)
+    for cid, spec in specs.items():
+        design = designs[cid]
+        frame = face_visibility.render(design, pose, {"mouth": "X", "emotion": "neutral"})
+        path = os.path.join(art, cid + ".png")
+        frame.save(path)
+        view_check = face_visibility.measure(design, view=view)
+        faults = face_visibility.failures(view_check)
+        if faults:
+            blocked.append({"code": "FACE_UNREADABLE", "character_id": cid, "problems": faults})
+        spec_bytes = json.dumps(spec, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        with open(path, "rb") as handle:
+            frame_hash = hashlib.sha256(handle.read()).hexdigest()
+        records[cid] = {"image": "character-2d/" + cid + ".png",
+                        "image_sha256": frame_hash,
+                        "spec_sha256": hashlib.sha256(spec_bytes).hexdigest(),
+                        "front_view": view_check}
+    evidence = {"schema": "ahos.character-2d-evidence.v1", "engine": "puppet2d",
+                "status": "BLOCKED" if blocked else ("PASSED" if specs else "BLOCKED"),
+                "owner_approval": "PENDING", "creative_quality": "NOT_EVALUATED",
+                "characters": records, "blocked": blocked}
+    with open(os.path.join(assets, "character_2d_evidence.json"), "w", encoding="utf-8") as handle:
+        json.dump(evidence, handle, ensure_ascii=False, indent=2)
+    return evidence
+
+
+def run(series_dir, bible, llm=None, backend=run_backend, *, engine="3d", offline=False):
     assets = os.path.join(series_dir, "assets")
     os.makedirs(assets, exist_ok=True)
     specs = {}
@@ -128,12 +197,13 @@ def run(series_dir, bible, llm=None, backend=run_backend):
         if os.path.exists(sp_path):               # süreklilik: tasarım bir kez kilitlenir
             specs[ch["id"]] = json.load(open(sp_path, encoding="utf-8"))
             continue
-        specs[ch["id"]] = design(ch, llm)
+        specs[ch["id"]] = design(ch, llm, offline=offline)
         json.dump(specs[ch["id"]], open(sp_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     plan = {"cast": list(specs), "characters": specs}
     plan_path = os.path.join(assets, "character_plan.json")
     json.dump(plan, open(plan_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    ev = backend(plan_path, assets, os.path.join(assets, "character_evidence.json"))
+    ev = (_write_2d_evidence(assets, bible, specs) if engine == "2d" else
+          backend(plan_path, assets, os.path.join(assets, "character_evidence.json")))
     status = ev.get("status", "BLOCKED")
     arts = {}
     for a in ev.get("artifacts", []):
@@ -143,18 +213,22 @@ def run(series_dir, bible, llm=None, backend=run_backend):
             ch.setdefault("identity_lock", {})["model_sha256"] = {x["path"]: x["sha256"] for x in arts[ch["id"]]}
     return {"status": "PASSED" if status == "PASSED" else "BLOCKED", "characters": list(specs),
             "approximations": [c for c, s in specs.items() if s.get("humanoid_approximation")],
-            "blocked": ev.get("blocked", []), "generated_at": datetime.datetime.now().isoformat(timespec="seconds")}
+            "blocked": ev.get("blocked", []), "engine": engine, "generated_at": datetime.datetime.now().isoformat(timespec="seconds")}
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--series", required=True, help="series-bible.json yolu")
+    ap.add_argument("--engine", choices=("2d", "3d"), default="2d")
+    ap.add_argument("--offline", action="store_true", help="Yerel taslak; model sağlayıcısına bağlanmaz")
     a = ap.parse_args()
     bible = json.load(open(a.series, encoding="utf-8"))
-    r = run(os.path.dirname(os.path.abspath(a.series)), bible)
+    r = run(os.path.dirname(os.path.abspath(a.series)), bible, engine=a.engine, offline=a.offline)
     print(json.dumps(r, ensure_ascii=False, indent=2))
-    json.dump(bible, open(a.series, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    if a.engine == "3d":
+        json.dump(bible, open(a.series, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    return 0 if r["status"] == "PASSED" else 2
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
