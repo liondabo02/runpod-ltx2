@@ -169,3 +169,22 @@ def test_separate_leaves_contact_plans_and_locked_actors_alone():
     assert action_staging.separate(mo, give, des, {}, "scene_change", DUR) == [] and mo == base
     notes = action_staging.separate(mo, [], des, {}, "scene_change", DUR, locked={"a", "b"})
     assert mo == base and [n["kind"] for n in notes] == ["unresolved"], notes
+
+
+def test_actor_trace_uses_identical_people_masks_without_painting_background(tmp_path, monkeypatch):
+    from PIL import ImageChops
+    plan, designs = planned(tmp_path, "torun_dede")
+    full, trace = {}, {}
+    assert rd.r2.frame(plan, designs, 1.5, trace=full) is not None
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("actor-only trace rendered a background")
+
+    monkeypatch.setattr(rd.r2.sc, "scene_back", unexpected)
+    assert rd.r2.frame(plan, designs, 1.5, trace=trace, actor_trace_only=True) is None
+    old_actors = [(key, fn) for kind, key, fn, _ in full["layers"] if kind == "character"]
+    new_actors = [(key, fn) for kind, key, fn, _ in trace["layers"] if kind == "character"]
+    assert [k for k, _ in old_actors] == [k for k, _ in new_actors]
+    for (_, old), (_, new) in zip(old_actors, new_actors):
+        assert ImageChops.difference(rd._mask(old, full["cam"]),
+                                     rd._mask(new, trace["cam"])).getbbox() is None

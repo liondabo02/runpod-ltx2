@@ -340,7 +340,8 @@ def actor_cover(plan, designs, beat, lt):
     """Tek anda her çizilen oyuncunun diğer OYUNCULARDAN açık kalan payı: {kimlik: {'body': oran, 'head': oran, 'by': örten|None}}.
     Kadraj dışı pay sayılmaz."""
     tr = {}
-    if r2.frame(plan, designs, beat["t_start"] + lt, trace=tr) is None:
+    r2.frame(plan, designs, beat["t_start"] + lt, trace=tr, actor_trace_only=True)
+    if not tr:
         return {}
     cam = tr["cam"]
     people = [(key, _mask(fn, cam)) for kind, key, fn, _at in tr["layers"] if kind == "character"]

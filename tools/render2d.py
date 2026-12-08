@@ -1255,10 +1255,12 @@ def soft_camera(plan, designs, beat, t, items, _memo=None):
     return now
 
 
-def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, camera_only=False):
+def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, camera_only=False,
+          actor_trace_only=False):
     """trace (dict) verilirse çizimin GERÇEK yerleşimi yazılır: kamera, pozlar ve çizim sırasıyla katmanlar [(tür, kimlik, çizici(cv, cam), nokta)].
     Okunabilirlik ölçüsü bu kayıttan çalışır; ayrı bir yerleşim tahmini yapılmaz.
-    camera_only=True: çizim yapmadan aynı kamera kararını ve çizilecek oyuncuları döner (kadraj kapısı için)."""
+    camera_only=True: çizim yapmadan aynı kamera kararını ve çizilecek oyuncuları döner (kadraj kapısı için).
+    actor_trace_only=True: örtüşme denetimine aynı oyuncu çizicilerini ve sırasını verir; arka plan çizmez."""
     beat = next((b for b in plan["beats"] if b["t_start"] <= t < b["t_end"]), None)
     if beat is None:
         return None
@@ -1308,28 +1310,29 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
                          opened_from=view_["opened_from"], soft=view_["soft"],
                          drawn=[i[0] for i in items if not skipped_(i[0], i[1], i[2])])
         return None
-    cv = pp.Cv()
+    cv = None if actor_trace_only else pp.Cv()
     layers = [] if trace is not None else None
     states = {} if trace is not None else None
     emit = (lambda kind_, key_, fn_, at_=None: layers.append((kind_, key_, fn_, at_))) if trace is not None else None
-    sc.scene_back(cv, beat["scene"], cam, t, light=beat.get("light", ""))
-    if _prof().get("dust", True):                       # ayak tozu + hız çizgisi: zemine ait, dekor parçalarının ARKASINDA (hedefin önünü örtmez)
-        for cid_, d_, _p, m_, _lk, _e in items:
-            if m_["kind"] not in ("walk", "run"):       # yönetmen tepkisi/uzanma yürüyüşü kestiyse toz da biter
-                continue
-            plan_ = fx_layer.dust_plan(beat["motion"][cid_], lt, dur, d_["height"])
-            fx_layer.dust(cv, cam, plan_, t, d_["height"])
-    if preset != "insert":
-        setpieces2d.draw(cv, cam, beat.get("loc"), t, pieces=beat.get("pieces"))
-    if bg_art is not None:
-        try:
-            bg_art.enhance(cv, beat["scene"], beat.get("light"), t)
-        except Exception:      # boyama katmanı kare üretimini asla düşürmesin
-            pass
-    for k_, kind in enumerate(beat.get("props") or []):             # arka katman nesneleri (yaprak, damla) karakterlerden ÖNCE çizilir: yüzlerin üstüne binmez
-        if kind in BACK_PROPS and preset != "insert":
-            wx, wy = props2d.place(kind, xs, [designs[c]["height"] for c in beat["cast"]], t, lt, dur)
-            props2d.draw(cv, cam, kind, wx, wy, t, k_)
+    if not actor_trace_only:
+        sc.scene_back(cv, beat["scene"], cam, t, light=beat.get("light", ""))
+        if _prof().get("dust", True):                       # ayak tozu + hız çizgisi: zemine ait, dekor parçalarının ARKASINDA (hedefin önünü örtmez)
+            for cid_, d_, _p, m_, _lk, _e in items:
+                if m_["kind"] not in ("walk", "run"):       # yönetmen tepkisi/uzanma yürüyüşü kestiyse toz da biter
+                    continue
+                plan_ = fx_layer.dust_plan(beat["motion"][cid_], lt, dur, d_["height"])
+                fx_layer.dust(cv, cam, plan_, t, d_["height"])
+        if preset != "insert":
+            setpieces2d.draw(cv, cam, beat.get("loc"), t, pieces=beat.get("pieces"))
+        if bg_art is not None:
+            try:
+                bg_art.enhance(cv, beat["scene"], beat.get("light"), t)
+            except Exception:      # boyama katmanı kare üretimini asla düşürmesin
+                pass
+        for k_, kind in enumerate(beat.get("props") or []):             # arka katman nesneleri (yaprak, damla) karakterlerden ÖNCE çizilir: yüzlerin üstüne binmez
+            if kind in BACK_PROPS and preset != "insert":
+                wx, wy = props2d.place(kind, xs, [designs[c]["height"] for c in beat["cast"]], t, lt, dur)
+                props2d.draw(cv, cam, kind, wx, wy, t, k_)
     for cid, d, p, m, look, e in action_staging.draw_order(beat, designs, items):
         if skipped_(cid, d, p):
             continue
@@ -1371,10 +1374,16 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
         if states is not None:
             states[cid] = dict(st, watching=watch)
         body_ = lambda c, cm, d_=d, p_=p, st_=st: pp.draw_character(c, d_, p_, st_, cm.x(p_["x"]), cm.y(0.0), cm.s, t)
-        body_(cv, cam)
+        if not actor_trace_only:
+            body_(cv, cam)
         if emit is not None:
             emit("character", cid, body_, (p["x"], 0.0))
-        _draw_objects(cv, cam, beat, items, designs, lt, owner=cid, emit=emit, items_at=items_at_)      # elindeki nesne: karakterden hemen sonra, parmaklar önde
+        if not actor_trace_only:
+            _draw_objects(cv, cam, beat, items, designs, lt, owner=cid, emit=emit, items_at=items_at_)
+    if actor_trace_only:
+        if trace is not None:
+            trace.update(cam=cam, layers=layers, states=states)
+        return None
     if xs:
         fx_layer.icons(cv, cam, beat, xs, [designs[c]["height"] for c in beat["cast"]], t, lt)
     _draw_objects(cv, cam, beat, items, designs, lt, emit=emit, items_at=items_at_)             # serbest nesneler (yerde, uçuşta)
