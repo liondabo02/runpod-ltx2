@@ -6,7 +6,7 @@ Kullanım:
   python tools/writers_room.py --series series/<id>/series-bible.json \
       --idea "bir cümlelik fikir" --out out/s01e002 [--seconds 480]
 Ortam: AHOS_LLM_BASE (varsayılan http://localhost:20128/v1), AHOS_LLM_KEY (varsa),
-       AHOS_LLM_MODEL (varsayılan auto)
+       AHOS_LLM_MODEL (varsayılan auto), AHOS_WRITER_STRUCTURED_JSON=1 (uyumlu uçlar, ör. Ollama)
 Ücretli çağrı yapmaz; yaratıcı onay VERMEZ (status her zaman DRAFT_FOR_OWNER_APPROVAL).
 """
 import argparse, hashlib, json, os, re, sys, time, urllib.request, urllib.error
@@ -29,7 +29,7 @@ def say(msg):
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
-def llm_call(system, user, temperature=0.7):
+def llm_call(system, user, temperature=0.7, *, response_format=None, max_tokens=None):
     base = os.environ.get("AHOS_LLM_BASE", "http://localhost:20128/v1").rstrip("/")
     key = os.environ.get("AHOS_LLM_KEY", "")
     g = llm_guard.check(os.environ.get("AHOS_LLM_MODEL", "auto"), base)
@@ -37,6 +37,10 @@ def llm_call(system, user, temperature=0.7):
         raise RuntimeError("LLM_ODENEK_ENGELI: " + g["reason"])
     body = {"model": os.environ.get("AHOS_LLM_MODEL", "auto"), "temperature": temperature,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if response_format is not None:
+        body["response_format"] = response_format
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
     data = json.dumps(body).encode()
     hdr = {"Content-Type": "application/json", **({"Authorization": "Bearer " + key} if key else {})}
     last = None
@@ -45,7 +49,10 @@ def llm_call(system, user, temperature=0.7):
         req = urllib.request.Request(base + "/chat/completions", data, hdr)
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
-                txt = json.load(r)["choices"][0]["message"]["content"]
+                choice = json.load(r)["choices"][0]
+                if response_format and choice.get("finish_reason") == "length":
+                    raise RuntimeError(f"JSON yanıtı {max_tokens} token sınırında kesildi")
+                txt = choice["message"]["content"]
                 if txt and str(txt).strip():
                     return txt
                 last = "LLM boş yanıt döndürdü"
@@ -91,14 +98,21 @@ def repair_json(raw):
 
 
 
-def llm_json(system, user, temperature=0.7, need=None, tries=7):
+def llm_json(system, user, temperature=0.7, need=None, tries=7, *, schema=None, max_tokens=1600):
     """LLM'den JSON iste; bozuk/boş/eksik anahtarlı yanıtta yeniden dene (ücretsiz modeller sık takılır)."""
     last = None
+    options = {}
+    if os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1":
+        fmt = {"type": "json_object"}
+        if schema is not None:
+            fmt = {"type": "json_schema", "json_schema": {"name": "writer_output", "schema": schema}}
+        options = {"response_format": fmt, "max_tokens": max_tokens}
+        tries = min(tries, 3)
     for i in range(tries):
         try:
             txt = llm_call(system, user + ("\n\nÖNEMLİ: yalnızca geçerli JSON döndür, başka metin yok." if i else ""),
-                           max(0.1, temperature - 0.15 * i))
-            data = extract_json(txt)
+                           max(0.1, temperature - 0.15 * i), **options)
+            data = json.loads(txt) if options else extract_json(txt)
             if need and not (isinstance(data, dict) and all(k in data for k in need)):
                 raise ValueError(f"eksik anahtar: {need}")
             return data
@@ -263,18 +277,51 @@ def _source_slice(act_no, n_acts):
     return "\n\n".join(paras[a:b])
 
 
+def _json_object(properties):
+    return {"type": "object", "properties": properties, "required": list(properties),
+            "additionalProperties": False}
+
+
+def _id_value(entries):
+    ids = [e["id"] for e in entries]
+    return {"type": "string", "enum": ids} if ids else {"type": "string"}
+
+
 def write_outline(bible, idea, seconds):
+    n = max(1, round(seconds / ACT_SECONDS))
+    text = {"type": "string"}
+    act = _json_object(dict(act={"type": "integer"}, summary=text,
+                            location_id=_id_value(bible.get("locations", [])), goal=text, obstacle=text))
+    schema = _json_object(dict(title=text, logline=text, acts={"type": "array", "items": act,
+                                                             "minItems": n, "maxItems": n}))
+    options = ({"schema": schema, "max_tokens": 360 + 260 * n}
+               if os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1" else {})
     if SOURCE["text"]:
-        n = max(1, round(seconds / ACT_SECONDS))
         u = (f"Bible: {bible_summary(bible)}\nSAHİBİN SENARYOSU:\n{SOURCE['text'][:12000]}\nToplam {seconds} sn, {n} perde. Perdeleri senaryonun sırasına göre böl. "
              f'JSON: {{"title":"","logline":"","acts":[{{"act":1,"summary":"","location_id":"","goal":"","obstacle":""}}]}}')
-        return llm_json(WRITER_SYS + " " + FAITHFUL + lessons.prompt_block("writer"), u, need=["acts"])
-    n = max(1, round(seconds / ACT_SECONDS))
+        return llm_json(WRITER_SYS + " " + FAITHFUL + lessons.prompt_block("writer"), u, need=["acts"], **options)
     fmt = formula_of(bible)
     u = (f"Bible: {bible_summary(bible)}\nFikir: {idea}\nToplam {seconds} sn, {n} perde. "
          + (sfm.writer_block(fmt, seconds) + " Perde özetlerini bu iskelete göre kur. " if fmt else "")
          + f'JSON: {{"title":"","logline":"","acts":[{{"act":1,"summary":"","location_id":"","goal":"","obstacle":""}}]}}')
-    return llm_json(WRITER_SYS + lessons.prompt_block("writer"), u, need=["acts"])
+    return llm_json(WRITER_SYS + lessons.prompt_block("writer"), u, need=["acts"], **options)
+
+
+def _act_schema(bible, count, detail, formula):
+    text = {"type": "string"}
+    number = {"type": "number"}
+    props = dict(t_start=number, t_end=number, scene_id=text,
+                 location=_id_value(bible.get("locations", [])), light_time=text,
+                 characters={"type": "array", "items": _id_value(bible.get("characters", []))},
+                 action=text, dialogue=text,
+                 emotion=_json_object(dict(valence=number, arousal=number, intensity=number)),
+                 camera=text, sound=text, safety_note=text)
+    if detail:
+        props.update(acting=text, music=text, transition=text)
+    if formula:
+        props.update(formula_slot=text, gag_motif=text)
+    return _json_object({"beats": {"type": "array", "items": _json_object(props),
+                                  "minItems": count, "maxItems": count}})
 
 
 def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
@@ -289,7 +336,10 @@ def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
         extra += pf.detail_prompt() + " Ayrıntı repliği değiştirmez; görüntüyü, oyunculuğu ve sesi tarif eder.\n"
     if fmt:
         extra += sfm.writer_block(fmt, total, t0, t1) + " Formül kuralları genel yazım kurallarından önce gelir.\n"
-    u = (f"Bible: {bible_summary(bible)}\nPerde {act_no}/{len(outline['acts'])}: {json.dumps(a, ensure_ascii=False)}\n"
+    brief = (outline.get("_brief") or "").strip()
+    u = (f"Bible: {bible_summary(bible)}\n"
+         + (f"SAHİBİN ASIL FİKRİ (perde özetiyle çelişirse bunu koru): {brief}\n" if brief and not src else "")
+         + f"Perde {act_no}/{len(outline['acts'])}: {json.dumps(a, ensure_ascii=False)}\n"
          f"{('BU PERDENİN SENARYO METNİ (sadık kal):' + chr(10) + src + chr(10)) if src else ''}"
          f"Zaman aralığı: {t0}-{t1} sn. TAM OLARAK {need_beats(t0, t1)} vuruş yaz (vuruş başına 6-9 sn), aralıksız ve kesintisiz; {talk}.\n"
          + extra
@@ -299,7 +349,13 @@ def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
            '"characters":["<bible id>"],"action":"","dialogue":"","emotion":{"valence":0,"arousal":0,"intensity":0},'
            '"camera":"","sound":"","safety_note":""' + (',"acting":"","music":"","transition":""' if detail_on(bible) else "")
            + (',"formula_slot":"","gag_motif":""' if fmt else "") + '}]}')
-    return llm_json(WRITER_SYS + (" " + FAITHFUL if SOURCE["text"] else "") + lessons.prompt_block("writer"), u, need=["beats"])["beats"]
+    count = need_beats(t0, t1)
+    options = {}
+    if os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1":
+        options = {"schema": _act_schema(bible, count, detail_on(bible), bool(fmt)),
+                   "max_tokens": max(800, 360 * count + 200)}
+    return llm_json(WRITER_SYS + (" " + FAITHFUL if SOURCE["text"] else "") + lessons.prompt_block("writer"),
+                    u, need=["beats"], **options)["beats"]
 
 
 
@@ -490,6 +546,7 @@ def run(bible, idea, seconds, out_dir, rounds=2):
         say("Taslak (perde planı) yazılıyor...")
         outline = write_outline(bible, idea, seconds)
         cache["outline"] = outline; _cache_save(out_dir, cache)
+    outline = dict(outline, _brief=idea or "")  # sahneler sadece model özetine değil, asıl fikre de bağlı kalır
     beats = build(bible, outline, seconds, cache=cache, out_dir=out_dir)
     history, best = [], None
     n = len(outline["acts"]); step = seconds / n

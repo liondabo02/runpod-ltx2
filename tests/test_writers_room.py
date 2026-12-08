@@ -1,4 +1,5 @@
-import json, os, sys, tempfile, unittest
+import io, json, os, sys, tempfile, unittest
+from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import writers_room as wr
 from validate_beat_sheet import validate
@@ -59,6 +60,39 @@ class T(unittest.TestCase):
             sheet, hist = wr.run(BIBLE, "fikir", 480, d)
             self.assertTrue(os.path.exists(os.path.join(d, "beat_sheet.json")))
             self.assertEqual(hist[-1]["validator_errors"], [])
+
+    def test_structured_act_request_constrains_known_ids_and_count(self):
+        seen = []
+        def response(req, **_):
+            payload = json.loads(req.data)
+            seen.append(payload)
+            body = {"choices": [{"finish_reason": "stop",
+                                 "message": {"content": json.dumps({"beats": good_beats(0, 30)})}}]}
+            return io.BytesIO(json.dumps(body).encode())
+        with patch.dict(os.environ, {"AHOS_WRITER_STRUCTURED_JSON": "1",
+                                     "AHOS_LLM_BASE": "http://127.0.0.1:20129/v1",
+                                     "AHOS_LLM_MODEL": "test-local"}), patch.object(wr.urllib.request, "urlopen", response):
+            out = wr.write_act(BIBLE, {"acts": [{}], "_brief": "Uçurtma ağaca takılır."}, 1, 0, 30)
+        self.assertEqual(len(out), 4)
+        self.assertIn("Uçurtma ağaca takılır.", seen[0]["messages"][-1]["content"])
+        self.assertLess(seen[0]["max_tokens"], 2000)
+        arr = seen[0]["response_format"]["json_schema"]["schema"]["properties"]["beats"]
+        self.assertEqual(arr["minItems"], arr["maxItems"])
+        self.assertEqual(arr["minItems"], 4)
+        self.assertEqual(arr["items"]["properties"]["location"]["enum"], ["park"])
+        self.assertEqual(arr["items"]["properties"]["characters"]["items"]["enum"], ["a", "b"])
+
+    def test_structured_truncation_not_accepted_as_partial_script(self):
+        def response(*_a, **_kw):
+            body = {"choices": [{"finish_reason": "length",
+                                 "message": {"content": '{"beats": []}'}}]}
+            return io.BytesIO(json.dumps(body).encode())
+        with patch.dict(os.environ, {"AHOS_WRITER_STRUCTURED_JSON": "1",
+                                     "AHOS_LLM_BASE": "http://127.0.0.1:20129/v1",
+                                     "AHOS_LLM_MODEL": "test-local"}), patch.object(wr.urllib.request, "urlopen", response):
+            wr.time.sleep = lambda *_: None
+            with self.assertRaisesRegex(RuntimeError, "token sınırında kesildi"):
+                wr.llm_json("system", "prompt", need=["beats"], tries=1)
 
     def test_pipeline(self):
         wr.llm_call = Fake()
