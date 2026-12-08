@@ -165,13 +165,43 @@ class T(unittest.TestCase):
 
     def test_proofread_keeps_structure(self):
         beats = good_beats(0, 40)
-        orig_times = [(b["t_start"], b["t_end"]) for b in beats]
+        beats[0]["dialogue"] = "a: Ben de biliyor mıyım? | b: 2 taş var."
+        beats[0]["choreo"] = {"objects": [{"prop": "stone", "track": [{"t": 0, "holder": "b"}]}]}
+        before = json.loads(json.dumps(beats))
         def llm(system, user, temperature=0.7):
-            return json.dumps({"beats": [{"i": b_i, "action": "düzeltilmiş eylem metni burada", "dialogue": ""} for b_i in range(len(beats))]})
+            return json.dumps({"lines": [{"i": 1, "text": "3 taş var."},
+                                         {"i": 0, "text": "Ben nereden bileyim?"}]})
         wr.llm_call = llm; wr.time.sleep = lambda *_: None
-        wr.proofread(beats)
-        self.assertEqual([(b["t_start"], b["t_end"]) for b in beats], orig_times)
-        self.assertEqual(len(beats), 5)
+        self.assertEqual(wr.proofread(beats), 1)
+        self.assertEqual(beats[0]["dialogue"], "a: Ben nereden bileyim? | b: 2 taş var.")
+        before[0]["dialogue"] = beats[0]["dialogue"]
+        self.assertEqual(before, beats)
+
+    def test_proofread_rejects_missing_duplicate_and_forged_speakers(self):
+        original = "a: Merhaba arkadaş! | b: Selam arkadaş!"
+        for lines in (
+            [{"i": 0, "text": "Selam dostum!"}],
+            [{"i": 0, "text": "Selam dostum!"}, {"i": 0, "text": "Selam dostum!"}],
+            [{"i": 0, "text": "c: Selam dostum!"}, {"i": 1, "text": "Selam arkadaş!"}],
+            [{"i": 0, "text": "Sana kocaman selam olsun!"}, {"i": 1, "text": "Selam arkadaş!"}],
+        ):
+            wr.llm_call = lambda *a, **k: json.dumps({"lines": lines})
+            beats = [{"dialogue": original}]
+            self.assertEqual(wr.proofread(beats), 0)
+            self.assertEqual(beats[0]["dialogue"], original)
+
+    def test_run_reports_unapproved_suggestions_without_replacing_production_dialogue(self):
+        def edit(beats, **_):
+            beats[0]["dialogue"] = "suggested copy"
+            return 1
+        wr.llm_call = Fake()
+        with tempfile.TemporaryDirectory() as d, patch.object(wr, "proofread", edit):
+            sheet, _ = wr.run(BIBLE, "fikir", 480, d)
+            with open(os.path.join(d, "dialogue_review.json"), encoding="utf-8") as f:
+                review = json.load(f)
+        self.assertNotEqual(sheet["beats"][0]["dialogue"], "suggested copy")
+        self.assertEqual(review["status"], "REVIEW_REQUIRED")
+        self.assertEqual(review["changes"][0]["after"], "suggested copy")
 
     def test_repeat_action(self):
         b = good_beats(0, 480); b[1]["action"] = b[0]["action"]; b[1]["dialogue"] = "x y z"

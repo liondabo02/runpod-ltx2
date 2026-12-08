@@ -402,34 +402,98 @@ def fix_names(beats, bible):
     return fixed
 
 
-PROOF_SYS = ("Sen bir Türkçe dil editörüsün. SADECE JSON döndür. Çocuk çizgi filmi senaryosundaki yazım hatalarını, "
-             "anlamsız/uydurma kelimeleri ve bozuk cümleleri düzelt; anlamı, sırayı ve karakter adlarını KORU. "
-             "Cümleyi gereksiz uzatma. Diyalogdaki 'Ad:' konuşan etiketlerini aynen bırak. İngilizce kelime kullanma.")
+PROOF_SYS = ("Sen 3–6 yaş çizgi filmi için Türkçe dil editörüsün. Replikleri sesli okur gibi denetle. "
+             "Bozuk söz dizimini, yapay/argo hitapları ve günlük konuşmaya uymayan soru biçimlerini MUTLAKA düzelt. "
+             "Örnek: 'Bre, çok ötede!' → 'Çok uzakta!' ; 'Ben de anlıyor muyum? Ama deneyelim!' → "
+             "'Pek anlamadım. Ama deneyelim!' ; 'Görebiliyor musun?' doğal, aynen kalır. "
+             "Aynen kopyalamak yalnız doğal replik için doğru. Kısa, sade ve çocuk ağzıyla yaz. "
+             "Konuşanın niyetini, sayıları, nesneleri ve olayları koru. Yeni bilgi veya yeni replik ekleme. "
+             "Belirsiz nesne adını tahmin etme. Satırın note ve max_words alanlarına uy. Her i aynı repliğe aittir. "
+             "Konuşan etiketi olmadan yalnız geçerli JSON: {\"lines\":[{\"i\":0,\"text\":\"…\"}]}.")
+
+_DIALOGUE_SEGMENT = re.compile(r"\s*([\w-]+)\s*:\s*(.+?)\s*", re.UNICODE)
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+_COLLOQUIAL_CALL = re.compile(r"\b(?:ula|bre)\b", re.IGNORECASE)
+_POSSIBLE_RHETORICAL = re.compile(r"\b(?:ben|biz) de \w+yor m[ıiuü]\w*\?", re.IGNORECASE)
 
 
-def proofread(beats, chunk=12):
-    """Dil editörü: action/dialogue metinlerini düzeltir; süre/karakter/sayı DEĞİŞMEZ. Başarısızsa orijinal kalır."""
+def _line_editor_hint(text):
+    hints = []
+    if _COLLOQUIAL_CALL.search(text):
+        hints.append("Ağız taklidi amaçlanmıyorsa baştaki hitabı çıkar; mesafe/duygu bilgisini bırak.")
+    if _POSSIBLE_RHETORICAL.search(text):
+        hints.append("Bu bir bilgi sorusu değilse ve tereddüt ifade ediyorsa, tereddüdü sade bir cümleyle söyle; sonraki öneriyi koru.")
+    return " ".join(hints)
+
+
+def _dialogue_parts(value):
+    """Yalnız her konuşanı açık, bölünebilir replikleri düzenle."""
+    if not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value:
+        return []
+    parts = [_DIALOGUE_SEGMENT.fullmatch(p) for p in value.split("|")]
+    return [p.groups() for p in parts] if all(parts) else []
+
+
+def proofread(beats, chunk=12, *, premise=None):
+    """Edit words only; disallow new or lost speakers, beats, actions and timing."""
     changed = 0
     for s0 in range(0, len(beats), chunk):
         part = beats[s0:s0 + chunk]
-        payload = [{"i": s0 + k, "action": b.get("action", ""), "dialogue": b.get("dialogue", "")} for k, b in enumerate(part)]
+        parts = [_dialogue_parts(b.get("dialogue")) for b in part]
+        payload = []
+        coords = {}
+        for j, entries in enumerate(parts):
+            for k, (speaker, text) in enumerate(entries):
+                i = len(payload)
+                coords[i] = (j, k)
+                item = {"i": i, "speaker": speaker, "text": text, "max_words": len(text.split())}
+                hint = _line_editor_hint(text)
+                if hint:
+                    item["note"] = hint
+                payload.append(item)
+        if not payload:
+            continue
+        data_in = {"lines": payload}
+        if premise:
+            data_in["premise"] = premise[:700]
+        schema = _json_object({"lines": {"type": "array", "items": _json_object(
+            {"i": {"type": "integer", "minimum": 0, "maximum": len(payload) - 1}, "text": {"type": "string"}}),
+            "minItems": len(payload), "maxItems": len(payload)}})
         try:
-            data = llm_json(PROOF_SYS, "Düzelt ve aynı yapıda döndür: " + json.dumps({"beats": payload}, ensure_ascii=False),
-                            temperature=0.2, need=["beats"], tries=3)
+            data = llm_json(PROOF_SYS, "Düzelt ve aynı yapıda döndür: " + json.dumps(data_in, ensure_ascii=False),
+                            temperature=0.15, need=["lines"], tries=2, schema=schema,
+                            max_tokens=max(220, 72 * len(payload)))
         except RuntimeError:
             continue
-        for it in data["beats"]:
-            try: i = int(it["i"])
-            except Exception: continue
-            if not (s0 <= i < s0 + len(part)): continue
-            b = beats[i]
-            for key in ("action", "dialogue"):
-                new, old = it.get(key), b.get(key, "")
-                if isinstance(new, str) and new.strip() and isinstance(old, str) and old and 0.5 <= len(new) / len(old) <= 1.8 and new != old:
-                    b[key] = new.strip(); changed += 1
-                elif isinstance(new, str) and not old:
-                    pass
+        lines = data["lines"]
+        if not isinstance(lines, list) or not all(isinstance(x, dict) and type(x.get("i")) is int
+                                                  for x in lines):
+            continue
+        # A partial, duplicate or unrecognized batch has no safe mapping.
+        indices = [it["i"] for it in lines]
+        if len(indices) != len(coords) or set(indices) != set(coords):
+            continue
+        dirty = set()
+        for it in lines:
+            j, k = coords[it["i"]]
+            speaker, old = parts[j][k]
+            new = it.get("text")
+            if not isinstance(new, str):
+                continue
+            new = new.strip()
+            if (not new or new == old or any(c in new for c in ":|\r\n")
+                    or _NUMBER.findall(old) != _NUMBER.findall(new)
+                    or len(new.split()) > len(old.split())
+                    or not 0.45 <= len(new) / len(old) <= 1.65):
+                continue
+            parts[j][k] = (speaker, new)
+            dirty.add(j)
+            changed += 1
+        for j in dirty:
+            part[j]["dialogue"] = " | ".join(f"{speaker}: {text}" for speaker, text in parts[j])
     return changed
+
 
 def normalize_act(beats, t0, t1, act_no, default_loc=None, valid_locs=None):
     """Modelin zaman kodlarına güvenme: süreleri kodla yeniden hesapla, eksik zorunlu alanları işaretle."""
@@ -614,11 +678,22 @@ def run(bible, idea, seconds, out_dir, rounds=2):
             break
     _, beats, errs, total = best
     say("Dil editörü metni düzeltiyor...")
-    n_fix = proofread(beats)
-    n_names = fix_names(beats, bible)
+    # A model edit is a candidate, not an approved change in meaning. Preserve
+    # the production sheet until the localized wording is actually reviewed.
+    from copy import deepcopy
+    edited = deepcopy(beats)
+    n_suggested = 0 if SOURCE["text"] else proofread(edited, premise=idea)
+    suggestions = [{"beat": i, "before": a.get("dialogue"), "after": b.get("dialogue")}
+                   for i, (a, b) in enumerate(zip(beats, edited))
+                   if a.get("dialogue") != b.get("dialogue")]
+    with open(os.path.join(out_dir, "dialogue_review.json"), "w", encoding="utf-8") as f:
+        json.dump({"status": "REVIEW_REQUIRED" if suggestions else "NO_CHANGES",
+                   "suggested_lines": n_suggested, "changes": suggestions}, f, ensure_ascii=False, indent=2)
+    n_fix = 0
+    n_names = 0  # build() already normalized names; no relabeling after dialogue edit
     errs, _ = validate({"beats": beats}, bible, seconds)
     errs, fwarn = formula_check(errs, beats, bible, seconds)
-    history.append({"proofread_changes": n_fix, "name_fixes": n_names, **({"formula_warnings": fwarn} if fwarn else {})})
+    history.append({"proofread_changes": n_fix, "proofread_suggestions": n_suggested, "name_fixes": n_names, **({"formula_warnings": fwarn} if fwarn else {})})
     sheet = save(out_dir, outline, beats, seconds, bible, history, errs, total)
     last = {"validator_errors": errs, "score": total, "proofread_changes": n_fix, "name_fixes": n_names}
     return sheet, [h for h in history if "score" in h] + [last]
