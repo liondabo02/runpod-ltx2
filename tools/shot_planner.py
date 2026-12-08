@@ -139,7 +139,11 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
         if b.get("location") and not spec_:
             gaps_.append(f"mekân '{b.get('location')}': proje verisinde (locations.json) dekor tanımı yok; arka plan dışında çizilecek bir şey yok")
         heights_ = {c: out["characters"][c]["height"] for c in cast if c in out["characters"]}
-        listed_ = list(ch_.get("objects", []))
+        listed_ = []
+        for obj_ in ch_.get("objects", []):
+            prior_ = world_obj_.get(continuity.object_name(obj_), {})
+            scale_ = prior_.get("scale", props2d.track_scale(obj_.get("prop")))
+            listed_.append(dict(obj_, scale=scale_) if "scale" not in obj_ and scale_ != 0.55 else obj_)
         carried_, obj_gaps_ = continuity.carry_objects(world_obj_, listed_, cast, te - ts, tg_)     # anılmayan nesne kaybolmaz
         objs_ = listed_ + carried_; gaps_ += obj_gaps_
         gaze_ = ch_.get("gaze", {}); react_ = ch_.get("react", {})
@@ -182,6 +186,10 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
                              "first_of_scene": bi == 0 or sheet["beats"][bi - 1].get("scene_id") != b.get("scene_id"),
                              "props": ([] if ch_ else props2d.extract(str(b.get("action", "")) + " " + str(b.get("camera", "")))),
                              "fx": props2d.fx_kinds([m_["kind"] for m_ in mot.values()])})
+        # A tracked prop can be carried from a preceding beat even if this
+        # beat has no authored choreography. Never also draw its free duplicate.
+        traced_props_ = {it.get("prop") for it in objs_}
+        out["beats"][-1]["props"] = [p for p in out["beats"][-1]["props"] if p not in traced_props_]
         if str(b.get("acting") or "").strip():                        # senaryonun oyunculuk notu: yüz, duruş, bakış, tempo (acting_notes)
             act_ = acting_notes.parse(b.get("acting"), cast, names)
             out["beats"][-1].update(acting=act_["actors"], acting_unmatched=act_["unmatched"])

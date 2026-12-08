@@ -17,6 +17,16 @@ def extract(text, limit=2):
     return out[:limit]
 
 
+def track_scale(kind):
+    """Default size of a staged prop; the free-flying decorative kite is unchanged.
+
+    Stage the carried kite at a handheld size. One stable scale is stored when
+    the tracked object starts, so held, passed and carried-forward poses share
+    the same geometry and grip. Explicit art-direction scales take priority.
+    """
+    return 0.32 if kind == "kite" else 0.55
+
+
 def _o(cam, ow=None):
     return ow or max(1.6, 0.012 * cam.s)
 

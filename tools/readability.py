@@ -96,6 +96,46 @@ def _minus(a, b):
     return ImageChops.subtract(a, b)
 
 
+def face_prop_cover(plan, designs, t, min_face_px=40):
+    """Fraction of visible facial-feature pixels painted over by later props.
+
+    Draw the real pose twice, with and without facial details, and use the
+    renderer's z-order. Other foreground actors are excluded from the
+    denominator, so this measures props only. No off-screen face estimate.
+    """
+    import face_visibility
+    tr = {"include_face_layers": True}
+    r2.frame(plan, designs, t, trace=tr)
+    layers = tr.get("layers", [])
+    faces = tr.get("face_layers", {})
+    if not faces or not any(layer[0] == "object" for layer in layers):
+        return {}
+    cam = tr["cam"]
+    out = {}
+    for i, (kind, cid, _, _) in enumerate(layers):
+        if kind != "character" or cid not in faces:
+            continue
+        overlay = [(k, _mask(draw, cam)) for k, _, draw, _ in layers[i + 1:]
+                   if k in ("character", "object")]
+        props = [m for k, m in overlay if k == "object"]
+        if not props:
+            continue
+        ims = []
+        for draw in faces[cid]:
+            cv = pp.Cv(ss=1)
+            cv.img.paste(SENT, (0, 0, W, H))
+            draw(cv, cam)
+            ims.append(cv.img)
+        mask = face_visibility._changed(*ims)
+        people = [m for k, m in overlay if k == "character"]
+        if people:
+            mask = _minus(mask, _union(people))
+        n = _count(mask)
+        if n >= min_face_px:
+            out[cid] = round(_count(ImageChops.darker(mask, _union(props))) / n, 4)
+    return out
+
+
 def _disk(cx, cy, r):
     """(kadraj içi maske, toplam alan)"""
     m = Image.new("L", (W, H), 0)

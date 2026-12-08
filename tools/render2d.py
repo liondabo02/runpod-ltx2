@@ -1396,6 +1396,10 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
             body_(cv, cam)
         if emit is not None:
             emit("character", cid, body_, (p["x"], 0.0))
+            if trace.get("include_face_layers"):
+                no_face_ = dict(st, hide=("eyes", "brows", "mouth", "nose"))
+                plain_ = lambda c, cm, d_=d, p_=p, st_=no_face_: pp.draw_character(c, d_, p_, st_, cm.x(p_["x"]), cm.y(0.0), cm.s, t)
+                trace.setdefault("face_layers", {})[cid] = (body_, plain_)
         if not actor_trace_only:
             _draw_objects(cv, cam, beat, items, designs, lt, owner=cid, emit=emit, items_at=items_at_)
     if actor_trace_only:
@@ -1410,7 +1414,10 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
         if kind in BACK_PROPS:
             continue
         wx, wy = props2d.place(kind, xs, [designs[c]["height"] for c in beat["cast"]], t, lt, dur)
-        props2d.draw(cv, cam, kind, wx, wy, t, k_)
+        decor_ = lambda c, cm, k0=kind, x0=wx, y0=wy, i0=k_: props2d.draw(c, cm, k0, x0, y0, t, i0)
+        decor_(cv, cam)
+        if emit is not None:
+            emit("object", f"decorative:{k_}:{kind}", decor_, (wx, wy))
     if xs:
         hy = max(designs[c]["height"] for c in beat["cast"]) * 1.1
         for kind in beat.get("fx") or []:
