@@ -134,6 +134,15 @@ def emphasis(cues, lt):
 
 
 
+def camera_emphasis(cues, lt, duration):
+    """Speech may nudge a close-up; mouth-frame pulses must not pump the camera."""
+    fade = 0.28
+    envelope = pp_smooth(max(0.0, min(1.0, lt / fade, (duration - lt) / fade)))
+    vowels = (c[0] for c in cues if len(c) > 3 and c[3] in "CD")
+    pulse = max((math.exp(-(((lt - t) / 0.32) ** 2)) for t in vowels), default=0.0)
+    return 0.22 * envelope * pulse
+
+
 def _x_at(px, cid, m):
     return px.get(cid, m["x1"])
 
@@ -1142,7 +1151,8 @@ def camera_raw(plan, designs, beat, t, items):
     xs = [it[2]["x"] for it in items]
     speaker = speaker_at(beat, t)
     sp_ln = next((ln for ln in beat["lines"] if ln["char"] == speaker and ln["start"] <= t < ln["end"]), None)
-    E = emphasis(sp_ln.get("cues", []), t - sp_ln["start"]) if speaker else 0.0
+    E = (camera_emphasis(sp_ln.get("cues", []), t - sp_ln["start"],
+                         sp_ln["end"] - sp_ln["start"]) if sp_ln else 0.0)
     avg = sum(xs) / len(xs) if xs else 0.0
     chosen = chosen_shot(plan, beat, t)
     preset, focus, ph, src_lt = (chosen[k] for k in ("preset", "focus", "ph", "src_lt"))

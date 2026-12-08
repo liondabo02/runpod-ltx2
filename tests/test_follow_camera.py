@@ -259,3 +259,13 @@ def test_edit_boundary_hidden_under_a_listener_shot_does_not_restart_the_push(tm
     assert readability.camera_pop_problems(readability.camera_pops(plan, designs)) == []
     monkeypatch.setattr(r2, "run_phase", lambda run, b, lt: r2.shot_cuts.at(b, lt)[1])     # bozma: yaklaşma kurgu listesinden
     assert [p for p in readability.camera_pops(plan, designs) if p["kind"] == "edit" and abs(p["t"] - 3.5) < 0.1]
+
+
+def test_speech_pulse_does_not_snap_camera_at_start_or_end():
+    cues = [[0.10, 0.19, 1, "D"], [0.29, 0.34, 1, "C"], [1.01, 1.08, 1, "D"]]
+    seconds = 1.12
+    assert r2.camera_emphasis(cues, -0.01, seconds) == 0.0
+    assert r2.camera_emphasis(cues, seconds, seconds) == 0.0
+    factors = [1 + 0.18 * r2.camera_emphasis(cues, f / 12, seconds) for f in range(16)]
+    assert max(factors) > 1.025
+    assert max(abs(b / a - 1) for a, b in zip(factors, factors[1:])) < 0.025
