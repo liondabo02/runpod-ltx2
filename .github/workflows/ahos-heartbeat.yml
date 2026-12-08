@@ -30,26 +30,33 @@ jobs:
         with:
           python-version: "3.12"
 
-      # main is the lightweight RunPod image branch and has no ahos_core.
-      # Load its Python heartbeat implementation from the AHOS feature branch
-      # without switching the checkout or ever committing transient sources.
+      # Keep the feature sources and runtime outside the publication checkout.
+      # Only the two verified reports are copied back to main.
       - name: Load AHOS heartbeat sources
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin refs/heads/feature/agent-control-plane
-          git archive FETCH_HEAD ahos_core/ahos ahos_core/config | tar -xf -
-          test -f ahos_core/ahos/heartbeat.py
+          heartbeat_dir="$(mktemp -d "$RUNNER_TEMP/ahos-heartbeat.XXXXXX")"
+          git archive FETCH_HEAD ahos_core/ahos ahos_core/config | tar -xf - -C "$heartbeat_dir"
+          test -f "$heartbeat_dir/ahos_core/ahos/heartbeat.py"
+          # Do not let a report included in the archive pass verification.
+          rm -f -- "$heartbeat_dir/ahos_core/config/heartbeat.json" "$heartbeat_dir/ahos_core/config/report-latest.md"
+          printf 'AHOS_HEARTBEAT_DIR=%s\n' "$heartbeat_dir" >> "$GITHUB_ENV"
 
       - name: Run AHOS heartbeat
         env:
           PYTHONPATH: ahos_core
           PYTHONIOENCODING: utf-8
-        run: python -m ahos.heartbeat
+        shell: bash
+        run: |
+          cd "${AHOS_HEARTBEAT_DIR:?Heartbeat workspace is missing}"
+          python -m ahos.heartbeat
 
       - name: Verify heartbeat results
         shell: bash
         run: |
+          cd "${AHOS_HEARTBEAT_DIR:?Heartbeat workspace is missing}"
           python - <<'PY'
           import json
           from pathlib import Path
@@ -63,11 +70,19 @@ jobs:
           PY
 
       - name: Commit only heartbeat report to main
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "AHOS Heartbeat"
           git config user.email "heartbeat@ahos.local"
+          if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+            echo "Publication checkout unexpectedly has tracked changes." >&2
+            exit 1
+          fi
+          reports="${AHOS_HEARTBEAT_DIR:?Heartbeat workspace is missing}/ahos_core/config"
+          mkdir -p ahos_core/config
+          cp -- "$reports/heartbeat.json" "$reports/report-latest.md" ahos_core/config/
           git add -f -- ahos_core/config/heartbeat.json ahos_core/config/report-latest.md
           if git diff --cached --quiet; then
             echo "No heartbeat report changes."
