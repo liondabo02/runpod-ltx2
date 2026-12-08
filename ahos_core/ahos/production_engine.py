@@ -393,8 +393,19 @@ def _rig_preflight(store: RunStore, characters: list[str], env: dict) -> dict:
     if len(assets) != 2:
         return {"status": "BLOCKED", "reason": "TWO_CHARACTER_PILOT_ONLY"}
     tool = REPO / "tools" / "scene3d" / "rig_analyzer_blender.py"
-    blender = BLENDER_EXECUTABLE
-    if not tool.is_file() or not blender.is_file():
+    explicit = env.get("AHOS_BLENDER_EXE", "").strip()
+    if explicit:
+        blender = Path(explicit).expanduser().resolve()
+        if not blender.is_file():
+            return {"status": "BLOCKED", "reason": "BLENDER_EXECUTABLE_INVALID"}
+    elif BLENDER_EXECUTABLE.is_file():
+        blender = BLENDER_EXECUTABLE
+    else:
+        candidate = shutil.which("blender", path=env.get("PATH"))
+        if not candidate:
+            return {"status": "BLOCKED", "reason": "BLENDER_EXECUTABLE_MISSING"}
+        blender = Path(candidate).resolve()
+    if not tool.is_file():
         return {"status": "BLOCKED", "reason": "RIG_ANALYZER_MISSING"}
     target = store.root / "profiles"
     target.mkdir(parents=True, exist_ok=True)
@@ -426,7 +437,7 @@ def _rig_preflight(store: RunStore, characters: list[str], env: dict) -> dict:
         if not speech:
             return {"status": "BLOCKED", "reason": "SPEECH_CAPABILITY_MISSING",
                     "character_id": cid, "rigs": results}
-    return {"status": "READY", "rigs": results}
+    return {"status": "READY", "rigs": results, "blender": str(blender)}
 
 
 def compare_render_to_shotlist(planned: list[Shot], manifest: dict) -> dict:
@@ -549,6 +560,8 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     store.artifact("dialogue", dialogue_path)
     env["AHOS_DIALOGUE_JSON"] = str(dialogue_path)
     env["AHOS_TIMELINE_JSON"] = str(timeline_path)
+    if preflight.get("blender"):
+        env["AHOS_BLENDER_EXE"] = preflight["blender"]
     log_path = store.root / "logs" / "render.log"
     video = scene_dir / "scene-p4.mp4"
     if store.artifact_valid("video"):

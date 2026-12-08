@@ -342,3 +342,13 @@ def test_release_fails_when_aac_is_truncated_despite_good_mix(monkeypatch, tmp_p
     assert out["status"] == "PARTIAL"
     assert out["stages"]["qa"]["shot_conformance"]["status"] == "PASS"
     assert out["stages"]["qa"]["timing_conformance"]["reason"] == "AUDIO_TIMELINE_DRIFT"
+
+
+def test_rig_preflight_blocks_invalid_explicit_blender_without_fallback(monkeypatch, tmp_path):
+    known = tmp_path / "known-blender"
+    known.touch()
+    monkeypatch.setattr(PE, "BLENDER_EXECUTABLE", known)
+    store = PE.RunStore("bad-blender", root=tmp_path)
+    assert PE._rig_preflight(store, ["aden", "kaan"], {
+        "AHOS_BLENDER_EXE": str(tmp_path / "missing"),
+    }) == {"status": "BLOCKED", "reason": "BLENDER_EXECUTABLE_INVALID"}

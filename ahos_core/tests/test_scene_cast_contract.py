@@ -85,3 +85,23 @@ def test_dialogue_start_outside_clip_rejected(monkeypatch, tmp_path):
     monkeypatch.setenv("AHOS_DIALOGUE_JSON", str(path))
     with pytest.raises(ValueError, match="DIALOGUE_START_INVALID"):
         module.dialogue_lines({"hero": tmp_path / "hero.blend", "friend": tmp_path / "friend.blend"})
+
+
+def test_local_audio_rejects_mismatched_cast_before_decoding(monkeypatch, tmp_path):
+    module = _load_pipeline(monkeypatch)
+    manifest = tmp_path / "audio.json"
+    manifest.write_text(json.dumps({"other-id": "test.wav"}), encoding="utf-8")
+    monkeypatch.setattr(module, "run", lambda *args, **kwargs: pytest.fail("unexpected process"))
+    with pytest.raises(SystemExit, match="LOCAL_AUDIO_CAST_MISMATCH"):
+        module.local_audio_lines({"hero": {"start": 2}}, manifest)
+
+
+def test_local_audio_manifest_never_falls_back_to_tts(monkeypatch, tmp_path):
+    module = _load_pipeline(monkeypatch)
+    monkeypatch.setattr(module, "OUT", tmp_path)
+    monkeypatch.setattr(module, "character_blends", lambda: {})
+    monkeypatch.setattr(module, "dialogue_lines", lambda *args: {"hero": {"start": 2}})
+    monkeypatch.setenv("AHOS_PRERECORDED_AUDIO_JSON", str(tmp_path / "missing.json"))
+    monkeypatch.setattr(module, "tts_lines", lambda *args: pytest.fail("unexpected speech provider"))
+    with pytest.raises(SystemExit, match="LOCAL_AUDIO_MANIFEST_INVALID"):
+        module.main()

@@ -24,7 +24,10 @@ KAAN = ART / "kaan-rig" / "built" / "kaan-rigged.blend"
 # Çıktı izolasyonu: CLI argümanı verilirse oraya yaz (artifacts/runs/<run_id>).
 _cli_out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 OUT = _cli_out if _cli_out is not None else REPO / "artifacts" / "scene-p4"
-BLENDER = Path(r"C:\actions-runner\_work\blender-4.5.16-windows-x64\blender.exe")
+BLENDER_DEFAULT = Path(r"C:\actions-runner\_work\blender-4.5.16-windows-x64\blender.exe")
+BLENDER = (os.environ.get("AHOS_BLENDER_EXE", "").strip()
+           or (str(BLENDER_DEFAULT) if BLENDER_DEFAULT.is_file() else None)
+           or shutil.which("blender"))
 SCENE_SCRIPT = REPO / "tools" / "scene3d" / "build_two_shot.py"
 PY = sys.executable
 
@@ -116,6 +119,36 @@ def tts_lines(lines: dict) -> dict:
     return rows
 
 
+def local_audio_lines(lines: dict, manifest: Path) -> dict:
+    """Load exact cast-mapped audio without contacting the TTS provider."""
+    try:
+        paths = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit("LOCAL_AUDIO_MANIFEST_INVALID") from exc
+    if not isinstance(paths, dict) or set(paths) != set(lines):
+        raise SystemExit("LOCAL_AUDIO_CAST_MISMATCH")
+    sources = {}
+    for speaker, raw in paths.items():
+        if not isinstance(raw, str) or not raw.strip():
+            raise SystemExit(f"LOCAL_AUDIO_SOURCE_INVALID:{speaker}")
+        source = (manifest.parent / raw).resolve()
+        wav = (OUT / f"{speaker}.wav").resolve()
+        if not source.is_file() or source == wav:
+            raise SystemExit(f"LOCAL_AUDIO_SOURCE_INVALID:{speaker}")
+        sources[speaker] = (source, wav)
+
+    rows = {}
+    for speaker, (source, wav) in sources.items():
+        spec = lines[speaker]
+        result = run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(source),
+                      "-ac", "1", "-ar", "24000", str(wav)], timeout=60)
+        if result.returncode or not wav.is_file() or wav.stat().st_size <= 44:
+            raise SystemExit(f"LOCAL_AUDIO_DECODE_FAILED:{speaker}")
+        rows[speaker] = {"wav": str(wav), "start": spec["start"],
+                         "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+    return rows
+
+
 def build_mix(rows: dict) -> Path:
     """Saf Python miks: 16 sn sessiz taban + replikler (ffmpeg filtresi gerekmez)."""
     mix = OUT / "mix.wav"
@@ -190,6 +223,8 @@ def cue_document(rows: dict) -> dict:
 
 
 def render_scene(blends: dict | None = None) -> dict:
+    if not BLENDER:
+        raise SystemExit("BLENDER_EXECUTABLE_MISSING")
     blends = blends or character_blends()
     ids = list(blends)
     first, second = blends[ids[0]], blends[ids[1]]
@@ -197,13 +232,13 @@ def render_scene(blends: dict | None = None) -> dict:
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w", encoding="utf-8") as handle:
         proc = subprocess.run(
-            [str(BLENDER), "-b", str(first), "--factory-startup", "--python",
+            [str(BLENDER), "-b", str(first), "--factory-startup", "--python-exit-code", "1", "--python",
              str(SCENE_SCRIPT), "--", str(second), str(OUT / "cues.json"),
              str(OUT / "render"), ids[0], ids[1],
              *([os.environ["AHOS_TIMELINE_JSON"]] if TIMELINE else [])],
             stdout=handle, stderr=subprocess.STDOUT, text=True, timeout=1800)
     text = log.read_text(encoding="utf-8", errors="replace")
-    if "SCENE_OK" not in text:
+    if proc.returncode != 0 or "SCENE_OK" not in text:
         raise SystemExit("SCENE_FAILED:" + text[-400:])
     return {"returncode": proc.returncode, "blends": {k: str(v) for k, v in blends.items()},
             "line": next((row for row in text.splitlines() if "SCENE_OK" in row), "")}
@@ -353,7 +388,8 @@ def main() -> int:
     for character_id, path in blends.items():
         if not path.is_file():
             raise SystemExit(f"ASSET_MISSING:{character_id}:{path}")
-    rows = tts_lines(lines)
+    audio_manifest = os.environ.get("AHOS_PRERECORDED_AUDIO_JSON", "").strip()
+    rows = local_audio_lines(lines, Path(audio_manifest)) if audio_manifest else tts_lines(lines)
     mix = build_mix(rows)
     cues = cue_document(rows)
     scene = render_scene(blends)
@@ -372,8 +408,12 @@ def main() -> int:
         "streams": {"video": {k: streams["video"].get(k) for k in ("width", "height", "codec_name")},
                     "audio": {k: streams["audio"].get(k) for k in ("codec_name", "sample_rate", "channels")}},
         "characters": {character_id: str(asset) for character_id, asset in blends.items()},
-        "tts": {speaker: {k: row[k] for k in ("voice", "text", "start")}
-                for speaker, row in rows.items()},
+        "audio_source": "prerecorded" if audio_manifest else "tts",
+        "audio_inputs": ({speaker: {k: row[k] for k in ("sha256", "start")}
+                          for speaker, row in rows.items()} if audio_manifest else {}),
+        "tts": ({} if audio_manifest else
+                {speaker: {k: row[k] for k in ("voice", "text", "start")}
+                 for speaker, row in rows.items()}),
         "cues": {speaker: len(values) for speaker, values in cues.items()},
         "scene": scene, "quality": quality_row,
         "mp4_local_path": str(video),
