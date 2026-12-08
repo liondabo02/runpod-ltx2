@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-06T18:27:04",
+  "at": "2026-12-08T22:46:45",
   "owner": "harun",
   "departments": 17,
   "minds": {
@@ -9,7 +9,34 @@
       "completed": 0,
       "blocked": 0,
       "pending": 0
-    }
+    },
+    "roster": {
+      "rostered": 81,
+      "initialized": 81
+    },
+    "cycled_workers": [
+      "ai-platform-manager",
+      "ai-platform-tool-curator",
+      "ai-platform-gateway-engineer",
+      "ai-platform-evaluator",
+      "creative-manager",
+      "creative-story-lead",
+      "creative-story-specialist",
+      "creative-art-lead",
+      "creative-art-specialist",
+      "creative-animation-lead",
+      "creative-animation-specialist",
+      "creative-audio-lead",
+      "creative-audio-specialist",
+      "creative-localization-lead",
+      "creative-localization-specialist",
+      "creative-growth-lead",
+      "creative-growth-specialist",
+      "creative-quality-lead",
+      "creative-quality-specialist",
+      "mgr-data-01"
+    ],
+    "memory_errors": []
   },
   "commune": {
     "pairs": 34,
@@ -46,14 +73,14 @@
     "voters": 1
   },
   "development": {
-    "workers": 20,
+    "workers": 82,
     "total_events": 20,
-    "avg_events": 1.0,
+    "avg_events": 0.2,
     "with_plan_score": 0
   },
   "departments_improved": {
     "departments": 17,
     "items": 34
   },
-  "report": "runtime/reports/2026-11-06.md"
+  "report": "runtime/reports/2026-12-08.md"
 }
