@@ -3,7 +3,10 @@
 The product is an animation studio, not a single cartoon or a fixed cast.
 A brief starts a series episode, film, documentary, or short. These formats
 share character continuity, localization, rendering, editing and release
-checks; their storytelling, duration, delivery and review rules differ.
+checks; their storytelling, delivery and review rules differ. Duration is an
+input to the project, not a quality target: a one-minute piece and a one-hour
+production both use the same scene-based workflow. Long runs must resume at
+scene boundaries and verify the assembled runtime.
 
 Use [the existing studio roadmap](../AHOS_CARTOON_STUDIO_ROADMAP.md) for
 milestone status and acceptance. Do not mark the roadmap complete on the
@@ -14,29 +17,39 @@ whose QA result is incomplete.
 | --- | --- | --- |
 | Brief and format | Existing story, shot and acting contracts | A structured brief, not the default two-line fixture, drives the output. Different formats apply documented review rules. Documentary claims, footage, and rights are independently reviewed. |
 | Series and character identity | Series bible, character memory, rig factory, asset registry | Lock a versioned character ID, reference design, model, rig and voice identity; keep them stable across independently produced episodes. New characters are allowed without editing production code. |
-| Scene, sound and edit | Timeline, Blender, FFmpeg and run evidence | Produce a new 60–90 s narrated story in one repeatable run, with visible acting, real cuts, and a shared timeline. The current two-asset scene renderer is an adapter, not an architecture limit. |
+| Scene, sound and edit | Existing 2D design assets, rigging, timeline, FFmpeg and run evidence | Produce an original acted sequence in the approved 2D style, with readable staging, a clear emotional beat, clean cuts and synced audio. No fixed runtime. |
 | Dubbing and subtitles | Audio and localization memory, language policies | The same picture has independently verified Turkish and German audio/subtitles with consistent speaker identity and timing; then validate Arabic, French, Spanish and Kurmanji separately. A configured language code alone is not delivery. |
 | Release and operations | Existing quality gate, checkpoint and evidence | Audited, cost-controlled runs with one writer per checkout, separate publish approval, verified outputs, and independent negative tests. The release gate must reject missing, truncated, or visibly out-of-sync audio. |
 
+## Art direction: 2D first
+
+Prioritize original character designs and drawn backgrounds. Study classic animation
+for readable silhouettes, expressive poses, strong staging, contrasting layouts
+and comic timing, not for copying characters, shots or assets. Mix controlled
+2D rigs with hand-drawn expressions, key poses, holds and effects where they
+improve performance. Treat 3D as an optional support for layout or reusable
+props only when it materially improves the result. Do not incur new costs for
+a renderer or provider without approval.
+
 ## Ordered production milestones
 
-1. **Repeatable scene baseline.** Rebuild two technical fixtures from source and
-   render them in a clean run. Record picture and AAC stream timing independently;
-   prerecorded audio proves offline transport, not synthesis or translated dialogue.
-2. **First real pilot.** Supply an original brief and scripted dialogue. Make
-   the existing audio adapter accept repeated speakers as separate line IDs
-   rather than collapsing them into a single entry per character. Get a 60–90
-   second scene through visual, dialogue, sound, and release review.
-3. **Series continuity and dubbing.** Reuse the same versioned character
-   assets in a second independently produced story; make a German dub of the
-   first. Verify both exports before expanding the language and format matrix.
-4. **Full-length and format expansion.** Only after that, validate the
-   eight-minute episode, short, film, and documentary paths with format-specific
-   acceptance, then prove multiple episodes in sequence.
+1. **Approve a 2D style and performance reference.** Prove original silhouettes,
+   expressions, character scale, purposeful staging and an attractive background.
+   Test two or more shots with a clear action and reaction. Frame count alone
+   is not acceptance, and the sample does not set the runtime for other work.
+2. **Build the first complete story at its requested duration.** The brief and
+   scripted dialogue drive scene generation. Store repeated speakers as separate
+   line IDs. Keep artistable scenes independently renderable and resumable.
+3. **Prove continuity and dubbing.** Reuse the same versioned character assets in
+   a second independently produced story; verify a German dub of the first.
+   Then expand the languages and format-specific delivery checks.
+4. **Prove longer productions without a new pipeline.** Assemble independently
+   tested scenes, check continuity, dubbing, and final duration against the brief.
+   Do not treat any particular episode length as the definition of a finished studio.
 
 Do not weaken release thresholds to turn a technical preview into a PASS.
 
-## Reproduce the offline technical baseline
+## Archived diagnostic: offline 3D fixture (not the target look)
 
 Use Blender 4.5.16 LTS, FFmpeg/FFprobe and Python with Pillow. Place all outputs
 in a fresh run directory. Rebuild the fixture rigs with the existing
