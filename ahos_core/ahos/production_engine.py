@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -298,7 +299,7 @@ def probe_media(video: Path) -> dict:
     try:
         proc = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries",
-             "format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels",
+             "format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,duration,start_time",
              "-of", "json", str(video)], capture_output=True, text=True, timeout=60)
         payload = json.loads(proc.stdout) if proc.returncode == 0 else {}
     except (OSError, subprocess.TimeoutExpired, ValueError):
@@ -313,9 +314,22 @@ def probe_media(video: Path) -> dict:
         return {"ok": False, "reason": "FFPROBE_CONTRACT_INVALID", "raw": payload}
     if duration <= 0 or width <= 0 or height <= 0 or channels <= 0:
         return {"ok": False, "reason": "FFPROBE_MEDIA_INVALID", "raw": payload}
+    def seconds(stream: dict, key: str) -> float | None:
+        try:
+            value = float(stream[key])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return value if math.isfinite(value) else None
+
     return {"ok": True, "duration_s": duration, "bytes": int(payload["format"].get("size") or 0),
-            "video": {key: video_stream.get(key) for key in ("codec_name", "width", "height", "r_frame_rate")},
-            "audio": {key: audio_stream.get(key) for key in ("codec_name", "sample_rate", "channels")}}
+            "video": {**{key: video_stream.get(key) for key in
+                         ("codec_name", "width", "height", "r_frame_rate")},
+                      "duration_s": seconds(video_stream, "duration"),
+                      "start_s": seconds(video_stream, "start_time")},
+            "audio": {**{key: audio_stream.get(key) for key in
+                         ("codec_name", "sample_rate", "channels")},
+                      "duration_s": seconds(audio_stream, "duration"),
+                      "start_s": seconds(audio_stream, "start_time")}}
 
 
 def default_plan(episode: str, characters: list[str]) -> ActingPlan:
@@ -602,15 +616,20 @@ def run_pipeline(episode: str, characters: list[str], *, quality: str = "preview
     shot_conformance = compare_render_to_shotlist(shots, render_manifest)
     from .timeline_contract import compare_render_timing
 
-    try:
-        render_evidence = json.loads((scene_dir / "EVIDENCE.json").read_text(encoding="utf-8"))
-        video_seconds = float(render_evidence["duration_s"])
-        audio_seconds = float(render_evidence["quality"]["audio"]["duration_s"])
-    except (OSError, ValueError, KeyError, TypeError):
-        video_seconds, audio_seconds = None, None
-    timing_conformance = compare_render_timing(timeline, render_manifest,
-                                               video_seconds=video_seconds,
-                                               audio_seconds=audio_seconds)
+    # Probe the streams in the exported MP4, not the pre-encode WAV or the
+    # container's overall duration. Either can conceal truncated/delayed AAC.
+    timing_conformance = compare_render_timing(
+        timeline, render_manifest,
+        video_seconds=media["video"]["duration_s"],
+        audio_seconds=media["audio"]["duration_s"],
+    )
+    if timing_conformance["status"] == "PASS":
+        starts = (media["video"]["start_s"], media["audio"]["start_s"])
+        if any(value is None for value in starts):
+            timing_conformance = {"status": "UNVERIFIED", "reason": "MUXED_STREAM_START_MISSING"}
+        elif max(abs(value) for value in starts) > 1 / timeline["fps"]:
+            timing_conformance = {"status": "FAIL", "reason": "MUXED_STREAM_START_DRIFT",
+                                  "video_start_s": starts[0], "audio_start_s": starts[1]}
     qa_status = qa.get("status", "UNVERIFIED")
     lip_states = {cid: row.get("lipsync", {}).get("status", "UNVERIFIED")
                   for cid, row in qa.get("characters", {}).items()}

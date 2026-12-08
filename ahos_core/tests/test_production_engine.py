@@ -258,3 +258,87 @@ def test_run_id_rejects_path_traversal_and_unsafe_names(tmp_path):
     assert not (tmp_path.parent / "escape").exists()
     valid = PE.RunStore("pilot-20261206_205132", root=tmp_path)
     assert valid.root.parent == tmp_path.resolve()
+
+
+@pytest.mark.parametrize(("audio_duration", "expected"), [
+    (1.0, "PASS"), (0.25, "AUDIO_TIMELINE_DRIFT"),
+])
+def test_export_timing_uses_real_muxed_audio_not_container(tmp_path, audio_duration, expected):
+    import shutil
+    import subprocess
+    from ahos.timeline_contract import compare_render_timing
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("ffmpeg and ffprobe are required for an actual MP4")
+    video = tmp_path / "export.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:r=24:d=1",
+        "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate=24000:duration={audio_duration}",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(video),
+    ], check=True, capture_output=True)
+    media = PE.probe_media(video)
+    assert media["ok"] and media["duration_s"] == pytest.approx(1.0)
+    assert media["audio"]["duration_s"] == pytest.approx(audio_duration, abs=1 / 24)
+    assert media["audio"]["start_s"] == pytest.approx(0.0, abs=1 / 24)
+    shot = {"kind": "establishing", "subject": "fixture"}
+    timeline = {"fps": 24, "total_frames": 24, "shots": [
+        dict(shot, start_frame=0, end_frame_exclusive=24),
+    ]}
+    manifest = {"shots": [dict(shot, start=1, end=24)]}
+    result = compare_render_timing(
+        timeline, manifest, video_seconds=media["video"]["duration_s"],
+        audio_seconds=media["audio"]["duration_s"],
+    )
+    assert result.get("reason", result["status"]) == expected
+
+
+def test_release_fails_when_aac_is_truncated_despite_good_mix(monkeypatch, tmp_path):
+    import shutil
+    import subprocess
+    import wave
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("ffmpeg and ffprobe are required for an actual MP4")
+    monkeypatch.setenv("AHOS_CHARACTER_BLENDS", "hero=hero.blend,friend=friend.blend")
+    monkeypatch.setattr(PE, "_rig_preflight", lambda *args: {"status": "READY", "rigs": {}})
+    real_run = subprocess.run
+
+    def fake_render_and_lipsync(command, **kwargs):
+        if str(command[1]).endswith("pipeline_p4.py"):
+            scene = Path(command[2])
+            timeline = json.loads((scene.parent / "timeline.json").read_text(encoding="utf-8"))
+            seconds = timeline["total_seconds"]
+            render = scene / "render"
+            render.mkdir()
+            manifest = {"shots": [
+                {"subject": shot["subject"], "kind": shot["kind"],
+                 "start": shot["start_frame"] + 1, "end": shot["end_frame_exclusive"]}
+                for shot in timeline["shots"]
+            ]}
+            (render / "scene-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (scene / "cues.json").write_text("{}", encoding="utf-8")
+            with wave.open(str(scene / "mix.wav"), "wb") as mix:
+                mix.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                mix.writeframes(b"\x00\x00" * round(seconds * 24000))
+            (scene / "EVIDENCE.json").write_text(json.dumps({
+                "duration_s": seconds, "quality": {"audio": {"duration_s": seconds}},
+            }), encoding="utf-8")
+            return real_run([
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=s=64x64:r=24:d={seconds}",
+                "-f", "lavfi", "-i", "sine=sample_rate=24000:duration=1",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                str(scene / "scene-p4.mp4"),
+            ], capture_output=True, text=True, check=True)
+        if command[0] == "ffprobe":
+            return real_run(command, **kwargs)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({
+            "status": "PASS", "characters": {
+                cid: {"lipsync": {"status": "PASS"}} for cid in ("hero", "friend")
+            },
+        }), stderr="")
+
+    monkeypatch.setattr(PE.subprocess, "run", fake_render_and_lipsync)
+    out = PE.run_pipeline("timing-negative", ["hero", "friend"], render=True, root=tmp_path)
+    assert out["status"] == "PARTIAL"
+    assert out["stages"]["qa"]["shot_conformance"]["status"] == "PASS"
+    assert out["stages"]["qa"]["timing_conformance"]["reason"] == "AUDIO_TIMELINE_DRIFT"
