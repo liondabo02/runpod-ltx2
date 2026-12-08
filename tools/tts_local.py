@@ -19,24 +19,26 @@ def enabled(env=None):
     return (env or os.environ).get("AHOS_TTS", "edge").lower() == "piper"
 
 
-def resolve(code, lang_info):
+def resolve(code, lang_info, *, local_only=False):
     """-> {"engine": "piper"|"edge-tts", "model": yol|None, "licence_key": ..., "note": str}"""
-    edge = {"engine": "edge-tts", "model": None, "licence_key": "edge_tts", "note": ""}
+    fallback = {"engine": "blocked" if local_only else "edge-tts", "model": None,
+                "licence_key": None if local_only else "edge_tts", "note": ""}
+    suffix = "; bulut sesi çağrılmadı" if local_only else "; edge-tts kullanıldı"
     if not enabled():
-        return edge
+        return fallback
     cfg = (lang_info or {}).get("piper")
     if not cfg:
-        edge["note"] = "dil '%s' için yerel Piper sesi tanımlı değil; edge-tts kullanıldı" % code
-        return edge
+        fallback["note"] = "dil '%s' için yerel Piper sesi tanımlı değil" % code + suffix
+        return fallback
     key = cfg.get("licence_key") or voice_licence.PIPER_MODEL_KEYS.get(cfg.get("model", ""), "piper_" + str(cfg.get("model")))
     ok, msg = voice_licence.check(key)
     if not ok:
-        edge["note"] = "Piper sesi kullanılamadı: " + msg + "; edge-tts kullanıldı"
-        return edge
+        fallback["note"] = "Piper sesi kullanılamadı: " + msg + suffix
+        return fallback
     base = os.path.join(model_dir(), cfg["model"])
     if not (os.path.isfile(base + ".onnx") and os.path.isfile(base + ".onnx.json")):
-        edge["note"] = "Piper model dosyası yok (%s); edge-tts kullanıldı" % (cfg["model"] + ".onnx[.json]")
-        return edge
+        fallback["note"] = "Piper model dosyası yok (%s)" % (cfg["model"] + ".onnx[.json]") + suffix
+        return fallback
     return {"engine": "piper", "model": base + ".onnx", "licence_key": key, "note": msg}
 
 
@@ -47,5 +49,6 @@ def engine_info(res):
     r = voice_licence.REGISTRY.get(res["licence_key"], {})
     com = r.get("commercial", "unverified")
     return {"engine": "piper:" + os.path.basename(res["model"]).replace(".onnx", ""),
-            "licence_status": "card_cc0_verified" if com == "yes" else "review_required",
+            "licence_status": ("card_cc0_verified" if com == "yes" else
+                               "noncommercial_only" if com == "no" else "review_required"),
             "licence_note": (r.get("voice_data", "?") + " | " + r.get("source", "")) + (" | " + res["note"] if res["note"] else "")}

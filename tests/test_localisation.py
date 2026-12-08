@@ -69,3 +69,20 @@ class TKmr(unittest.TestCase):
                                 tts=lambda *a, **k: called.append(1))
         self.assertEqual(called, [])
         self.assertIn(rep["status"], ("TEXT_ONLY", "NEEDS_REVISION"))
+
+
+def test_local_dub_missing_model_stays_text_only(tmp_path, monkeypatch):
+    (tmp_path / "beat_sheet.json").write_text(json.dumps({"beats": [
+        {"t_start": 0, "t_end": 6, "dialogue": "a: Merhaba", "characters": ["a"]},
+    ]}))
+    monkeypatch.setenv("AHOS_TTS", "piper")
+    monkeypatch.setenv("AHOS_PIPER_DIR", str(tmp_path))
+    def unexpected(*args, **kwargs):
+        raise AssertionError("dub must not call the voice provider")
+    result = lw.build_lang_dir(str(tmp_path), {"characters": [{"id": "a", "name": "A"}]},
+                               "de", {"name": "Deutsch", "piper": {"model": "de_DE-thorsten-medium"}},
+                               llm=lambda *args, **kwargs: {"lines": [{"i": 0, "text": "Hallo"}]},
+                               tts=unexpected, shorten_rounds=0)
+    assert result["status"] == "TEXT_ONLY" and result["tts_engine"] == "piper:blocked"
+    manifest = json.loads((tmp_path / "lang/de/voice_manifest.json").read_text())
+    assert manifest["items"] == [] and manifest["status"] == "NEEDS_REVISION"

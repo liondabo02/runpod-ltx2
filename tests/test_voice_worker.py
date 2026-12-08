@@ -99,3 +99,41 @@ class TGuard(unittest.TestCase):
         self.assertNotEqual(m["status"], "PASSED"); self.assertEqual(m["lines"], 0)
         self.assertTrue(any("SESSİZ" in p for p in m["problems"]))
         self.assertEqual(m["lang"], "tr")
+
+
+def test_explicit_local_voice_uses_requested_language_and_real_engine_label(tmp_path, monkeypatch):
+    import tts_local
+    d = tmp_path
+    (d / "beat_sheet.json").write_text(json.dumps(sheet(["pelin: Guten Morgen."])))
+    monkeypatch.setenv("AHOS_TTS", "piper")
+    monkeypatch.setenv("AHOS_PIPER_DIR", str(d))
+    model = d / "de_DE-thorsten-medium.onnx"
+    model.touch()
+    (d / (model.name + ".json")).touch()
+    selected = []
+
+    def fixture(text, voice, rate, pitch, out, *, model):
+        selected.append(model)
+        fake_tts(text, voice, rate, pitch, out)
+
+    monkeypatch.setattr(vw, "tts_piper", fixture)
+    manifest = vw.run(str(d), BIBLE, visemes=fake_vis, lang="de")
+    assert manifest["status"] == "PASSED"
+    assert selected == [str(model)]
+    assert manifest["tts_engine"] == manifest["items"][0]["voice"] == "piper:de_DE-thorsten-medium"
+    assert tts_local.resolve("de", {}, local_only=True)["engine"] == "blocked"
+
+
+def test_missing_local_voice_never_switches_to_cloud(tmp_path, monkeypatch):
+    monkeypatch.setenv("AHOS_TTS", "piper")
+    monkeypatch.setenv("AHOS_PIPER_DIR", str(tmp_path))
+    (tmp_path / "beat_sheet.json").write_text(json.dumps(sheet(["pelin: Guten Morgen."])))
+    def forbidden(*args, **kwargs):
+        raise AssertionError("synthesis should not run")
+    monkeypatch.setattr(vw, "tts_real_edge", forbidden)
+    monkeypatch.setattr(vw, "tts_piper", forbidden)
+    manifest = vw.run(str(tmp_path), BIBLE, visemes=fake_vis, lang="de")
+    assert manifest["status"] == "NEEDS_REVISION"
+    assert manifest["lines"] == 0
+    assert manifest["tts_engine"] == "piper:blocked"
+    assert "bulut sesi çağrılmadı" in manifest["problems"][0]

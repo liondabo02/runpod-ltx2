@@ -125,7 +125,21 @@ def build_lang_dir(episode_dir, bible, code, lang_info, llm=None, tts=vw.tts_rea
         json.dump(rep, open(os.path.join(ldir, "localisation_report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         return rep
     import tts_local
-    loc = tts_local.resolve(code, lang_info) if lang_info.get("tts") != "mms" else {"engine": "mms", "note": ""}
+    loc = (tts_local.resolve(code, lang_info, local_only=tts_local.enabled())
+           if lang_info.get("tts") != "mms" else {"engine": "mms", "note": ""})
+    if loc["engine"] == "blocked":
+        missing = [i for i in range(len(lines)) if i not in tr]
+        rep = {"lang": code, "status": "TEXT_ONLY" if not missing else "NEEDS_REVISION",
+               "lines": 0, "untranslated": missing, "dir": ldir,
+               "voice_problems": [loc["note"]], "licence_status": "blocked",
+               "tts_engine": "piper:blocked", "tts_note": loc["note"]}
+        # Do not let an old language run be mistaken for this failed attempt.
+        with open(os.path.join(ldir, "voice_manifest.json"), "w", encoding="utf-8") as handle:
+            json.dump({"lang": code, "status": "NEEDS_REVISION", "items": [],
+                       "problems": rep["voice_problems"], "tts_engine": "piper:blocked"}, handle, ensure_ascii=False)
+        with open(os.path.join(ldir, "localisation_report.json"), "w", encoding="utf-8") as handle:
+            json.dump(rep, handle, ensure_ascii=False, indent=2)
+        return rep
     if loc["engine"] == "piper":                         # yerel, lisansı denetlenmiş ses (dil başına model)
         tts = lambda text, voice, rate, pitch, out_wav, _m=loc["model"]: vw.tts_piper(text, voice, rate, pitch, out_wav, model=_m)  # noqa: E731
     man = vw.run(ldir, bible, tts=tts, visemes=visemes, lang=code, engine=tts_local.engine_info(loc) if loc["engine"] == "piper" else None)

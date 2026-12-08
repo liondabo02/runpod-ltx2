@@ -264,6 +264,28 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
     adir = os.path.join(episode_dir, "audio"); vdir = os.path.join(episode_dir, "visemes")
     os.makedirs(adir, exist_ok=True); os.makedirs(vdir, exist_ok=True)
     items, problems = [], []
+    if tts is tts_real and os.environ.get("AHOS_TTS", "edge").lower() == "piper":
+        # Explicit local runs stay local. Select the model for the requested
+        # language, not the historical Turkish default for every language.
+        import tts_local
+        info = load_languages().get(lang, {})
+        if lang == "tr" and "piper" not in info:
+            name = os.environ.get("AHOS_PIPER_MODEL", "tr_TR-dfki-medium")
+            info = dict(info, piper={"model": name})
+        local = tts_local.resolve(lang, info, local_only=True)
+        if local["engine"] != "piper":
+            problems.append(local["note"])
+            engine = {"engine": "piper:blocked", "licence_status": "blocked",
+                      "licence_note": local["note"]}
+
+            def tts(*args):
+                raise RuntimeError("Yerel ses hazır değil; bulut sesi çağrılmadı")
+        else:
+            engine = tts_local.engine_info(local)
+
+            def tts(text, voice, rate, pitch, out_wav):
+                return tts_piper(text, voice, rate, pitch, out_wav, model=local["model"])
+
     if identity_enabled() and tts is tts_real:            # ses kimliği motoru: önce bütün replikler tek seferde
         plan = []
         for bi, b in enumerate(sheet["beats"]):
@@ -311,7 +333,8 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
             except Exception as e:
                 problems.append(f"beat[{bi}] {cid}: {type(e).__name__}: {str(e)[:120]}"); continue
             used += dur
-            items.append({"beat": bi, "char": cid, "text": text, "voice": voice, "wav": os.path.relpath(wav, episode_dir),
+            actual_voice = engine["engine"] if engine and engine["engine"].startswith("piper:") else voice
+            items.append({"beat": bi, "char": cid, "text": text, "voice": actual_voice, "wav": os.path.relpath(wav, episode_dir),
                           "sha256": sha(wav), "duration_s": round(dur, 2), "mouth_cues": len(cues),
                           "visemes": os.path.relpath(vj, episode_dir) if os.path.exists(vj) else None})
             if len(cues) == 0:
@@ -339,12 +362,17 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument("--episode-dir", required=True); p.add_argument("--series", required=True)
+    p.add_argument("--lang", default=None, help="Hazır diyalogun dili; verilmezse bölüm/dizi dili")
     a = p.parse_args()
     bible = json.load(open(a.series, encoding="utf-8"))
-    m = run(a.episode_dir, bible)
+    with open(os.path.join(a.episode_dir, "beat_sheet.json"), encoding="utf-8") as handle:
+        sheet = json.load(handle)
+    lang = a.lang or sheet.get("language") or bible.get("language_default") or "tr"
+    m = run(a.episode_dir, bible, lang=lang)
     print(f"Ses/dudak senkronu: {m['status']} | satır: {m['lines']} | sorun: {len(m['problems'])}")
     for x in m["problems"][:10]: print(" -", x)
+    return 0 if m["status"] == "PASSED" else 2
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
