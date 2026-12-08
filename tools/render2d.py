@@ -364,7 +364,15 @@ def _draw_objects(cv, cam, beat, items, designs, lt, owner="__free__", emit=None
     """Nesneleri çizer. owner='__free__': serbest nesneler (yerde, uçuşta); owner=cid: o karakterin elindekiler (karakterden HEMEN sonra, parmaklar önde)."""
     by = {i[0]: i for i in items}
     for ob, x, y, st, own, hand in _objects_now(beat, items, lt, items_at):
-        late = st["state"] == "transfer"                        # el değiştirirken nesne iki karakterin de ÖNÜNDE (alıcı karakter vericiyi örtüp nesneyi gizlemesin)
+        # Keep the object in the same foreground layer through the staged
+        # anticipation and receipt, not only while between the two hands.
+        # The prior cut to body-depth hid the object at the contact edges.
+        late = st["state"] == "transfer" or (
+            st["state"] == "held" and any(
+                e["type"] == "handoff"
+                and ((own == e["by"] and e["t_start"] - action_staging.HOLD_LEAD <= lt <= e["t_start"])
+                     or (own == e["to"] and e["t"] <= lt <= e["t"] + action_staging.HOLD_TAIL))
+                for e in object_state.events(ob.get("track") or [])))
         slot = "__late__" if late else ("__free__" if own is None else own)
         if slot != owner:
             continue

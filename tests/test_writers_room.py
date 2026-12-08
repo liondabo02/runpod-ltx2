@@ -94,6 +94,24 @@ class T(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "token sınırında kesildi"):
                 wr.llm_json("system", "prompt", need=["beats"], tries=1)
 
+    def test_draft_survives_critic_interruption(self):
+        class Interrupted(BaseException):
+            pass
+        def critic(*_):
+            raise Interrupted()
+        wr.llm_call = Fake()
+        with tempfile.TemporaryDirectory() as d, patch.object(wr, "critique", critic):
+            with self.assertRaises(Interrupted):
+                wr.run(BIBLE, "fikir", 480, d)
+            with open(os.path.join(d, "beat_sheet.json"), encoding="utf-8") as f:
+                sheet = json.load(f)
+            with open(os.path.join(d, "writers_room_report.json"), encoding="utf-8") as f:
+                report = json.load(f)
+        self.assertEqual(sheet["status"], "DRAFT_FOR_OWNER_APPROVAL")
+        self.assertEqual(report["history"][0]["critic"], "PENDING")
+        self.assertEqual(report["final_validator_errors"], [])
+        self.assertIsNone(report["final_score"])
+
     def test_pipeline(self):
         wr.llm_call = Fake()
         with tempfile.TemporaryDirectory() as d:

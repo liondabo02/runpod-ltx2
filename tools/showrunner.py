@@ -294,6 +294,21 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
                 _n = len(hist[-1]["validator_errors"])
                 (act.done if not _n else act.failed)("senaryo taslağı: %d sahne vuruşu, %d kural hatası" % (len(sheet.get("beats", [])), _n))
         sheet = dict(sheet, requested_seconds=seconds)
+        if (not beats_sheet and not script_text and not hist[-1]["validator_errors"]
+                and os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1"):
+            import action_staging
+            try:
+                annotated = action_staging.bind_handoffs(
+                    sheet, sdir, {c["id"]: c for c in bible["characters"]}, wr.extract_handoff)
+                if annotated != sheet:
+                    sheet = annotated
+                    led.add("action_staging", "DONE_DRAFT", "Nesne devirleri yapım verisine bağlandı")
+                    report["steps"].append({"worker": "action_staging", "status": "DONE_DRAFT"})
+            except RuntimeError as e:
+                # The renderer still checks the untouched script and reports
+                # any action without real choreography. Never add a waiver.
+                led.add("action_staging", "BLOCKED", str(e)[:250])
+                report["steps"].append({"worker": "action_staging", "status": "BLOCKED", "error": str(e)[:250]})
         write_json(os.path.join(out, "beat_sheet.json"), sheet)
         last = hist[-1]
         status = "DONE_DRAFT" if not last["validator_errors"] else "NEEDS_REVISION"

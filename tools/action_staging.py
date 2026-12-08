@@ -6,6 +6,8 @@
 2) DERİNLİK (draw_order): aksiyonlu planda temasa katılanlar seyircinin önünde, katılanlardan KISA olan uzun olanın önünde çizilir. Plan boyunca sabittir.
 4) TEMASSIZ ÖRTME (separate): temas olayı olmayan planda eşit/yakın boylu iki oyuncu uzun süre üst üste kalırsa işaretlerden biri en az kaydırmayla ayrılır.
 3) KAMERA (framing): temas penceresinde tek ve sabit bir 'aksiyon' kadrajı: katılanlar, eller, nesnenin yerleri ve hedef birlikte; tepki/yakın plan kesmesi yapılmaz."""
+import re
+
 import continuity
 import object_state
 import setpieces2d
@@ -336,3 +338,79 @@ def framing(beat, designs, lt, base_ppm):
     zoom = max(ZOOM_MIN, min(ZOOM_MAX, _fit(use[0], use[1], use[2], base_ppm)))
     s = base_ppm * zoom
     return {"cx": (use[0] + use[1]) / 2, "cy": (GROUND_PX - 360.0) / s, "zoom": zoom, "whole_cast": whole_cast}
+
+
+def bind_handoffs(sheet, series_dir, cast, request):
+    """Fill missing handoff tracks using the existing planner's object format.
+
+    request(payload) only extracts ordered holder IDs for the stated action.
+    No guess on ambiguity: unknown props/cast or impossible continuity leave
+    the existing action gate blocked. Explicit storyboard tracks are untouched.
+    """
+    import action_trace
+    from copy import deepcopy
+
+    cues, problems = action_trace.load_cues(series_dir)
+    result = deepcopy(sheet)
+    if problems:
+        return result
+    beats = result.get("beats", [])
+    previous = None
+    holders = {}
+    for i, beat in enumerate(beats):
+        scene = {"scene_id": beat.get("scene_id"), "loc": beat.get("location"),
+                 "transition": beat.get("transition")}
+        if continuity.transition_kind(previous, scene) in continuity.FREE:
+            holders.clear()
+        previous = scene
+        choreo = beat.get("choreo") or {}
+        objects = choreo.get("objects") or []
+        eligible = ("give" in action_trace.cue_hits(beat.get("action"), cues)
+                    and not objects and not (beat.get("action_waivers") or {}).get("give"))
+        if eligible:
+            ids = [c for c in (beat.get("characters") or []) if c in cast]
+            props = [p for p in props2d.extract(beat.get("action"), limit=20) if p not in {"leaves", "drops"}]
+            try:
+                duration = float(beat["t_end"]) - float(beat["t_start"])
+            except (KeyError, ValueError, TypeError):
+                continue
+            if len(ids) >= 2 and props and duration >= 2.0:
+                opts = {"action": beat["action"], "cast": {c: cast[c].get("name") or c for c in ids if c in cast},
+                        "props": props, "previous_holders": dict(holders)}
+                answer = request(opts)
+                if isinstance(answer, dict):
+                    prop, order = answer.get("prop"), answer.get("holders")
+                    # A returned object may explicitly be caught again before
+                    # the stated handoff. Require a verbatim action quotation
+                    # and the same prior/final holder; never infer a transfer
+                    # from a missing annotation alone.
+                    evidence = answer.get("reacquire_quote")
+                    if (isinstance(prop, str) and prop in holders and isinstance(order, list)
+                            and len(order) == 2 and holders[prop] == order[1]
+                            and isinstance(evidence, str) and len(evidence.strip()) >= 5
+                            and evidence.strip() in str(beat["action"])
+                            and re.search(r"\b(?:yakala\w*|geri al\w*|catch\w*|caught|retriev\w*)\b",
+                                          evidence.casefold())):
+                        order = [holders[prop], *order]
+                    if (prop in props and isinstance(order, list) and 2 <= len(order) <= 5
+                            and all(isinstance(c, str) and c in opts["cast"] for c in order)
+                            and all(a != b for a, b in zip(order, order[1:]))
+                            and (prop not in holders or order[0] == holders[prop])):
+                        # A one-second anticipation/contact interval is long
+                        # enough for the existing easing and handoff QA gates.
+                        k = duration / (len(order) + 1)
+                        track = [{"t": 0.0, "holder": order[0]}]
+                        for n, (a, b) in enumerate(zip(order, order[1:]), 1):
+                            start = n * k
+                            track += [{"t": round(start, 3), "holder": a},
+                                      {"t": round(start + min(1.0, 0.8 * k), 3), "holder": b}]
+                        if not object_state.validate(track, ids):
+                            existing = beat.get("choreo") or {}
+                            existing["objects"] = [{"prop": prop, "track": track}]
+                            beat["choreo"] = existing
+                            objects = existing["objects"]
+        for ob in objects:
+            track = ob.get("track") or []
+            if track and isinstance(track[-1], dict) and isinstance(ob.get("prop"), str):
+                holders[ob["prop"]] = track[-1].get("holder")
+    return result

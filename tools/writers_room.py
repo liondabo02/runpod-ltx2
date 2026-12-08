@@ -521,6 +521,24 @@ def critique(beats, bible):
     return total, c
 
 
+def extract_handoff(payload):
+    """Storyboard annotations only; do not rewrite dialogue, cast or premise."""
+    ids = list(payload["cast"])
+    schema = _json_object({"prop": {"type": "string", "enum": ["", *payload["props"]]},
+                           "holders": {"type": "array", "items": {"type": "string", "enum": ids},
+                                       "maxItems": 5},
+                           "reacquire_quote": {"type": "string"}})
+    system = ("Türkçe sahne metnindeki açık nesne devrini bul. "
+              "holders: ilk tutan karakter, sonra her yeni tutan karakter sırayla. "
+              "Nesnenin önceki sahibi varsa önce onu dikkate al. Aynı kimlik art arda gelmez. "
+              "Bir karakter nesneyi açıkça yeniden yakalıyor veya geri alıyorsa bunu gösteren kısa parçayı "
+              "metinden aynen reacquire_quote alanına kopyala. Örnek: 'Ana onu yakalayarak tekrar Can'a uzatır' "
+              "için reacquire_quote 'onu yakalayarak'; yoksa boş dize. "
+              "Belirsizse boş prop ve boş liste ver; sahneye eylem uydurma. Yalnız JSON.")
+    return llm_json(system, json.dumps(payload, ensure_ascii=False), temperature=0.1,
+                    need=["prop", "holders"], tries=2, schema=schema, max_tokens=170)
+
+
 def save(out_dir, outline, beats, seconds, bible, history, errs, total):
     os.makedirs(out_dir, exist_ok=True)
     sheet = {"schema": "ahos.beat_sheet.v1", "status": "DRAFT_FOR_OWNER_APPROVAL",
@@ -555,6 +573,12 @@ def run(bible, idea, seconds, out_dir, rounds=2):
         errs, fwarn = formula_check(errs, beats, bible, seconds)
         quality, qfind = quality_check(beats, bible)
         qfind = qfind + acting_check(beats, bible)[1]
+        # CPU inference for the critic can be interrupted. Keep the actual
+        # validator result and draft, without claiming a score or approval.
+        if r == 0 and not os.path.isfile(os.path.join(out_dir, "beat_sheet.json")):
+            pending = [{"round": r, "validator_errors": errs, "critic": "PENDING",
+                        "proofreading": "PENDING", "formula_warnings": fwarn}]
+            save(out_dir, outline, beats, seconds, bible, pending, errs, None)
         say(f"Tur {r}: doğrulayıcı hata {len(errs)}, kalite rubriği {quality['verdict']}; eleştirmen puanlıyor...")
         try:
             total, crit = critique(beats, bible)

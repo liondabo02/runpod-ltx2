@@ -1,4 +1,5 @@
 import json, os, sys, tempfile, unittest
+from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import showrunner as sr, writers_room as wr
 from test_writers_room import Fake
@@ -47,6 +48,26 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             r = sr.run('x', None, 480, d)
             self.assertIn('BLOCKED', [s['status'] for s in r['steps']])
+
+    def test_structured_topic_writer_passes_handoff_to_production(self):
+        import action_staging
+        from test_writers_room import good_beats
+        fake_sheet = {"beats": good_beats(0, 30)}
+        staged = dict(fake_sheet, beats=[dict(b, staged_test=True) for b in fake_sheet["beats"]])
+        wr.llm_call = Mgr()
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"AHOS_WRITER_STRUCTURED_JSON": "1"}), \
+                patch.object(sr, "director_make_bible", return_value=BIBLE_RAW), \
+                patch.object(wr, "run", return_value=(fake_sheet, [{"score": 0, "validator_errors": []}])), \
+                patch.object(action_staging, "bind_handoffs", return_value=staged) as bind:
+            from pathlib import Path
+            def voice(out, bible):
+                sheet = json.loads(Path(out, "beat_sheet.json").read_text())
+                self.assertTrue(sheet["beats"][0]["staged_test"])
+                return {"status": "PASSED", "lines": 2, "problems": []}
+            sr.vw.run = voice
+            report = sr.run("yeni fikir", None, 30, d, render_seconds=0)
+            bind.assert_called_once()
+            self.assertTrue(any(x["worker"] == "action_staging" for x in report["steps"]))
 
     def test_bad_bible_fails_closed(self):
         bad = dict(BIBLE_RAW); bad["characters"] = []
