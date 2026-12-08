@@ -258,6 +258,26 @@ def _read_any(path):
         return None, None
 
 
+def describe_voice_sources(items, engine):
+    """Report source reuse, not a listening-based naturalness verdict.
+
+    A single Piper model (no speaker selection in this worker) is the same
+    voice source for each character, even when rate and pitch are different.
+    """
+    sources = {}
+    for item in items:
+        cid, source = item.get("char"), item.get("voice")
+        if cid and source:
+            sources.setdefault(source, set()).add(cid)
+    local_piper = engine.startswith("piper:") and engine != "piper:blocked"
+    shared = [{"source": s, "characters": sorted(cs)} for s, cs in sorted(sources.items())
+              if local_piper and len(cs) > 1]
+    return {"sources": [{"source": s, "characters": sorted(cs)} for s, cs in sorted(sources.items())],
+            "shared_piper_sources": shared,
+            "character_timbre": "SHARED_PIPER_SOURCE" if shared else "NOT_EVALUATED",
+            "naturalness": "NOT_EVALUATED"}
+
+
 def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang="tr", engine=None):
     sheet = json.load(open(os.path.join(episode_dir, "beat_sheet.json"), encoding="utf-8"))
     chars = {c["id"]: c for c in bible["characters"]}
@@ -347,6 +367,7 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
     man = {"stage": "voice+lipsync", "status": status, "cost_eur": 0, "tts_engine": eng["engine"], "licence_status": eng["licence_status"],
            "licence_note": eng["licence_note"],
            "lang": lang, "lines": len(items), "problems": problems, "items": items,
+           "voice_sources": describe_voice_sources(items, eng["engine"]),
            "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
     with open(os.path.join(episode_dir, "voice_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(man, f, ensure_ascii=False, indent=2)
