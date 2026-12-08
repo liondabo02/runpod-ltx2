@@ -86,3 +86,29 @@ def test_local_dub_missing_model_stays_text_only(tmp_path, monkeypatch):
     assert result["status"] == "TEXT_ONLY" and result["tts_engine"] == "piper:blocked"
     manifest = json.loads((tmp_path / "lang/de/voice_manifest.json").read_text())
     assert manifest["items"] == [] and manifest["status"] == "NEEDS_REVISION"
+
+
+def test_wrong_ids_are_not_assigned_by_position():
+    items = [{"char": "a", "text": "merhaba", "max_chars": 40},
+             {"char": "b", "text": "güle güle", "max_chars": 40}]
+    assert lw._ask(lambda *a, **k: {"lines": [{"i": 7, "text": "Tschüss"},
+                                              {"i": 6, "text": "Hallo"}]}, "Deutsch", items) == {}
+    assert lw._ask(lambda *a, **k: {"lines": [{"i": 0, "text": "Tschüss"},
+                                              {"i": 0, "text": "Hallo"},
+                                              {"i": 1, "text": "Tschüss"}]}, "Deutsch", items) == {1: "Tschüss"}
+
+
+def test_missing_or_untranslated_line_never_synthesizes_source_in_target_voice(tmp_path):
+    (tmp_path / "beat_sheet.json").write_text(json.dumps({"beats": [
+        {"t_start": 0, "t_end": 7, "dialogue": "a: Buraya gel! | b: Hemen geldim.", "characters": ["a", "b"]},
+    ]}))
+    calls = []
+    def source_echo(_system, user, **kwargs):
+        rows = json.loads(user.split("\n", 2)[2])
+        return {"lines": [{"i": row["i"], "text": row["text"]} for row in rows]}
+    report = lw.build_lang_dir(str(tmp_path), {"characters": [{"id": "a"}, {"id": "b"}]},
+                               "de", {"name": "Deutsch"}, llm=source_echo,
+                               tts=lambda *a, **k: calls.append(a), shorten_rounds=0)
+    assert report["status"] == "NEEDS_REVISION" and report["untranslated"] == [0, 1]
+    stale_barrier = json.loads((tmp_path / "lang/de/voice_manifest.json").read_text())
+    assert calls == [] and stale_barrier["items"] == []

@@ -16,7 +16,9 @@ import voice_worker as vw  # noqa: E402
 
 SYS = ("Sen profesyonel bir çizgi film DUBLAJ çevirmenisin. Çocuk dizisi diyaloglarını hedef dile çevir. Kurallar: "
        "doğal, konuşma dilinde, çocuğa uygun; her satır ORİJİNALİNDEN UZUN OLMASIN (ağız süresine sığmalı); "
-       "karakter kimliklerini (char) AYNEN koru; özel adları (karakter adları) çevirme; kelimesi kelimesine değil, "
+       "karakter kimliklerini (char) AYNEN koru; özel adları çevirme. Bildirme cümlesini emre/çağrıya dönüştürme; "
+       "soruyu, olumluluk derecesini, belirsizliği ve kimin ne yaptığını koru. Yeni eylem, hareket veya adres ekleme. "
+       "Kelimesi kelimesine değil, "
        "o dilde bir çocuğun söyleyeceği gibi çevir. SADECE JSON döndür: "
        '{"lines":[{"i":0,"text":"..."}]}')
 
@@ -34,22 +36,40 @@ def _ask(llm, lang_name, items):
     """items: [{'char','text','max_chars'}]; yerel numara 0..n-1. Döner: {yerel_i: metin}"""
     user = "Hedef dil: %s\nSatırlar (i, konuşan, metin, en fazla karakter):\n" % lang_name + json.dumps(
         [dict(i=k, **it) for k, it in enumerate(items)], ensure_ascii=False)
-    got = {}
+    options = {}
+    if llm is wr.llm_json and os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1":
+        line = wr._json_object({"i": {"type": "integer", "minimum": 0, "maximum": len(items) - 1},
+                                "text": {"type": "string"}})
+        options = {"schema": wr._json_object({"lines": {"type": "array", "items": line,
+                                                       "minItems": len(items), "maxItems": len(items)}}),
+                   "max_tokens": max(220, 80 * len(items)), "tries": 2}
     try:
-        data = llm(SYS, user, temperature=0.4, need=["lines"])
+        data = llm(SYS, user, temperature=0.25, need=["lines"], **options)
     except Exception:
-        return got
-    arr = [x for x in data.get("lines", []) if isinstance(x, dict) and str(x.get("text", "")).strip()]
+        return {}
+    arr = data.get("lines") if isinstance(data, dict) else None
+    if not isinstance(arr, list):
+        return {}
+    got, taken, duplicates = {}, set(), set()
     for x in arr:
-        try:
-            k = int(x.get("i"))
-        except (TypeError, ValueError):
+        if not isinstance(x, dict):
             continue
-        if 0 <= k < len(items):
-            got[k] = str(x["text"]).strip()
-    if len(got) < len(items) and len(arr) == len(items):      # numaralar bozuk ama sıra tam: sıraya göre eşle
-        got = {k: str(x["text"]).strip() for k, x in enumerate(arr)}
-    return got
+        k, t = x.get("i"), x.get("text")
+        if type(k) is not int or not 0 <= k < len(items):
+            continue
+        if k in taken:
+            duplicates.add(k)
+            continue
+        taken.add(k)
+        if not isinstance(t, str) or not t.strip() or any(c in t for c in "|:\n\r"):
+            continue
+        t = t.strip()
+        source = items[k]["text"].strip()
+        if t.casefold() == source.casefold() and len(source.split()) > 1:
+            continue
+        got[k] = t
+    # No positional fallback: a missing/duplicate index must be requested again.
+    return {k: t for k, t in got.items() if k not in duplicates}
 
 
 def translate(lines, lang_name, budgets, llm=None, chunk=8):
@@ -124,6 +144,17 @@ def build_lang_dir(episode_dir, bible, code, lang_info, llm=None, tts=vw.tts_rea
                 rep["status"] = "REVIEW_REQUIRED"
         json.dump(rep, open(os.path.join(ldir, "localisation_report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         return rep
+    missing = [i for i in range(len(lines)) if i not in tr]
+    if missing:
+        msg = "Çeviri eksik; kaynak dil hedef sesle okutulmadı."
+        rep = {"lang": code, "status": "NEEDS_REVISION", "lines": 0, "untranslated": missing,
+               "dir": ldir, "voice_problems": [msg], "tts_engine": "not_run", "licence_status": None}
+        with open(os.path.join(ldir, "voice_manifest.json"), "w", encoding="utf-8") as handle:
+            json.dump({"lang": code, "status": "NEEDS_REVISION", "items": [], "problems": [msg],
+                       "tts_engine": "not_run"}, handle, ensure_ascii=False)
+        with open(os.path.join(ldir, "localisation_report.json"), "w", encoding="utf-8") as handle:
+            json.dump(rep, handle, ensure_ascii=False, indent=2)
+        return rep
     import tts_local
     loc = (tts_local.resolve(code, lang_info, local_only=tts_local.enabled())
            if lang_info.get("tts") != "mms" else {"engine": "mms", "note": ""})
@@ -146,7 +177,7 @@ def build_lang_dir(episode_dir, bible, code, lang_info, llm=None, tts=vw.tts_rea
     missing = [i for i in range(len(lines)) if i not in tr]
     rep = {"lang": code, "status": man["status"] if not missing else "NEEDS_REVISION", "lines": len(lines), "untranslated": missing,
            "voice_problems": man["problems"], "dir": ldir, "licence_status": man.get("licence_status"), "tts_engine": man.get("tts_engine"),
-           "tts_note": loc.get("note", "")}
+           "tts_note": loc.get("note", ""), "voice_sources": man.get("voice_sources")}
     if lang_info.get("native_review_required"):
         rep["native_review_required"] = True
         rep["quality_note"] = lang_info.get("quality_note", "anadili konuşan biri okumalı")
