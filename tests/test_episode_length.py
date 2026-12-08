@@ -58,3 +58,38 @@ def test_render_worker_kisa_planda_planlayiciya_varmadan_durur(tmp_path, monkeyp
     def runner(*a, **k): raise AssertionError("render başladı")
     r = rw.run(str(ep), BIBLE, 0.0, 38.0, str(tmp_path), runner=runner)
     assert r["status"] == "BLOCKED" and r["error"] == "BOLUM_COK_KISA"
+
+
+def test_explicit_project_duration_overrides_legacy_series_minimum():
+    for target in (1, 60, 3600):
+        p = dict(sheet((0, target)), requested_seconds=target)
+        result = el.check(p, BIBLE, 0, target, env={})
+        assert result["problems"] == []
+        assert result["requested_seconds"] == target
+        assert result["min_seconds"] is None
+
+
+def test_explicit_project_duration_does_not_count_padding_or_drafts():
+    p = dict(sheet((0, 30), (3500, 3600)), requested_seconds=3600)
+    assert el.check(p, BIBLE, 0, 3600, env={"AHOS_ALLOW_SHORT": "1"})["problems"]
+    p = dict(sheet((0, 38)), requested_seconds=60)
+    assert el.check(p, BIBLE, 0, 38)["problems"]
+    assert el.check(p, BIBLE, 0, 15)["problems"] == []
+
+
+def test_chunked_worker_validates_brief_before_starting_any_chunks(tmp_path):
+    import json
+    import render_worker as rw
+
+    ep = tmp_path / "episode"
+    ep.mkdir()
+    p = dict(sheet((0, 30), (3500, 3600)), requested_seconds=3600)
+    (ep / "beat_sheet.json").write_text(json.dumps(p), encoding="utf-8")
+
+    def unexpected(*args):
+        raise AssertionError("invalid timeline reached a render worker")
+
+    result = rw.run_chunked(str(ep), BIBLE, 0, 3600, str(tmp_path), runner=unexpected)
+    assert result["status"] == "BLOCKED"
+    assert result["error"] == "BOLUM_SURESI_UYUSMAZ"
+    assert result["parts_done"] == []

@@ -190,7 +190,7 @@ def finish_bible(raw, series_id):
          "visual_style": {**raw.get("visual_style", {}), "frame_rate": 24, "render_style": "2d_flat_puppet_12fps"},
          "characters": [], "locations": raw.get("locations", []),
          "continuity": {"episodes": [], "running_facts": []},
-         "episode_defaults": {"min_seconds": 480, "max_cost_eur": 1.0},
+         "episode_defaults": {"max_cost_eur": 1.0},
          "owner_approval": {"identity": "PENDING", "episode_final": "PENDING"}}
     for key in ("target_age", "audience_age"):
         if raw.get(key):
@@ -293,6 +293,8 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
                 sheet, hist = wr.run(bible, idea, seconds, out)
                 _n = len(hist[-1]["validator_errors"])
                 (act.done if not _n else act.failed)("senaryo taslağı: %d sahne vuruşu, %d kural hatası" % (len(sheet.get("beats", [])), _n))
+        sheet = dict(sheet, requested_seconds=seconds)
+        write_json(os.path.join(out, "beat_sheet.json"), sheet)
         last = hist[-1]
         status = "DONE_DRAFT" if not last["validator_errors"] else "NEEDS_REVISION"
         led.add("writers_room", status, f"{eid}: skor {last['score']}, doğrulayıcı hata {len(last['validator_errors'])}",

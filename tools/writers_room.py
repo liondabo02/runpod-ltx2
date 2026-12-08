@@ -469,7 +469,7 @@ def save(out_dir, outline, beats, seconds, bible, history, errs, total):
     os.makedirs(out_dir, exist_ok=True)
     sheet = {"schema": "ahos.beat_sheet.v1", "status": "DRAFT_FOR_OWNER_APPROVAL",
              "series_id": bible.get("series_id"), "title": outline.get("title"), "logline": outline.get("logline"),
-             "total_seconds": seconds, "beats": beats}
+             "total_seconds": seconds, "requested_seconds": seconds, "beats": beats}
     with open(os.path.join(out_dir, "beat_sheet.json"), "w", encoding="utf-8") as f:
         json.dump(sheet, f, ensure_ascii=False, indent=2)
     with open(os.path.join(out_dir, "writers_room_report.json"), "w", encoding="utf-8") as f:

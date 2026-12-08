@@ -296,6 +296,17 @@ def run_chunked(episode_dir, bible, t0, t1, series_dir, chunk_s=30.0, engine="2d
     Disk, tüm pencerenin kareleri için yetmiyorsa, yalnız BU işin ürettiği ve kodlanıp doğrulanmış parçanın kareleri silinir
     (başka işlerin/kullanıcının dosyalarına dokunulmaz); yetiyorsa hiçbir şey silinmez. Parçalar -c copy ile birleştirilir. Çökmede mevcut doğrulanmış parçalar, GİRDİLERİ DEĞİŞMEDİYSE (clip_cache) yeniden üretilmez."""
     rdir = os.path.join(episode_dir, "render"); os.makedirs(rdir, exist_ok=True)
+    # Check the whole brief once before rendering chunks. Partial worker calls
+    # cannot validate a full delivery by themselves.
+    import episode_length
+    try:
+        with open(os.path.join(episode_dir, "beat_sheet.json"), encoding="utf-8") as handle:
+            length = episode_length.check(json.load(handle), bible, t0, t1)
+    except (OSError, ValueError, TypeError):
+        return {"status": "BLOCKED", "error": "BOLUM_PLANI_EKSIK_VEYA_GECERSIZ", "parts_done": []}
+    if length["problems"]:
+        return {"status": "BLOCKED", "error": "BOLUM_SURESI_UYUSMAZ",
+                "problems": episode_length.messages(length), "parts_done": []}
     fps = int(os.environ.get("AHOS_FPS", "12")); per_frame = 1.0e6
     free = free_bytes if free_bytes is not None else shutil.disk_usage(rdir).free
     total_need = (t1 - t0) * fps * per_frame * 1.3

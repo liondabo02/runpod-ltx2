@@ -21,6 +21,22 @@ whose QA result is incomplete.
 | Dubbing and subtitles | Audio and localization memory, language policies | The same picture has independently verified Turkish and German audio/subtitles with consistent speaker identity and timing; then validate Arabic, French, Spanish and Kurmanji separately. A configured language code alone is not delivery. |
 | Release and operations | Existing quality gate, checkpoint and evidence | Audited, cost-controlled runs with one writer per checkout, separate publish approval, verified outputs, and independent negative tests. The release gate must reject missing, truncated, or visibly out-of-sync audio. |
 
+## Studio workers own production
+
+The owner supplies the brief and runtime. The showrunner routes it to the
+existing writer, character and art, 2D render, voice and localization, edit,
+and independent QA workers. A hand-drawn or externally generated picture
+is not evidence that a worker can design or animate. Keep the existing 2D
+worker chain (`tools/showrunner.py` → `tools/render_worker.py` →
+`tools/render2d.py`) as the integration target; one-off diagnostic renderers
+are not the production path. Record which worker generated each artifact.
+
+The showrunner and writer persist the project's `requested_seconds` in the
+beat sheet. The render worker checks that duration for a full export,
+including before chunked jobs, without deleting the series' legacy minimum
+for older projects that have no explicit request. Preview windows are not
+full deliveries.
+
 ## Art direction: 2D first
 
 Prioritize original character designs and drawn backgrounds. Study classic animation

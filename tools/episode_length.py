@@ -1,4 +1,4 @@
-"""AHOS bölüm süresi kapısı (V2): dizinin 'episode_defaults.min_seconds' değeri (proje verisi, motorda sabit yok)
+"""AHOS süre kapısı: bölümün requested_seconds değeri varsa brief esas alınır; yoksa dizinin 'episode_defaults.min_seconds' değeri (proje verisi, motorda sabit yok)
 altındaki bir planın TAM BÖLÜM olarak render edilmesi durur. Kısmi/deneme pencereleri (örn. ilk 12 sn) etkilenmez.
 
 Ölçü: vuruş aralıklarının BİRLEŞİMİ (boşluk bırakıp 480'e uzatılmış plan sayılmaz). Tam bölüm sayılma: pencere 0'dan başlar
@@ -29,6 +29,17 @@ def check(sheet, bible, t0, t1, env=None):
     full = float(t0) <= 0.0 and float(t1) >= end - 0.5 and end > 0
     rep = {"gated": bool(min_s), "min_seconds": min_s, "planned_end": end, "covered_seconds": covered,
            "full_window": full, "allowed_short": False, "problems": []}
+    if "requested_seconds" in (sheet or {}):
+        import math
+        target = sheet["requested_seconds"]
+        rep.update(gated=True, requested_seconds=target, min_seconds=None)
+        if isinstance(target, bool) or not isinstance(target, (int, float)) or not math.isfinite(target) or target <= 0:
+            rep["problems"].append("requested_seconds pozitif ve sonlu bir sayı olmalı")
+        elif full and (abs(covered - target) > 0.1 or abs(end - target) > 0.1
+                       or abs(float(t1) - target) > 0.1):
+            rep["problems"].append(
+                f"brief {target:g} sn, plan sonu {end:g} sn, kaplanan {covered:g} sn, render sonu {float(t1):g} sn")
+        return rep
     if not min_s or not full:
         return rep
     try:
