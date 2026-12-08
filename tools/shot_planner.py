@@ -132,6 +132,7 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
                            "x1": float(spec_.get("x1", spec_.get("x0", mot[c_]["x1"]))), "seed": mot[c_]["seed"]}
                 if mot[c_]["kind"] not in continuity.MOVING:
                     mot[c_]["x1"] = mot[c_]["x0"]                       # duran eylem yer değiştirmez (çizim yalnız x0 kullanır)
+        action_staging.keep_inferred_paths_clear(mot, des_, authored=(ch_.get("motion") or {}))
         spec_ = locs_.get(b.get("location") or "", {}); pieces_ = setpieces2d.pieces_of(spec_)
         tg_, sk_ = setpieces2d.anchors_for(pieces_)
         gaps_ = [f"mekân '{b.get('location')}': dekor parçası motor kataloğunda yok: {n}" for n in setpieces2d.unknown_pieces(spec_)]

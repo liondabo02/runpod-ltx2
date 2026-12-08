@@ -22,6 +22,7 @@ GROUND_PX, TOP_PX, SIDE_PX = 590.0, 40.0, 80.0     # 1280x720: zemin ön plan ç
 ZOOM_MIN, ZOOM_MAX, ZOOM_ALL_MIN = 0.8, 1.7, 0.9
 # temassız örtme bloklaması: eşit/yakın boylu iki oyuncu yüz örtmemek için merkezleri en az OCCL_SEP_K * ortalama boy ayrı durur (piksel ölçüsüyle sınandı)
 OCCL_SEP_K, OCCL_MAX_S, OCCL_FPS = 0.58, 1.0, 4
+INFERRED_LANE_CLEARANCE_K = 0.40  # inferred approach reserves shoulder/face room outside contact
 OCCL_SHIFT_MAX = 1.2      # bir işaret en çok bu kadar kaydırılır (m)
 
 
@@ -192,6 +193,45 @@ def _shifted(m, dx, which, p, heights, cid, free):
     if abs(x) > continuity.XLIM or (float(c["x1"]) - float(c["x0"])) * d0 <= 0:      # yürüyüş yönü tersine dönmez
         return None
     return c
+
+
+def keep_inferred_paths_clear(motion, designs, authored=()):
+    """Clamp guessed locomotion before staging; never edit a director's path.
+
+    A default left/right stride is not a request to cross through another
+    actor. Keep inferred actors in their lanes, with clearance measured from
+    the existing drawn sizes. The normal staging/pixel gates still run.
+    """
+    starts = sorted((float(m["x0"]), c) for c, m in motion.items())
+    ends = {c: float(m["x1"]) for c, m in motion.items()}
+    for i, (start, cid) in enumerate(starts):
+        m = motion[cid]
+        if cid in authored or m["kind"] not in continuity.MOVING or cid not in designs:
+            continue
+        end = ends[cid]
+        dh = designs[cid]["height"]
+        if abs(end - start) < 1e-6:
+            continue
+        k = i + (1 if end > start else -1)
+        if not 0 <= k < len(starts):
+            continue
+        near, other = starts[k]
+        if other not in designs:
+            continue
+        sign = 1 if end > start else -1
+        gap = max(head_sep_m(designs[cid], designs[other]),
+                  INFERRED_LANE_CLEARANCE_K * (dh + designs[other]["height"]))
+        other_moving = motion[other]["kind"] in continuity.MOVING
+        if other_moving and other in authored:
+            near = min(near, ends[other]) if sign > 0 else max(near, ends[other])
+        if other_moving and other not in authored:
+            limit = (start + near) / 2 - sign * gap / 2
+        else:
+            limit = near - sign * gap
+        end = min(end, limit) if sign > 0 else max(end, limit)
+        m["x1"] = round(end, 3) if (end - start) * sign >= 0.1 else m["x0"]
+        if m["x1"] == m["x0"]:
+            m["kind"] = "look"
 
 
 def separate(motion, objects, designs, prev_x, kind, dur, react=None, locked=()):
