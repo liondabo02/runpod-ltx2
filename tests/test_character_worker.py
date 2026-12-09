@@ -89,3 +89,65 @@ def test_offline_character_design_does_not_call_configured_provider():
     a = cw.design(BIBLE["characters"][0], unexpected, offline=True)
     b = cw.design(BIBLE["characters"][0], unexpected, offline=True)
     assert a == b and a["design_source"] == "default_offline"
+
+
+def test_accepted_roster_2d_uses_locked_visuals_across_episode_inputs(tmp_path):
+    from pathlib import Path
+    from PIL import Image, ImageChops
+    import puppet2d
+
+    root = Path(cw.ROOT)
+    source = json.loads((root / "series/ahos-bizim-aile/series-bible.json").read_text())
+    expected = {"aden": (40, 110, 200), "kaan": (220, 90, 70), "berzan": (207, 88, 35)}
+    lower = {"aden": (40, 50, 70), "kaan": (60, 60, 90), "berzan": (29, 28, 41)}
+    chars = [ch for ch in source["characters"] if ch["id"] in expected]
+    hashes = []
+    for episode, cast in (("e910", chars), ("e911", list(reversed(chars)))):
+        directory = tmp_path / episode
+        assets = directory / "assets"
+        assets.mkdir(parents=True)
+        bible = {"series_id": source["series_id"], "episode_id": episode, "characters": cast}
+        # Existing locked input files can still have old fallback colors; no mutation.
+        before = {}
+        for ch in cast:
+            path = assets / (ch["id"] + ".spec.json")
+            path.write_text(json.dumps(cw.design(ch, offline=True)))
+            before[path] = path.read_bytes()
+        assert cw.run(str(directory), bible, engine="2d", offline=True)["status"] == "PASSED"
+        assert all(p.read_bytes() == data for p, data in before.items())
+        designs = puppet2d.designs_for(bible, assets)
+        assert designs["kaan"]["class"] == "infant"
+        assert puppet2d.head_share(designs["kaan"]) > puppet2d.head_share(designs["aden"])
+        proof = json.loads((assets / "character_2d_evidence.json").read_text())
+        hashes.append({cid: r["image_sha256"] for cid, r in proof["characters"].items()})
+        for cid, shirt in expected.items():
+            assert designs[cid]["shirt"] == shirt
+            with Image.open(assets / "character-2d" / (cid + ".png")) as im:
+                pixels = im.convert("RGB")
+                colors = {color: count for count, color in pixels.getcolors(pixels.width * pixels.height)}
+                assert colors.get(shirt, 0) > 100
+                assert designs[cid]["lower_color"] == lower[cid]
+                assert colors.get(lower[cid], 0) > 100
+                if cid == "berzan":
+                    assert colors.get((244, 174, 74), 0) > 15
+                if cid != "aden":
+                    assert designs[cid]["lowerwear"] == "pants"
+                if cid == "aden":
+                    # Star above eye line and kite on torso are independently visible.
+                    assert (255, 214, 60) in {c for _, c in pixels.crop((0, 70, 520, 225)).getcolors(520 * 155)}
+                    assert (255, 214, 60) in {c for _, c in pixels.crop((0, 300, 520, 500)).getcolors(520 * 200)}
+                    # Render with only freckles disabled; exactly three separated
+                    # islands appear, all on the character's anatomical left.
+                    import face_visibility as fv
+                    bare = fv.render(dict(designs[cid], freckles=0), fv.pose("front", 0, 0),
+                                     {"mouth": "X", "emotion": "neutral"})
+                    changed = ImageChops.difference(pixels, bare.convert("RGB"))
+                    xs, ys, xe, ye = changed.getbbox()
+                    assert xs > pixels.width // 2
+                    cols = [x for x in range(xs, xe) if changed.crop((x, ys, x + 1, ye)).getbbox()]
+                    assert 1 + sum(b - a > 1 for a, b in zip(cols, cols[1:])) == 3
+    assert hashes[0] == hashes[1]
+    # Same name/id without the accepted roster binding remains independent.
+    generic = dict(chars[0], identity_lock={})
+    spec = cw.design(generic, offline=True)
+    assert puppet2d.derive_design(generic, spec)["shirt"] != expected[generic["id"]]

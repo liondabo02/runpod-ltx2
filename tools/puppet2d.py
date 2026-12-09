@@ -94,6 +94,53 @@ class Cv:
 DEFAULT_HEIGHT_M = 1.1          # spec yoksa ya da spec boy vermiyorsa: planlayıcı, kapılar ve çizim AYNI varsayılanı kullanır
 
 
+# Existing accepted roster direction. A generic cast with the same ids is not
+# this roster: require the exact reference attached by its series bible.
+_ROSTER_2D = {
+    "aden": ("01_aden.png", {"hair_style": "wavy_long", "accessory": "star",
+                            "freckles": 3, "freckle_side": 1, "shirt_mark": "kite",
+                            "lowerwear": "shorts", "nose": "button"}),
+    "kaan": ("02_kaan.png", {"hair_style": "curly", "accessory": "none",
+                            "class": "infant", "freckles": 0, "shirt_mark": "none", "lowerwear": "pants"}),
+    "berzan": ("14_berzan.png", {"accessory": "none", "shirt_mark": "car", "lowerwear": "pants"}),
+}
+
+
+def _roster_2d_spec(ch, spec):
+    import json
+    from pathlib import Path
+
+    entry = _ROSTER_2D.get(ch["id"])
+    ref_dir = "studio/reference/owner_accepted_roster_v1/characters/"
+    if not entry or (ch.get("identity_lock") or {}).get("reference_png") != ref_dir + entry[0]:
+        return spec
+    root = Path(__file__).resolve().parent.parent
+    palette_file = root / "studio" / "characters" / ch["id"] / "color-palette.json"
+    # Berzan has no canonical swatch file. Use flat approximations sampled
+    # from his accepted poster crop: shirt (191,148), trousers (196,185).
+    if ch["id"] == "berzan":
+        official = {"shirt": "#CF5823", "pants": "#1D1C29"}
+    else:
+        official = json.loads(palette_file.read_text(encoding="utf-8"))
+
+    def normalized_srgb(code):
+        return [int(code[i:i+2], 16) / 255 for i in (1, 3, 5)]
+
+    pal = dict(spec.get("palette") or {})
+    for key, name in {"skin": "skin", "hair": "hair", "shirt": "shirt",
+                      "pants": "shorts", "shoes": "shoe", "shoe_sole": "sole"}.items():
+        if key in official:
+            pal[name] = normalized_srgb(official[key])
+    # Preserve the input spec (and canon fingerprints) on disk. Both character
+    # worker and episode renderer consume the same resolved 2D visual lock.
+    locked = {**spec, **entry[1], "palette": pal}
+    if "eyes" in official:
+        locked["eye_color"] = normalized_srgb(official["eyes"])
+    if "pants" in official:
+        pal["lower"] = pal["shorts"]
+    return locked
+
+
 def designs_for(bible, assets_dir):
     """Tek kaynak: bible + <assets>/<id>.spec.json -> {id: tasarım}. Planlayıcı, render ve testler aynı boy/oranı kullanır."""
     import json as _j, os as _o
@@ -106,6 +153,7 @@ def designs_for(bible, assets_dir):
 
 def derive_design(ch, spec):
     """Bible + spec -> 2D tasarım. LLM alanları (hair_style, species, accessory) varsa onları kullanır; yoksa kurallarla türetir."""
+    spec = _roster_2d_spec(ch, spec)
     text = " ".join(str(ch.get(k, "")) for k in ("name", "role", "look", "personality")).lower()
     age = ch.get("age")
     try:
@@ -134,7 +182,8 @@ def derive_design(ch, spec):
     cls = spec.get("class") or ("infant" if age < 2 else "toddler" if age < 5 else "child" if age < 13 else "adult")
     iris = (60, 40, 20) if h % 2 else (30, 60, 110)
     return {"id": ch["id"], "species": species, "hair_style": style, "accessory": acc, "hair": hair, "skin": skin,
-            "shirt": shirt, "shorts": shorts, "accent": accent, "class": cls, "height": float(spec.get("height_m", DEFAULT_HEIGHT_M)),
+            "shirt": shirt, "shorts": shorts, "accent": accent, "shoe": col("shoe", shade(accent, 0.9)) if spec.get("shirt_mark") else shade(accent, 0.9),
+            "shirt_mark": spec.get("shirt_mark", "dot"), "freckle_side": spec.get("freckle_side", -1), "class": cls, "height": float(spec.get("height_m", DEFAULT_HEIGHT_M)),
             "iris": (rgb(spec["eye_color"]) if "eye_color" in spec else iris), "female": female, "age": age, "scarf": col("scarf", accent),
             "build": float(spec.get("build", 1.0)), "face_w": float(spec.get("face_w", 1.0)), "eye_scale": float(spec.get("eye_scale", 1.0)),
             "freckles": int(spec.get("freckles", 0)), "beard": spec.get("beard", "none"), "lashes": bool(spec.get("lashes", False)),
@@ -950,7 +999,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         else:
             cv.capsule(top, (foot[0], foot[1] - Hh * 0.03), Hh * 0.045, Hh * 0.04, skin if species != "hedgehog" else skin, INK, ow)
             cv.capsule(top, ((top[0] + foot[0]) / 2, (top[1] + foot[1]) / 2 - Hh * 0.01), Hh * 0.055, Hh * 0.05, shorts, INK, ow)
-        cv.ellipse(foot[0] + sg * Hh * 0.025 * (1 - abs(bturn)) + bturn * Hh * 0.045, foot[1], Hh * 0.075 * (1 + 0.15 * abs(bturn)), Hh * 0.04, shade(des["accent"], 0.9), INK, ow)
+        cv.ellipse(foot[0] + sg * Hh * 0.025 * (1 - abs(bturn)) + bturn * Hh * 0.045, foot[1], Hh * 0.075 * (1 + 0.15 * abs(bturn)), Hh * 0.04, des.get("shoe", shade(des["accent"], 0.9)), INK, ow)
     # ---- gövde
     tpts = [(fx - torso_w * 0.5, torso_top + torso_h * 0.10), (fx - torso_w * 0.36, torso_top), (fx + torso_w * 0.36, torso_top),
             (fx + torso_w * 0.5, torso_top + torso_h * 0.10), (fx + torso_w * 0.55, torso_bot), (fx - torso_w * 0.55, torso_bot)]
@@ -960,7 +1009,20 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         cv.poly([(fx - torso_w * 0.55, sk_top), (fx + torso_w * 0.55, sk_top), (fx + torso_w * 0.95, ank), (fx - torso_w * 0.95, ank)], shirt, INK, ow)
     if des.get("pregnant"):
         cv.ellipse(fx + torso_w * 0.12, torso_top + torso_h * 0.70, torso_w * 0.46, torso_h * 0.36, shade(shirt, 1.04), INK, ow)
-    cv.ellipse(fx + bturn * torso_w * 0.30, torso_top + torso_h * 0.52, torso_w * 0.13 * (1 - 0.3 * abs(bturn)), torso_w * 0.13, des["accent"], INK, ow * 0.7)
+    mx, my = fx + bturn * torso_w * 0.30, torso_top + torso_h * 0.52
+    mw, mh = torso_w * 0.13 * (1 - 0.3 * abs(bturn)), torso_w * 0.13
+    mark = des.get("shirt_mark", "dot")
+    if mark == "kite":
+        cv.poly([(mx, my - mh), (mx + mw, my - mh * 0.3), (mx, my + mh),
+                 (mx - mw, my - mh * 0.3)], (255, 214, 60), INK, ow * 0.5)
+    elif mark == "car":
+        cv.poly([(mx - mw, my + mh * 0.5), (mx - mw, my),
+                 (mx - mw * 0.45, my - mh * 0.75), (mx + mw * 0.45, my - mh * 0.75),
+                 (mx + mw, my), (mx + mw, my + mh * 0.5)], (244, 174, 74), INK, ow * 0.5)
+        for dx in (-0.6, 0.6):
+            cv.ellipse(mx + dx * mw, my + mh * 0.5, mw * 0.26, mh * 0.24, INK)
+    elif mark == "dot":
+        cv.ellipse(mx, my, mw, mh, des["accent"], INK, ow * 0.7)
     if des.get("lowerwear") != "skirt":
         cv.poly([(fx - torso_w * 0.55, torso_bot - torso_h * 0.14), (fx + torso_w * 0.55, torso_bot - torso_h * 0.14),
                  (fx + torso_w * 0.55, torso_bot), (fx - torso_w * 0.55, torso_bot)], des.get("lower_color", shorts), None, 0)
@@ -1074,7 +1136,7 @@ def draw_character(cv, des, pose, st, fx, fy, ppm, t=0.0):
         bcx = cheek_inside_head(hx + sg * head_w * 0.33 + face * head_w * 0.1, bcy, brx, bry, outline, ow * CHEEK_MARGIN_OW)
         cv.ellipse(bcx, bcy, brx, bry, cc_, None, 0)
     for k_ in range(des.get("freckles", 0)):       # çiller: sol yanak (izleyiciye göre sağ)
-        cv.ellipse(hx - head_w * (0.30 - 0.05 * k_) + face * head_w * 0.1, head_cy + head_h * (0.12 + 0.025 * (k_ % 2)) + head_h * 0.02, head_w * 0.018, head_w * 0.018, shade(skin, 0.68), None, 0)
+        cv.ellipse(hx + des.get("freckle_side", -1) * head_w * (0.30 - 0.05 * k_) + face * head_w * 0.1, head_cy + head_h * (0.12 + 0.025 * (k_ % 2)) + head_h * 0.02, head_w * 0.018, head_w * 0.018, shade(skin, 0.68), None, 0)
     if des.get("earrings"):
         for sg in (-1, 1):
             cv.ellipse(hx + sg * head_w * 0.50, head_cy + head_h * 0.20, head_w * 0.035, head_w * 0.035, (240, 200, 80), INK, ow * 0.5)
