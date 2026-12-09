@@ -1258,16 +1258,32 @@ def soft_camera(plan, designs, beat, t, items, _memo=None):
         t0, its0, raw0, raw1 = memo[(before["i"], round(tb, 4))]
         if raw0["rule"] == raw1["rule"]:
             continue
-        old = soft_camera(plan, designs, before, t0, its0, memo)["cam"]      # geçiş sürerken yeni değişim gelirse ekrandaki kadrajdan devam edilir
-        new = raw1["cam"]
+        previous = soft_camera(plan, designs, before, t0, its0, memo)
+        old, new = previous["cam"], raw1["cam"]
         zr, dx, dy = new.s / old.s, new.x(old.cx) - pp.W / 2, new.y(old.cy) - pp.H / 2
         if shot_cuts.is_real_cut(zr, dx, dy, shot_cuts.JOIN_MARGIN):
             return now
-        u = (t - tb) / shot_cuts.soft_seconds(zr, dx, dy)
+        duration = shot_cuts.soft_seconds(zr, dx, dy)
+        if previous["soft"] is not None:
+            # A second pan needs time to release the incoming velocity.
+            duration = max(duration, 2 * shot_cuts.SOFT_MIN_S)
+        u = (t - tb) / duration
         if u >= 1.0:
             return now
         w, c = pp_smooth(u), now["cam"]
-        now["cam"] = sc.Cam(old.cx + (c.cx - old.cx) * w, old.cy + (c.cy - old.cy) * w, old.z * (c.z / old.z) ** w)
+        cx, cy = old.cx + (c.cx - old.cx) * w, old.cy + (c.cy - old.cy) * w
+        zoom = old.z * (c.z / old.z) ** w
+        # A retarget can interrupt an in-flight pan. Keep its incoming
+        # velocity, then ease that contribution back to zero at arrival.
+        # Restarting from position alone makes a short reversal jerk.
+        dt = min(0.001, t0 - before["t_start"])
+        if previous["soft"] is not None and dt > 1e-6 and u > 0:
+            earlier = soft_camera(plan, designs, before, t0 - dt, poses(before, t0 - dt), memo)["cam"]
+            tangent = duration * u * (1.0 - u) ** 2 / dt
+            cx += (old.cx - earlier.cx) * tangent
+            cy += (old.cy - earlier.cy) * tangent
+            zoom *= (old.z / earlier.z) ** tangent
+        now["cam"] = sc.Cam(cx, cy, zoom)
         now["soft"] = round(max(0.0, u), 3)
         return now
     return now

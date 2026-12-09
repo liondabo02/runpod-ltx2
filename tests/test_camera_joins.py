@@ -146,3 +146,33 @@ def test_ordinary_close_shot_stays_close(tmp_path, name):
     assert (tr["preset"], tr["opened_from"]) == ("close", None)
     group = r2.group_framing(plan["beats"][0], designs, [i[2]["x"] for i in tr["items"]], "medium", 0.0)[2]
     assert tr["cam"].z / group >= shot_cuts.CUT_ZOOM_RATIO
+
+
+def test_interrupted_soft_pan_preserves_incoming_velocity(monkeypatch):
+    """Retarget A→B→A before the first pan lands; do not reset speed."""
+    beat = {"i": 0, "t_start": 0.0, "t_end": 4.0}
+    plan = {"beats": [beat]}
+    start, turnaround = 1.19, 1.79
+
+    def camera_raw(plan_, designs_, beat_, t, items):
+        close_b = start <= t < turnaround
+        return {"cam": r2.sc.Cam(0.075 if close_b else -0.625, 0.8, 1.67),
+                "preset": "close", "rule": ("close", "close", "b" if close_b else "a")}
+
+    def changes_before(plan_, beat_, t):
+        return ((at, beat_, beat_) for at in (turnaround, start)
+                if 0 <= t - at <= shot_cuts.SOFT_MAX_S)
+
+    monkeypatch.setattr(r2, "camera_raw", camera_raw)
+    monkeypatch.setattr(r2, "_changes_before", changes_before)
+    monkeypatch.setattr(r2, "poses_at", lambda *_a: [])
+
+    def position(t):
+        return r2.soft_camera(plan, {}, beat, t, [])["cam"].cx
+
+    step = 0.001
+    before = (position(turnaround) - position(turnaround - step)) / step
+    after = (position(turnaround + step) - position(turnaround)) / step
+    assert before > 0.4
+    assert after == pytest.approx(before, abs=0.04)
+    assert position(3.2) == pytest.approx(-0.625)
