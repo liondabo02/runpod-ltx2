@@ -1,7 +1,7 @@
-# AHOS Günlük Rapor — 2026-12-08
+# AHOS Günlük Rapor — 2026-12-09
 
 - Sahip: **harun**
-- Üretim zamanı: 2026-12-08T22:46:45
+- Üretim zamanı: 2026-12-09T07:19:26
 
 ## Kuyruk
 - Tamamlanan: **0**
@@ -13,7 +13,7 @@
 ## Eğitim
 - Departman: 17 · Çalışan: 81
 - Geçen: 81 · Kalan: 0 · Ortalama: %100.0
-- Üretim: 2026-12-08T22:46:45
+- Üretim: 2026-12-09T07:19:26
 
 ## Zihin
 - Zihinli işçi: 81 / 81
