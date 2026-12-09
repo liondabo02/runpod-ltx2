@@ -4,6 +4,9 @@
 beat_sheet.json'daki her diyalog satırını edge-tts ile seslendirir, 16 kHz mono WAV'a çevirir,
 Rhubarb ile viseme (ağız şekli) zamanları üretir, süre uygunluğunu denetler, SHA-256 kayıt tutar.
 Ücretsiz; edge-tts Microsoft hizmet şartlarına bağlıdır -> licence_status = review_required.
+AHOS_TTS=piper ile bir karakterin voice.piper sözlüğü, dil kodundan yerel model
+adına eşler (örn. {"de": "de_DE-thorsten-medium"}). Model ve .onnx.json dosyası
+AHOS_PIPER_DIR altında olmalı; açık seçim bulunamazsa satır başka sesle okunmaz.
 
 Kullanım: python tools/voice_worker.py --episode-dir series/<id>/episodes/e001 --series series/<id>/series-bible.json
 """
@@ -258,22 +261,83 @@ def _read_any(path):
         return None, None
 
 
+def _profile_piper(char, lang, fallback, cache):
+    """voice.piper maps a language to a model stem, never an arbitrary path."""
+    import tts_local, voice_licence
+
+    profile = (char.get("voice") or {}).get("piper", {})
+    if not isinstance(profile, dict):
+        raise ValueError("voice.piper bir dil-model eşlemesi olmalı")
+    explicit = lang in profile
+    if explicit:
+        name = profile[lang]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z]{2,3}_[A-Z]{2}-[A-Za-z0-9][A-Za-z0-9_-]*", name):
+            raise ValueError("yerel Piper model adı geçersiz; dosya yolu verilmez")
+        if name.split("_", 1)[0] != lang.split("-", 1)[0]:
+            raise ValueError("yerel Piper modelinin dili istenen dille eşleşmiyor")
+    else:
+        name = None
+    key = (explicit, name)
+    if key in cache:
+        return cache[key]
+    if explicit:
+        directory = os.path.realpath(tts_local.model_dir())
+        model = os.path.join(directory, name + ".onnx")
+        for path in (model, model + ".json"):
+            if os.path.commonpath((directory, os.path.realpath(path))) != directory:
+                raise ValueError("yerel Piper dosyası model dizininin dışına çıkıyor")
+        local = tts_local.resolve(lang, {"piper": {"model": name}}, local_only=True)
+    else:
+        local = fallback
+    if local["engine"] != "piper":
+        raise RuntimeError(local["note"] or "yerel Piper sesi hazır değil; bulut sesi çağrılmadı")
+    eng = tts_local.engine_info(local)
+    if explicit:
+        if eng["licence_status"] == "review_required" and voice_licence.commercial_mode():
+            raise ValueError("Piper modelinin ticari lisansı doğrulanmadı")
+        with open(local["model"] + ".json", encoding="utf-8") as handle:
+            config = json.load(handle)
+        actual = config.get("language", {}).get("code", "")
+        if not isinstance(actual, str) or re.split(r"[-_]", actual.lower())[0] != lang.split("-", 1)[0]:
+            raise ValueError("Piper yapılandırmasının dili istenen dille eşleşmiyor")
+    model_path = os.path.realpath(local["model"])
+    hash_key = ("sha256", model_path)
+    if hash_key not in cache:
+        cache[hash_key] = sha(model_path)
+    selected = (local["model"], eng, cache[hash_key])
+    cache[key] = selected
+    return selected
+
+
 def describe_voice_sources(items, engine):
     """Report source reuse, not a listening-based naturalness verdict.
 
     A single Piper model (no speaker selection in this worker) is the same
     voice source for each character, even when rate and pitch are different.
     """
-    sources = {}
+    sources, model_ids = {}, {}
     for item in items:
         cid, source = item.get("char"), item.get("voice")
         if cid and source:
             sources.setdefault(source, set()).add(cid)
+            if source.startswith("piper:"):
+                digest = item.get("voice_model_sha256")
+                record = model_ids.setdefault(digest or source, {"names": set(), "characters": set()})
+                record["names"].add(source)
+                record["characters"].add(cid)
     local_piper = engine.startswith("piper:") and engine != "piper:blocked"
-    shared = [{"source": s, "characters": sorted(cs)} for s, cs in sorted(sources.items())
-              if local_piper and len(cs) > 1]
+    shared = []
+    for identity, record in sorted(model_ids.items()):
+        if not local_piper or len(record["characters"]) < 2:
+            continue
+        names = sorted(record["names"])
+        entry = {"source": names[0], "characters": sorted(record["characters"])}
+        if identity not in names:
+            entry.update(model_sha256=identity, aliases=names)
+        shared.append(entry)
     return {"sources": [{"source": s, "characters": sorted(cs)} for s, cs in sorted(sources.items())],
             "shared_piper_sources": shared,
+            "distinct_piper_model_count": len({i["voice_model_sha256"] for i in items if i.get("voice_model_sha256")}),
             "character_timbre": "SHARED_PIPER_SOURCE" if shared else "NOT_EVALUATED",
             "naturalness": "NOT_EVALUATED"}
 
@@ -284,6 +348,8 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
     adir = os.path.join(episode_dir, "audio"); vdir = os.path.join(episode_dir, "visemes")
     os.makedirs(adir, exist_ok=True); os.makedirs(vdir, exist_ok=True)
     items, problems = [], []
+    local = None
+    model_cache, used_piper_engines = {}, {}
     if tts is tts_real and os.environ.get("AHOS_TTS", "edge").lower() == "piper":
         # Explicit local runs stay local. Select the model for the requested
         # language, not the historical Turkish default for every language.
@@ -293,20 +359,8 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
             name = os.environ.get("AHOS_PIPER_MODEL", "tr_TR-dfki-medium")
             info = dict(info, piper={"model": name})
         local = tts_local.resolve(lang, info, local_only=True)
-        if local["engine"] != "piper":
-            problems.append(local["note"])
-            engine = {"engine": "piper:blocked", "licence_status": "blocked",
-                      "licence_note": local["note"]}
 
-            def tts(*args):
-                raise RuntimeError("Yerel ses hazır değil; bulut sesi çağrılmadı")
-        else:
-            engine = tts_local.engine_info(local)
-
-            def tts(text, voice, rate, pitch, out_wav):
-                return tts_piper(text, voice, rate, pitch, out_wav, model=local["model"])
-
-    if identity_enabled() and tts is tts_real:            # ses kimliği motoru: önce bütün replikler tek seferde
+    if local is None and identity_enabled() and tts is tts_real:            # ses kimliği motoru: önce bütün replikler tek seferde
         plan = []
         for bi, b in enumerate(sheet["beats"]):
             for li, (cid, text) in enumerate(parse_dialogue(b.get("dialogue"), [c for c in b.get("characters", [])] or None, chars)):
@@ -337,7 +391,12 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
             wav = os.path.join(adir, name + ".wav"); vj = os.path.join(vdir, name + ".json")
             try:
                 worker_events.note('%s repliğini seslendiriyor: "%s"' % (chars[cid].get("name") or cid, text[:70]))
-                tts(text, voice, rate, pitch, wav)
+                model_digest = line_engine = None
+                if local is not None:
+                    model, line_engine, model_digest = _profile_piper(chars[cid], lang, local, model_cache)
+                    tts_piper(text, voice, rate, pitch, wav, model=model)
+                else:
+                    tts(text, voice, rate, pitch, wav)
                 import audio_qa                            # HAM TTS çıktısı denetlenir (cila uçlara fade ekler, kesilmeyi gizler)
                 _x, _sr = audio_qa.read_wav(wav)
                 _bad, _st = audio_qa.validate_speech(_x, _sr, text, lang)
@@ -357,11 +416,28 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
             items.append({"beat": bi, "char": cid, "text": text, "voice": actual_voice, "wav": os.path.relpath(wav, episode_dir),
                           "sha256": sha(wav), "duration_s": round(dur, 2), "mouth_cues": len(cues),
                           "visemes": os.path.relpath(vj, episode_dir) if os.path.exists(vj) else None})
+            if line_engine is not None:
+                actual = line_engine["engine"]
+                used_piper_engines[actual] = line_engine
+                items[-1].update(voice=actual, voice_model_sha256=model_digest,
+                                 voice_licence_status=line_engine["licence_status"])
             if len(cues) == 0:
                 problems.append(f"beat[{bi}] {cid}: viseme üretilemedi")
         if used > budget - margin and used > 0:
             problems.append(f"beat[{bi}]: konuşma {used:.1f}s, vuruş {budget:.1f}s -> yazar kısaltmalı")
     status = "PASSED" if items and not problems else "NEEDS_REVISION"
+    if local is not None:
+        engines = [used_piper_engines[k] for k in sorted(used_piper_engines)]
+        if not engines:
+            engine = {"engine": "piper:blocked", "licence_status": "blocked",
+                      "licence_note": "Yerel ses üretilemedi; bulut sesi çağrılmadı"}
+        elif len(engines) == 1:
+            engine = engines[0]
+        else:
+            statuses = {e["licence_status"] for e in engines}
+            status_order = ("noncommercial_only", "review_required", "card_cc0_verified")
+            engine = {"engine": "piper:mixed", "licence_status": next(k for k in status_order if k in statuses),
+                      "licence_note": " | ".join(e["engine"] + ": " + e["licence_note"] for e in engines)}
     eng = engine or {"engine": "edge-tts", "licence_status": "review_required",
                      "licence_note": "edge-tts Microsoft hizmet şartlarına bağlı; ticari kullanım sahibin kararına kadar kapalı"}
     man = {"stage": "voice+lipsync", "status": status, "cost_eur": 0, "tts_engine": eng["engine"], "licence_status": eng["licence_status"],
