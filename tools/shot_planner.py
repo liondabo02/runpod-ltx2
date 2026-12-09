@@ -8,6 +8,7 @@ import setpieces2d
 import continuity
 import action_staging
 import shot_cuts
+import pose_blend
 try:
     import pointing                       # gösterme jesti bloklaması (çizim modülü gerektirir)
 except ImportError:
@@ -142,8 +143,14 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
         listed_ = []
         for obj_ in ch_.get("objects", []):
             prior_ = world_obj_.get(continuity.object_name(obj_), {})
-            scale_ = prior_.get("scale", props2d.track_scale(obj_.get("prop")))
-            listed_.append(dict(obj_, scale=scale_) if "scale" not in obj_ and scale_ != 0.55 else obj_)
+            # A missing/null size is not an authored override. Keep the carried
+            # size within the scene, otherwise use the prop's numeric default.
+            scale_ = obj_.get("scale")
+            if scale_ is None:
+                scale_ = prior_.get("scale")
+            if scale_ is None:
+                scale_ = props2d.track_scale(obj_.get("prop"))
+            listed_.append(dict(obj_, scale=scale_))
         carried_, obj_gaps_ = continuity.carry_objects(world_obj_, listed_, cast, te - ts, tg_)     # anılmayan nesne kaybolmaz
         objs_ = listed_ + carried_; gaps_ += obj_gaps_
         gaze_ = ch_.get("gaze", {}); react_ = ch_.get("react", {})
@@ -206,4 +213,9 @@ def plan(episode_dir, bible, assets_dir, t0, t1, fps=None, size=(1280, 720)):
         if ts >= t1 and not (len(every_) > 1 and shot_cuts.continues(every_[-2][0], prev_beat_)):
             break                                                       # pencere sonrası yalnız kesintisiz süren komşular okunur
     out["context"] = shot_cuts.window_context(every_)       # pencere kenarında süren çekimin komşuları: parça parça üretimde kadraj aynı kalır
+    # Pose history is separate from camera continuity: an actor can persist
+    # through a nearby beat even when the rest of the cast changes.
+    lookback_ = pose_blend.history_seconds()
+    out["pose_context"] = [b for b, in_win in every_ if not in_win
+                           and t0 - lookback_ - 1e-9 <= b["t_end"] <= t0 + 1e-9]
     return out

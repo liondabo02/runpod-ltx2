@@ -114,6 +114,55 @@ def test_join_that_crosses_a_chunk_edge_is_identical_and_needs_the_neighbour_dat
     assert readability.camera_pops(whole, designs) == []
 
 
+def test_actual_frame_uses_pose_history_even_if_cast_changes_at_chunk_edge(tmp_path):
+    name = sorted(PROJECTS)[0]
+    planned, designs, tall = scene(tmp_path, name, ground_pickup, camera="geniş")
+    sheet_path = tmp_path / name / "ep" / "beat_sheet.json"
+    first = json.loads(sheet_path.read_text(encoding="utf-8"))["beats"][0]
+    first.update(t_end=5.0, scene_id="S")
+    second = dict(first, t_start=5.0, t_end=DUR, characters=[tall], choreo={
+        "motion": {tall: {"kind": "idle", "x0": -0.9}},
+        "objects": [{"prop": "bottle", "track": [{"t": 0, "holder": tall}]}],
+    })
+    sheet_path.write_text(json.dumps({"beats": [first, second]}), encoding="utf-8")
+
+    whole, part = planned(), planned(5, DUR)
+    assert not part["context"] and part["pose_context"]
+    expected = r2.frame(whole, designs, 5 + 1 / 12)
+    assert r2.frame(part, designs, 5 + 1 / 12).tobytes() == expected.tobytes()
+    no_history = dict(part, pose_context=[])
+    assert r2.engine_stamp(part, designs, 12) != r2.engine_stamp(no_history, designs, 12)
+    assert r2.frame(no_history, designs, 5 + 1 / 12).tobytes() != expected.tobytes()
+
+
+@pytest.mark.parametrize(("prop", "authored", "expected"), [
+    ("bottle", {}, 0.55),
+    ("kite", {"scale": None}, 0.32),
+    ("bottle", {"scale": 0.7}, 0.7),
+])
+def test_tracked_prop_size_survives_relisting_and_carrying(tmp_path, prop, authored, expected):
+    name = sorted(PROJECTS)[0]
+
+    def initial(tall, _other):
+        return [dict(prop=prop, track=[{"t": 0, "holder": tall}], **authored)]
+
+    planned, _designs, tall = scene(tmp_path, name, initial)
+    sheet_path = tmp_path / name / "ep" / "beat_sheet.json"
+    first = json.loads(sheet_path.read_text(encoding="utf-8"))["beats"][0]
+    first.update(t_end=3.0, scene_id="S")
+    second = dict(first, t_start=3.0, t_end=6.0, choreo={
+        "motion": first["choreo"]["motion"],
+        "objects": [{"prop": prop, "track": [{"t": 0, "holder": tall}]}],
+    })
+    third = dict(first, t_start=6.0, t_end=DUR, choreo={"motion": first["choreo"]["motion"]})
+    sheet_path.write_text(json.dumps({"beats": [first, second, third]}), encoding="utf-8")
+
+    for plan in (planned(), planned(6.0, DUR)):
+        actual = [b["choreo"]["objects"][0] for b in plan["beats"]]
+        assert [ob["scale"] for ob in actual] == [expected] * len(actual)
+        assert actual[-1]["carried"]
+
+
 def held_low(tall, _other):
     return [{"prop": "shovel", "track": [{"t": 0, "holder": tall}, {"t": DUR, "holder": tall}]}]
 

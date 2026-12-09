@@ -17,6 +17,11 @@ FWD_SHORTEN = 0.28           # öne uzanan kol ekranda en çok bu oranda kısal�
 FWD_FULL = 1.3
 
 
+def history_seconds():
+    """Maximum pose/turn lookback, including the last scan and pre-change probe."""
+    return (MAX_CHAIN + 1) * (max(TRANSITION_S, TURN_S) + BEFORE_S)
+
+
 def smooth(u):
     u = min(1.0, max(0.0, u))
     return u * u * (3 - 2 * u)

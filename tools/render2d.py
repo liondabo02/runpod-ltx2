@@ -823,7 +823,7 @@ def shot_needs(plan, designs, cid, run):
     Çekim boyunca tek değerdir (vuruş sınırını aşan çekimde de): kadraj kare kare ya da sınırda sıçramaz; çekimde olmayan tutuş/oturuş kadrajı açmaz."""
     out = {"held": None, "rise": 0.0, "sink": 0.0}
     for beat, a, b in run:
-        view, memo = dict(plan, beats=[beat]), {}
+        view, memo = _pose_view(plan, beat), {}
 
         def at(t_, _beat=beat, _view=view, _memo=memo):
             if t_ not in _memo:
@@ -934,12 +934,23 @@ def actor_state(beat, designs, cid, lt, px):
     return {"m": m, "kind": kind_e, "lte": lte, "dur": dur_e, "seg_d": seg_d, "reacting": reacting, "carry": ci, "stationary": stationary}
 
 
+def _pose_view(plan, beat):
+    """Sample one beat without hiding its preceding actor poses."""
+    start = beat["t_start"]
+    earliest = start - pose_blend.history_seconds()
+    history = [b for key in ("beats", "pose_context", "context") for b in plan.get(key, ())
+               if earliest - 1e-9 <= b["t_end"] <= start + 1e-9]
+    return dict(plan, beats=[beat], pose_context=history)
+
+
+
 def _history(plan, cid, beat, t):
     """t anı için bu oyuncunun kesintisiz geçmişindeki vuruş: bu vuruş ya da aynı mekânda hemen önceki (zaman atlaması yoksa)."""
     while beat is not None and t < beat["t_start"] - 1e-9:
         prev = None
         if beat.get("transition_kind") not in continuity.FREE:
-            prev = next((b for b in plan["beats"] if abs(b["t_end"] - beat["t_start"]) < 1e-6 and b.get("loc") == beat.get("loc")
+            prev = next((b for key in ("beats", "pose_context", "context") for b in plan.get(key, ())
+                         if abs(b["t_end"] - beat["t_start"]) < 1e-6 and b.get("loc") == beat.get("loc")
                          and cid in b["cast"]), None)
         beat = prev
     return beat if beat is not None and cid in beat["cast"] else None
@@ -1244,7 +1255,7 @@ def soft_camera(plan, designs, beat, t, items, _memo=None):
     now = dict(camera_raw(plan, designs, beat, t, items), soft=None)
 
     def view(beat_, t_):
-        return dict(plan, beats=[beat_])
+        return _pose_view(plan, beat_)
 
     def poses(beat_, t_):
         return poses_at(view(beat_, t_), designs, t_)
@@ -1532,7 +1543,8 @@ def engine_stamp(plan, designs, fps):
         if os.path.exists(p):
             h.update(fn.encode()); h.update(open(p, "rb").read())
     h.update(json.dumps(designs, sort_keys=True, default=str).encode())
-    h.update(json.dumps(plan.get("beats", []), sort_keys=True, default=str).encode())
+    for key in ("beats", "context", "pose_context"):
+        h.update(json.dumps(plan.get(key, []), sort_keys=True, default=str).encode())
     h.update(str(fps).encode()); h.update(os.environ.get("AHOS_STYLE", "").encode())
     return h.hexdigest()[:16]
 
