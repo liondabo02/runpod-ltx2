@@ -9,7 +9,7 @@ on:
   # push, PR ve elle tetikleme. Feature dalini elle calistirmak icin:
   #   Actions -> ahos-core -> Run workflow
   push:
-    branches: [main]
+    branches: [main, verify/ahos-studio-ci-media-20261210]
   pull_request:
   workflow_dispatch:
 
