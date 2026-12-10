@@ -91,3 +91,53 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_full_render_cli_reports_failed_delivery_to_caller(monkeypatch, capsys):
+    report = {"series_id": "test", "episode": "e001", "steps": [
+        {"worker": "render", "status": "DONE_DRAFT"},
+        {"worker": "distribution", "status": "BLOCKED"}]}
+    monkeypatch.setattr(sr, "run", lambda *a, **k: report)
+    monkeypatch.setattr(sys, "argv", ["showrunner.py", "--command", "test", "--render-seconds", "-1"])
+    assert sr.main() == 1
+    assert "distribution: BLOCKED" in capsys.readouterr().out
+
+
+def test_full_render_cli_requires_explicit_delivered_package(monkeypatch):
+    report = {"series_id": "test", "episode": "e001", "steps": [
+        {"worker": "render", "status": "DONE_DRAFT"}]}
+    monkeypatch.setattr(sr, "run", lambda *a, **k: report)
+    monkeypatch.setattr(sys, "argv", ["showrunner.py", "--command", "test", "--render-seconds", "-1"])
+    assert sr.main() == 1
+    report["steps"].append({"worker": "distribution", "status": "DONE_DRAFT"})
+    assert sr.main() == 1
+    report["steps"].append({"worker": "qa(video)", "status": "PASS"})
+    assert sr.main() == 0
+    report["steps"][0]["status"] = "BLOCKED"
+    assert sr.main() == 1
+
+
+def test_preview_cli_keeps_diagnostic_exit_behavior(monkeypatch):
+    report = {"series_id": "test", "episode": "e001", "steps": [
+        {"worker": "distribution", "status": "BLOCKED"}]}
+    monkeypatch.setattr(sr, "run", lambda *a, **k: report)
+    monkeypatch.setattr(sys, "argv", ["showrunner.py", "--command", "test", "--render-seconds", "12"])
+    assert sr.main() in (None, 0)
+
+
+def test_full_render_skips_visual_workers_when_voice_fails(monkeypatch, tmp_path):
+    from test_writers_room import good_beats
+
+    sheet = {"beats": good_beats(0, 30)}
+    monkeypatch.setattr(sr, "director_make_bible", lambda *a: BIBLE_RAW)
+    monkeypatch.setattr(wr, "run", lambda *a, **k: (sheet, [{"score": 0, "validator_errors": []}]))
+    monkeypatch.setattr(sr.vw, "run", lambda *a, **k: {"status": "NEEDS_REVISION", "lines": 0, "problems": ["missing model"]})
+    def unexpected(*a, **k):
+        raise AssertionError("visual worker ran after failed voice")
+    for worker in (sr.aw, sr.cw, sr.rw):
+        monkeypatch.setattr(worker, "run", unexpected)
+    report = sr.run("yeni fikir", None, 30, str(tmp_path), render_seconds=-1)
+    steps = {step["worker"]: step for step in report["steps"]}
+    assert "edit(animatic)" not in steps and "character_model" not in steps
+    assert steps["render"]["status"] == steps["distribution"]["status"] == "BLOCKED"
+    assert not list(tmp_path.rglob("film.mp4"))

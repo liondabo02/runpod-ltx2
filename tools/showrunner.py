@@ -362,13 +362,24 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
             led.add("lipsync", vstatus, "viseme zamanları voice_manifest içinde")
             report["steps"].append({"worker": "voice+lipsync", "status": vstatus, "lines": man["lines"],
                                     "problems": len(man["problems"])})
-            voiced = True
+            voiced = man["status"] == "PASSED"
         except Exception as e:                         # motor yoksa çökme, dürüstçe BLOCKED yaz
             led.add("voice", "BLOCKED", f"{type(e).__name__}: {str(e)[:200]}")
             report["steps"].append({"worker": "voice+lipsync", "status": "BLOCKED", "error": str(e)[:200]})
 
+    # A full production run must not spend render time on a blocked script or
+    # soundtrack. Preview/diagnostic calls retain the draft-only behavior.
+    stop_render = sheet and render_seconds < 0 and (
+        not voiced or qa["verdict"] != "PASS" or any(
+            step["worker"] == "action_staging" and step["status"] == "BLOCKED"
+            for step in report["steps"]))
+    if stop_render:
+        reason = "Tam üretim için senaryo, sahneleme veya ses denetimi geçmedi."
+        led.add("render", "BLOCKED", reason)
+        report["steps"].append({"worker": "render", "status": "BLOCKED", "error": reason})
+
     # 5b) Animatik (kurgu aşamasının ilk hâli)
-    if sheet:
+    if sheet and not stop_render:
         try:
             with we.working("animatic", "ön izleme videosunu kuruyor") as act:
                 am = aw.run(out)
@@ -381,7 +392,7 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
             report["steps"].append({"worker": "edit(animatic)", "status": "BLOCKED", "error": str(e)[:200]})
 
     # 5c) Karakter Tasarımcısı (var olan 2D çizici ve yüz okunurluğu kontrolü)
-    if sheet:
+    if sheet and not stop_render:
         try:
             with we.working("character", "karakter tasarımlarını hazırlıyor") as act:
                 cr = cw.run(os.path.join(base, sid), bible, engine="2d")
@@ -396,7 +407,7 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
             report["steps"].append({"worker": "character_model", "status": "BLOCKED", "error": str(e)[:200]})
 
     # 5d) Render (yerel Blender, kare kare; render_seconds=0 atlar, -1 tüm bölüm) + bağımsız video denetimi
-    if sheet and render_seconds:
+    if sheet and render_seconds and not stop_render:
         t1 = float(seconds) if render_seconds < 0 else min(float(render_seconds), float(seconds))
         try:
             with we.working("render", "ilk %d saniyenin karelerini çiziyor" % int(t1)) as act:
@@ -470,7 +481,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--command", required=True); p.add_argument("--series-id")
     p.add_argument("--seconds", type=int, default=480)
-    p.add_argument("--render-seconds", type=int, default=12, help="0=render yok, -1=tüm bölüm")
+    p.add_argument("--render-seconds", type=int, default=12, help="0=render yok, -1=tüm bölüm (teslim paketi yoksa komut başarısız olur)")
     p.add_argument("--script-file", help="sahibin senaryo metni (sadık mod)")
     p.add_argument("--beats-file", help="hazır beat_sheet.json (LLM yazımı atlanır)")
     p.add_argument("--enrich", action="store_true", help="sahip senaryosunu bozmadan görsel yaşam ekle (tepki, arka plan, şaka, ses); öneriler ayrı belgeye yazılır")
@@ -483,8 +494,18 @@ def main():
         bs, _rep = se_.enrich(bs, _b, use_llm=not a.no_llm_enrich)
         se_.write_report(_rep, os.path.splitext(a.beats_file)[0] + "_ENRICHMENT.md")
     txt = open(a.script_file, encoding="utf-8").read() if a.script_file else None
-    print(tell(run(a.command, a.series_id, a.seconds, render_seconds=a.render_seconds, script_text=txt, beats_sheet=bs)))
+    report = run(a.command, a.series_id, a.seconds, render_seconds=a.render_seconds, script_text=txt, beats_sheet=bs)
+    print(tell(report))
+    # A full production command must not be reported as a successful job until
+    # the existing delivery worker has assembled and verified its draft package.
+    # Preview-only callers keep their historical diagnostic behavior.
+    if a.render_seconds < 0:
+        status = {step["worker"]: step["status"] for step in report["steps"]}
+        required = {"render": "DONE_DRAFT", "qa(video)": "PASS", "distribution": "DONE_DRAFT"}
+        if any(status.get(worker) != expected for worker, expected in required.items()):
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
