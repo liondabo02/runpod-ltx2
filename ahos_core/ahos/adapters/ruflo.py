@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import time
 from dataclasses import dataclass
@@ -75,7 +76,7 @@ def _kill_tree(pid: int) -> None:
         )
     else:  # pragma: no cover - posix
         try:
-            os.killpg(os.getpgid(pid), 15)
+            os.killpg(pid, signal.SIGTERM)
         except OSError:
             pass
 
@@ -116,6 +117,7 @@ def make_ruflo_executor(
                 stdin=subprocess.DEVNULL,
                 stdout=log_handle,
                 stderr=subprocess.STDOUT,
+                start_new_session=(os.name != "nt"),
                 creationflags=(
                     subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
                 ),

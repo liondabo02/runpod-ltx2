@@ -44,9 +44,9 @@ def test_request_allows_only_known_endpoints() -> None:
             local_ollama.request(endpoint)
 
 
-def test_low_memory_blocks_before_any_request(monkeypatch) -> None:
+def test_low_memory_blocks_before_any_request(monkeypatch, tmp_path) -> None:
     calls: list[str] = []
-    monkeypatch.setenv("AHOS_MIN_FREE_MB", "2048")
+    monkeypatch.setattr(local_ollama, "LOCK", tmp_path / "inference.lock")
     monkeypatch.setattr(local_ollama, "memory_available", lambda: 1024 ** 3)
     monkeypatch.setattr(local_ollama, "request", lambda *a, **k: calls.append("x"))
     with pytest.raises(ModelError, match="2 GiB"):
@@ -140,3 +140,14 @@ def test_installed_model_check_does_not_download(monkeypatch) -> None:
         local_ollama.transport("sys", "prompt", _settings())
 
     assert called == ["tags"], "model yoksa indirme/pull çağrısı yapılmamalı"
+
+
+
+def test_inference_lock_releases_and_does_not_allow_nested_writer(monkeypatch, tmp_path):
+    monkeypatch.setattr(local_ollama, "LOCK", tmp_path / "inference.lock")
+    with local_ollama.inference_lock() as held:
+        assert held
+        with local_ollama.inference_lock() as duplicate:
+            assert not duplicate
+    with local_ollama.inference_lock() as reacquired:
+        assert reacquired

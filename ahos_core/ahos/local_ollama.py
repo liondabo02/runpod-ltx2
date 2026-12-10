@@ -3,16 +3,19 @@ import ctypes
 import json
 import os
 import urllib.request
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from .llm_executor import ModelError
+from .studio_lock import file_lock
 
 MODEL = 'qwen2.5-coder:1.5b'
 BASE = 'http://127.0.0.1:11434/v1'
-LOCK = Path(os.environ.get('USERPROFILE', 'C:/Users/esmak')) / 'Downloads/harun-ai-foundry/harun-ai-foundry/data/operations/local-inference.lock'
+LOCK = Path(os.environ.get('USERPROFILE') or Path.home()) / 'Downloads/harun-ai-foundry/harun-ai-foundry/data/operations/local-inference.lock'
 
 
 def memory_available():
+    if os.name != "nt":
+        return 0  # No trustworthy platform memory reading; fail closed.
     class Memory(ctypes.Structure):
         _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong)] + [(name, ctypes.c_ulonglong) for name in ('total','available','total_page','available_page','total_virtual','available_virtual','extended')]
     state=Memory();state.length=ctypes.sizeof(state)
@@ -23,19 +26,13 @@ def memory_available():
 
 @contextmanager
 def inference_lock():
-    import msvcrt
-    LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with LOCK.open('a+b') as handle:
-        if handle.seek(0, 2) == 0:handle.write(b'0');handle.flush()
-        handle.seek(0)
-        acquired=False
+    with ExitStack() as stack:
         try:
-            try:msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1);acquired=True
-            except OSError:pass
-            yield acquired
-        finally:
-            if acquired:
-                handle.seek(0);msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            stack.enter_context(file_lock(LOCK))
+        except (OSError, RuntimeError):
+            yield False
+        else:
+            yield True
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
