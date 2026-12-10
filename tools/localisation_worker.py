@@ -187,21 +187,44 @@ def build_lang_dir(episode_dir, bible, code, lang_info, llm=None, tts=vw.tts_rea
     return rep
 
 
+def _blocked_target(code, reason, message):
+    return {"lang": code, "status": "BLOCKED", "reason_code": reason, "lines": 0,
+            "untranslated": [], "voice_problems": [message], "dir": None,
+            "tts_engine": "not_run", "licence_status": None}
+
+
 def run(episode_dir, bible, langs=None, **kw):
-    cfg = json.load(open(os.path.join(ROOT, "studio", "pipeline", "languages.json"), encoding="utf-8"))
+    with open(os.path.join(ROOT, "studio", "pipeline", "languages.json"), encoding="utf-8") as handle:
+        cfg = json.load(handle)
     src = cfg.get("source", "tr")
-    todo = langs or [c for c, v in cfg["languages"].items() if v.get("enabled") and c != src]
-    return [build_lang_dir(episode_dir, bible, c, cfg["languages"][c], **kw) for c in todo if c in cfg["languages"]]
+    catalog = cfg["languages"]
+    todo = langs or [c for c, v in catalog.items() if v.get("enabled") and c != src]
+    reports = []
+    for code in todo:
+        info = catalog.get(code)
+        if info is None:
+            reports.append(_blocked_target(code, "UNKNOWN_LANGUAGE", "Dil dublaj kataloğunda tanımlı değil."))
+        elif info.get("dub_blocker"):
+            reports.append(_blocked_target(code, "DUB_NOT_READY", info["dub_blocker"]))
+        else:
+            reports.append(build_lang_dir(episode_dir, bible, code, info, **kw))
+    return reports
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--episode-dir", required=True); ap.add_argument("--series", required=True); ap.add_argument("--langs")
     a = ap.parse_args()
-    bible = json.load(open(a.series, encoding="utf-8"))
-    for r in run(a.episode_dir, bible, a.langs.split(",") if a.langs else None):
-        print("%s: %s | %d satır | çevrilmeyen: %d | ses sorunu: %d" % (r["lang"], r["status"], r["lines"], len(r["untranslated"]), len(r["voice_problems"])))
+    with open(a.series, encoding="utf-8") as handle:
+        bible = json.load(handle)
+    reports = run(a.episode_dir, bible, [code.strip() for code in a.langs.split(",")] if a.langs is not None else None)
+    for r in reports:
+        if r["status"] == "BLOCKED":
+            print("%s: BLOCKED [%s] | %s" % (r["lang"], r["reason_code"], r["voice_problems"][0]))
+        else:
+            print("%s: %s | %d satır | çevrilmeyen: %d | ses sorunu: %d" % (r["lang"], r["status"], r["lines"], len(r["untranslated"]), len(r["voice_problems"])))
+    return 2 if any(r["status"] == "BLOCKED" for r in reports) else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

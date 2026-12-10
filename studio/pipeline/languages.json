@@ -1,6 +1,8 @@
 {
   "_note": "Dublaj dilleri. 'enabled' dilleri yerelleştirme işçisi üretir. Sahip dilediği gibi değiştirebilir. Sesler: edge-tts (ticari kullanım: sahip kararı, review_required).",
   "source": "tr",
+  "_required_delivery_note": "Yayın hedefi, etkin deneme listesinden bağımsızdır; bu liste teslimin veya lisansın onaylandığı anlamına gelmez.",
+  "required_delivery_languages": ["tr", "kmr", "de", "ru", "uk", "fr", "en", "ar"],
   "languages": {
     "tr": {
       "name": "Türkçe",
@@ -104,6 +106,13 @@
       "child_female": "en-US-AnaNeural",
       "child_male": "en-US-AnaNeural",
       "order": 10
+    },
+    "uk": {
+      "name": "Українська",
+      "enabled": false,
+      "tts": "none",
+      "dub_blocker": "Ukraynaca çeviri ve lisansı uygun karakter sesleri henüz doğrulanmadı.",
+      "order": 11
     }
   },
   "_order_note": "Sahibin onayladığı sıra: 1 tr (kaynak), 2 de, 3 es, 4 fr, 5 ar, 6 pt, 7 ru, 8 hi, 9 kmr, 10 en"

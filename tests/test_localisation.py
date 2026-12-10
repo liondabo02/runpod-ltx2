@@ -112,3 +112,53 @@ def test_missing_or_untranslated_line_never_synthesizes_source_in_target_voice(t
     assert report["status"] == "NEEDS_REVISION" and report["untranslated"] == [0, 1]
     stale_barrier = json.loads((tmp_path / "lang/de/voice_manifest.json").read_text())
     assert calls == [] and stale_barrier["items"] == []
+
+
+def test_required_language_contract_preserves_optional_targets():
+    with open(os.path.join(lw.ROOT, "studio", "pipeline", "languages.json"), encoding="utf-8") as handle:
+        cfg = json.load(handle)
+    assert cfg["required_delivery_languages"] == ["tr", "kmr", "de", "ru", "uk", "fr", "en", "ar"]
+    assert set(cfg["required_delivery_languages"]) <= set(cfg["languages"])
+    assert [code for code, info in cfg["languages"].items() if info["enabled"]] == [
+        "tr", "de", "es", "fr", "ar", "pt", "ru", "hi", "kmr", "en"
+    ]
+
+
+def test_explicit_blocked_targets_do_not_fall_back_or_disappear(tmp_path, monkeypatch):
+    attempted = []
+
+    def spy(_episode_dir, _bible, code, _info, **_kw):
+        attempted.append(code)
+        return {"lang": code, "status": "PASSED"}
+
+    monkeypatch.setattr(lw, "build_lang_dir", spy)
+    reports = lw.run(str(tmp_path), {}, ["de", "uk", "../unknown", "en"])
+    assert attempted == ["de", "en"]
+    assert [r["lang"] for r in reports] == ["de", "uk", "../unknown", "en"]
+    unavailable, unknown = reports[1:3]
+    assert unavailable["status"] == unknown["status"] == "BLOCKED"
+    assert unavailable["reason_code"] == "DUB_NOT_READY"
+    assert unknown["reason_code"] == "UNKNOWN_LANGUAGE"
+    assert all(r["lines"] == 0 and r["dir"] is None and r["tts_engine"] == "not_run"
+               for r in (unavailable, unknown))
+    assert not list(tmp_path.iterdir())
+
+
+def test_default_targets_exclude_source_and_not_ready_language(tmp_path, monkeypatch):
+    monkeypatch.setattr(lw, "build_lang_dir", lambda _, __, code, info: code)
+    assert lw.run(str(tmp_path), {}) == ["de", "es", "fr", "ar", "pt", "ru", "hi", "kmr", "en"]
+
+
+def test_cli_exits_nonzero_for_unavailable_targets_without_producing_audio(tmp_path):
+    import subprocess
+    bible = tmp_path / "series.json"
+    bible.write_text("{}", encoding="utf-8")
+    episode = tmp_path / "episode"
+    result = subprocess.run(
+        [sys.executable, lw.__file__, "--episode-dir", str(episode), "--series",
+         str(bible), "--langs", "uk, xx"], capture_output=True, text=True, encoding="utf-8"
+    )
+    assert result.returncode == 2, result.stderr
+    assert "uk: BLOCKED" in result.stdout and "DUB_NOT_READY" in result.stdout
+    assert "xx: BLOCKED" in result.stdout and "UNKNOWN_LANGUAGE" in result.stdout
+    assert not episode.exists()
