@@ -38,8 +38,31 @@ jobs:
 
       - name: Bagimliliklar (yalniz test)
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "pytest>=9.1,<10"
+          python -m pip install "./ahos_core[test]"
+
+      - name: FFmpeg ve FFprobe (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends ffmpeg
+          fi
+
+      - name: FFmpeg ve FFprobe (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
+              !(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Medya araçları ön kontrolü
+        run: |
+          ffmpeg -version
+          ffprobe -version
 
       - name: Sozdizimi kontrolu
         run: python -m compileall -q ahos_core
@@ -68,9 +91,12 @@ jobs:
           con.execute("INSERT INTO missions (mission_id, status) VALUES ('m1','pending')")
           con.commit()
           try:
-              con.execute("UPDATE missions SET status='completed', last_error='x' WHERE mission_id='m1'")
+              con.execute("UPDATE missions SET status='completed' WHERE mission_id='m1'")
               con.commit()
-          except sqlite3.IntegrityError:
+          except sqlite3.IntegrityError as exc:
+              if exc.sqlite_errorname != "SQLITE_CONSTRAINT_TRIGGER":
+                  raise
+              assert con.execute("SELECT status FROM missions WHERE mission_id='m1'").fetchone() == ("pending",)
               print("OK: dogrudan SQL tamamlanma reddedildi")
               raise SystemExit(0)
           print("HATA: dogrudan SQL tamamlanma kabul edildi")
