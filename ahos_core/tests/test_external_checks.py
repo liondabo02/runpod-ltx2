@@ -4,6 +4,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from ahos.external_checks import CheckResult, run_suite, vitest_command
 
 
@@ -67,3 +69,10 @@ def test_check_result_contract() -> None:
     assert CheckResult("passed", 0, 1.0, "").passed is True
     assert CheckResult("timeout", None, 1.0, "").passed is False
     assert CheckResult("unavailable", None, 0.0, "").passed is False
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups only")
+def test_posix_runner_uses_its_own_process_group(tmp_path) -> None:
+    command = _script(tmp_path, "import os; assert os.getpgrp() == os.getpid()")
+    result = run_suite(command, cwd=tmp_path, timeout_seconds=30)
+    assert result.passed, result.summary
