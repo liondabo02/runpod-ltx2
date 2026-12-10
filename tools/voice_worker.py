@@ -342,7 +342,9 @@ def describe_voice_sources(items, engine):
             "naturalness": "NOT_EVALUATED"}
 
 
-def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang="tr", engine=None):
+def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang="tr", engine=None,
+        *, piper_language_info=None):
+    """Synthesize the episode; local Piper may use the caller's language entry."""
     sheet = json.load(open(os.path.join(episode_dir, "beat_sheet.json"), encoding="utf-8"))
     chars = {c["id"]: c for c in bible["characters"]}
     adir = os.path.join(episode_dir, "audio"); vdir = os.path.join(episode_dir, "visemes")
@@ -354,7 +356,7 @@ def run(episode_dir, bible, tts=tts_real, visemes=visemes_real, margin=0.3, lang
         # Explicit local runs stay local. Select the model for the requested
         # language, not the historical Turkish default for every language.
         import tts_local
-        info = load_languages().get(lang, {})
+        info = load_languages().get(lang, {}) if piper_language_info is None else piper_language_info
         if lang == "tr" and "piper" not in info:
             name = os.environ.get("AHOS_PIPER_MODEL", "tr_TR-dfki-medium")
             info = dict(info, piper={"model": name})

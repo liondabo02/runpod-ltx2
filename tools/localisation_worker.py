@@ -171,9 +171,12 @@ def build_lang_dir(episode_dir, bible, code, lang_info, llm=None, tts=vw.tts_rea
         with open(os.path.join(ldir, "localisation_report.json"), "w", encoding="utf-8") as handle:
             json.dump(rep, handle, ensure_ascii=False, indent=2)
         return rep
-    if loc["engine"] == "piper":                         # yerel, lisansı denetlenmiş ses (dil başına model)
-        tts = lambda text, voice, rate, pitch, out_wav, _m=loc["model"]: vw.tts_piper(text, voice, rate, pitch, out_wav, model=_m)  # noqa: E731
-    man = vw.run(ldir, bible, tts=tts, visemes=visemes, lang=code, engine=tts_local.engine_info(loc) if loc["engine"] == "piper" else None)
+    if loc["engine"] == "piper":
+        # Reuse the voice worker's per-character validation and source evidence.
+        # Passing a one-model TTS callback would bypass both.
+        man = vw.run(ldir, bible, visemes=visemes, lang=code, piper_language_info=lang_info)
+    else:
+        man = vw.run(ldir, bible, tts=tts, visemes=visemes, lang=code)
     missing = [i for i in range(len(lines)) if i not in tr]
     rep = {"lang": code, "status": man["status"] if not missing else "NEEDS_REVISION", "lines": len(lines), "untranslated": missing,
            "voice_problems": man["problems"], "dir": ldir, "licence_status": man.get("licence_status"), "tts_engine": man.get("tts_engine"),

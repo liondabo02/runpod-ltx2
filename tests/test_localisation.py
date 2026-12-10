@@ -162,3 +162,78 @@ def test_cli_exits_nonzero_for_unavailable_targets_without_producing_audio(tmp_p
     assert "uk: BLOCKED" in result.stdout and "DUB_NOT_READY" in result.stdout
     assert "xx: BLOCKED" in result.stdout and "UNKNOWN_LANGUAGE" in result.stdout
     assert not episode.exists()
+
+
+def _configured_piper_dub(tmp_path, monkeypatch, *, commercial, secondary_locale="de_DE"):
+    import hashlib
+    import wave
+    import audio_qa
+    import audio_polish
+
+    (tmp_path / "beat_sheet.json").write_text(json.dumps({"beats": [
+        {"t_start": 0, "t_end": 8, "dialogue": "a: Burada mı? | b: Evet!", "characters": ["a", "b"]},
+    ]}), encoding="utf-8")
+    models = tmp_path / "models"
+    models.mkdir()
+    default, explicit = "de_DE-thorsten-medium", "de_DE-kerstin-low"
+    digests = {}
+    for stem, locale in ((default, "de_DE"), (explicit, secondary_locale)):
+        data = stem.encode()
+        (models / (stem + ".onnx")).write_bytes(data)
+        (models / (stem + ".onnx.json")).write_text(json.dumps({"language": {"code": locale}}), encoding="utf-8")
+        digests[stem] = hashlib.sha256(data).hexdigest()
+
+    monkeypatch.setenv("AHOS_TTS", "piper")
+    monkeypatch.setenv("AHOS_PIPER_DIR", str(models))
+    monkeypatch.setenv("AHOS_COMMERCIAL", "1" if commercial else "0")
+    # build_lang_dir accepts the exact supplied catalog entry; do not silently
+    # swap its default for a different entry looked up by the voice worker.
+    monkeypatch.setattr(lw.vw, "load_languages", lambda: {"de": {"piper": {"model": "de_DE-not-present"}}})
+    piper_calls = []
+    def synth(_text, _voice, _rate, _pitch, out, *, model):
+        piper_calls.append(os.path.basename(model).removesuffix(".onnx"))
+        with wave.open(out, "wb") as w:
+            w.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            w.writeframes(bytes(32000))
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("local dubbing must not call a cloud provider")
+    monkeypatch.setattr(lw.vw, "tts_piper", synth)
+    monkeypatch.setattr(lw.vw, "tts_real_edge", unexpected)
+    monkeypatch.setattr(audio_qa, "read_wav", lambda _: (None, 16000))
+    monkeypatch.setattr(audio_qa, "validate_speech", lambda *_: ([], {}))
+    monkeypatch.setattr(audio_polish, "polish_wav", lambda _: None)
+    bible = {"characters": [{"id": "a"}, {"id": "b", "voice": {"piper": {"de": explicit}}}]}
+    rep = lw.build_lang_dir(
+        str(tmp_path), bible, "de", {"name": "Deutsch", "piper": {"model": default}},
+        llm=lambda *_args, **_kw: {"lines": [{"i": 0, "text": "Hier?"}, {"i": 1, "text": "Ja!"}]},
+        visemes=lambda *_: [{}], shorten_rounds=0,
+    )
+    man = json.loads((tmp_path / "lang/de/voice_manifest.json").read_text(encoding="utf-8"))
+    return rep, man, piper_calls, digests
+
+
+def test_local_dub_routes_explicit_and_default_models_with_actual_hashes(tmp_path, monkeypatch):
+    rep, man, calls, digests = _configured_piper_dub(tmp_path, monkeypatch, commercial=False)
+    assert rep["status"] == "PASSED" and rep["tts_engine"] == "piper:mixed"
+    assert rep["licence_status"] == "review_required" and man["lang"] == "de"
+    assert calls == ["de_DE-thorsten-medium", "de_DE-kerstin-low"]
+    assert [(r["char"], r["voice_model_sha256"]) for r in man["items"]] == [
+        ("a", digests[calls[0]]), ("b", digests[calls[1]])
+    ]
+    assert rep["voice_sources"]["distinct_piper_model_count"] == 2
+
+
+def test_local_dub_refuses_unverified_explicit_model_in_commercial_mode(tmp_path, monkeypatch):
+    rep, man, calls, _ = _configured_piper_dub(tmp_path, monkeypatch, commercial=True)
+    assert rep["status"] == "NEEDS_REVISION"
+    assert calls == ["de_DE-thorsten-medium"]
+    assert [r["char"] for r in man["items"]] == ["a"]
+    assert any("ticari lisansı doğrulanmadı" in p for p in rep["voice_problems"])
+
+
+def test_local_dub_refuses_wrong_language_explicit_model_without_fallback(tmp_path, monkeypatch):
+    rep, man, calls, _ = _configured_piper_dub(tmp_path, monkeypatch, commercial=False, secondary_locale="tr_TR")
+    assert rep["status"] == "NEEDS_REVISION"
+    assert calls == ["de_DE-thorsten-medium"]
+    assert [r["char"] for r in man["items"]] == ["a"]
+    assert any("dili istenen dille eşleşmiyor" in p for p in rep["voice_problems"])
