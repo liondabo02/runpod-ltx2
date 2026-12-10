@@ -376,7 +376,7 @@ def _draw_objects(cv, cam, beat, items, designs, lt, owner="__free__", emit=None
         slot = "__late__" if late else ("__free__" if own is None else own)
         if slot != owner:
             continue
-        full = lambda c, cm, o_=ob, x_=x, y_=y: props2d.draw(c, cm, o_["prop"], x_, y_, 0.0, 0, scale=o_.get("scale", 0.55))
+        full = lambda c, cm, o_=ob, x_=x, y_=y: props2d.draw(c, cm, o_["prop"], x_, y_, 0.0, 0, scale=o_.get("scale", 0.55), tracked=True)
         body = full
         into = _entry_target(beat, ob.get("track") or [], st)
         if into:
@@ -1300,6 +1300,19 @@ def soft_camera(plan, designs, beat, t, items, _memo=None):
     return now
 
 
+def _decorative_headwear(items):
+    """Wear an untracked hat on the actual moving head, not the character's nominal height."""
+    if not items:
+        return None
+    # Preserve the same wearer policy as props2d.place: adult if present, otherwise first.
+    actor = max(items, key=lambda a: a[1]["height"])
+    _, design, pose, *_ = actor if actor[1]["height"] > 1.3 else items[0]
+    cx, cy, rx, ry = pp.face_ellipse(design, pose)
+    scale = min(1.0, rx / 0.34)
+    return pose["x"] + cx, cy + 0.98 * ry + 0.10 * scale, scale
+
+
+
 def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, camera_only=False,
           actor_trace_only=False):
     """trace (dict) verilirse çizimin GERÇEK yerleşimi yazılır: kamera, pozlar ve çizim sırasıyla katmanlar [(tür, kimlik, çizici(cv, cam), nokta)].
@@ -1441,7 +1454,11 @@ def frame(plan, designs, t, bible_chars=None, trace=None, poses_only=False, came
         if kind in BACK_PROPS:
             continue
         wx, wy = props2d.place(kind, xs, [designs[c]["height"] for c in beat["cast"]], t, lt, dur)
-        decor_ = lambda c, cm, k0=kind, x0=wx, y0=wy, i0=k_: props2d.draw(c, cm, k0, x0, y0, t, i0)
+        hat_ = _decorative_headwear(items) if kind == "hat" and preset != "insert" else None
+        scale_ = 1.0
+        if hat_ is not None:
+            wx, wy, scale_ = hat_
+        decor_ = lambda c, cm, k0=kind, x0=wx, y0=wy, i0=k_, s0=scale_: props2d.draw(c, cm, k0, x0, y0, t, i0, scale=s0)
         decor_(cv, cam)
         if emit is not None:
             emit("object", f"decorative:{k_}:{kind}", decor_, (wx, wy))

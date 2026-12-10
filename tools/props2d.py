@@ -51,7 +51,7 @@ def extent(kind, scale=1.0):
             def y(self, v):
                 return size / 2 - v * ppm
         cv = pp.Cv(size, size, ss=1); cv.img.paste(back, (0, 0, size, size))
-        draw(cv, _C(), kind, 0.0, 0.0, 0.0, 0, scale=scale)
+        draw(cv, _C(), kind, 0.0, 0.0, 0.0, 0, scale=scale, tracked=True)
         r, g, b = ImageChops.difference(cv.img, Image.new("RGB", cv.img.size, back)).split()
         box = ImageChops.lighter(ImageChops.lighter(r, g), b).getbbox()
         _EXTENT[key] = (0.0, 0.0, 0.0) if box is None else (
@@ -59,7 +59,7 @@ def extent(kind, scale=1.0):
     return _EXTENT[key]
 
 
-def draw(cv, cam, kind, wx, wy, t, k=0, scale=1.0):
+def draw(cv, cam, kind, wx, wy, t, k=0, scale=1.0, *, tracked=False):
     ow = _o(cam); s = cam.s * scale
     x, y = cam.x(wx), cam.y(wy)
     if kind == "seed":
@@ -121,8 +121,12 @@ def draw(cv, cam, kind, wx, wy, t, k=0, scale=1.0):
         cv.poly([(x - 0.1 * s, y - 0.14 * s), (x + 0.1 * s, y - 0.14 * s), (x + 0.12 * s, y + 0.14 * s), (x - 0.12 * s, y + 0.14 * s)], (255, 205, 80), INK, ow)
     elif kind == "kite":
         fl = math.sin(t * 3 + k) * 0.08 * s
-        cv.line([(x, y), (x + fl, y - 0.9 * s)], INK, max(2, int(ow * 0.7)))
-        cv.poly([(x + fl, y - 1.5 * s), (x + fl + 0.28 * s, y - 1.2 * s), (x + fl, y - 0.85 * s), (x + fl - 0.28 * s, y - 1.2 * s)], (90, 170, 235), INK, ow)
+        # Choreographed kite: wind the line in, keeping the grip and diamond
+        # size fixed. The untracked flying artwork keeps its full tether.
+        lift = 0.48 if tracked else 0.0
+        cv.line([(x, y), (x + fl, y - (0.9 - lift) * s)], INK, max(2, int(ow * 0.7)))
+        cv.poly([(x + fl, y - (1.5 - lift) * s), (x + fl + 0.28 * s, y - (1.2 - lift) * s),
+                 (x + fl, y - (0.85 - lift) * s), (x + fl - 0.28 * s, y - (1.2 - lift) * s)], (90, 170, 235), INK, ow)
     elif kind == "shovel":
         cv.line([(x, y - 0.6 * s), (x, y)], (150, 100, 60), max(3, int(ow * 2)))
         cv.poly([(x - 0.1 * s, y), (x + 0.1 * s, y), (x + 0.07 * s, y + 0.22 * s), (x - 0.07 * s, y + 0.22 * s)], (190, 190, 200), INK, ow)
