@@ -155,3 +155,21 @@ def test_child_env_has_no_paid_keys(tmp_path, monkeypatch) -> None:
 
     leaked = json.loads((project / "env.json").read_text(encoding="utf-8").replace("'", '"'))
     assert leaked == {}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions only")
+def test_runner_session_is_separate_from_controller(tmp_path) -> None:
+    import os
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    _gate(project)
+    cli = _fake_cli(
+        tmp_path,
+        "import os\n"
+        "from pathlib import Path\n"
+        f"assert os.getsid(0) != {os.getsid(0)}\n"
+        "Path('proof.txt').write_text('ok', encoding='utf-8')\n",
+    )
+    result = _executor(tmp_path, cli)(_item(), "engineer-1")
+    assert result.success, result.summary
