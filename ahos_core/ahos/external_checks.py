@@ -13,6 +13,7 @@ when the wall clock expires.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -41,7 +42,8 @@ def _kill_tree(pid: int) -> None:
         )
     else:  # pragma: no cover - posix
         try:
-            os.killpg(os.getpgid(pid), 15)
+            # The POSIX child starts a new session whose group ID is its PID.
+            os.killpg(pid, signal.SIGTERM)
         except OSError:
             pass
 
@@ -68,6 +70,7 @@ def run_suite(
                     stdin=subprocess.DEVNULL,
                     stdout=out,
                     stderr=err,
+                    start_new_session=(os.name != "nt"),
                     creationflags=(
                         subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
                     ),
