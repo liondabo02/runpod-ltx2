@@ -523,37 +523,69 @@ def normalize_act(beats, t0, t1, act_no, default_loc=None, valid_locs=None):
         b.setdefault("dialogue", "")
     return beats
 
-def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None):
-    """Perdeler paralel yazılır (AHOS_ACT_PARALLEL, varsayılan 3): ücretsiz LLM'ler yavaş; süreklilik için önceki perdenin PLANI verilir."""
+def _act_number(beat, seconds, n):
+    # Match build's rounded cut points, including non-divisible lengths.
+    from bisect import bisect_right
+    step = seconds / n
+    return bisect_right([round(i * step) for i in range(1, n)], float(beat["t_start"])) + 1
+
+
+def _handoff(beat):
+    return {k: beat[k] for k in ("action", "dialogue", "characters", "location") if k in beat}
+
+
+def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None, *, previous_beats=None):
+    """Write independent acts; in repair mode reuse acts without findings verbatim."""
     from concurrent.futures import ThreadPoolExecutor
     n = len(outline["acts"]); step = seconds / n
     outline["_seconds"] = seconds                 # dizi formülü iskeleti bölümün toplam süresine göre çizilir
     locs = {l["id"] for l in bible.get("locations", [])}
     lock = __import__("threading").Lock()
     done = {}
+    prior = {}
+    for b in previous_beats or []:
+        prior.setdefault(_act_number(b, seconds, n), []).append(b)
 
     def gen(i):
         t0, t1 = round((i - 1) * step), round(i * step)
-        if cache is not None and not notes_by_act and str(i) in cache["acts"]:
+        if previous_beats is not None and i not in (notes_by_act or {}) and i in prior:
+            say(f"Perde {i}/{n}: önceki taslak aynen korundu.")
+            return i, prior[i]
+        if cache is not None and previous_beats is None and not notes_by_act and str(i) in cache["acts"]:
             say(f"Perde {i}/{n}: önceki denemeden alındı.")
-            return i, cache["acts"][str(i)]
+            res = cache["acts"][str(i)]
+            fix_names(res, bible)
+            return i, res
         say(f"Perde {i}/{n} yazılıyor ({t0}-{t1} sn)...")
         prev = outline["acts"][i - 2].get("summary") if i > 1 else None
         tail = ("önceki perdenin özeti: " + str(prev)) if prev else None
         dl = outline["acts"][i - 1].get("location_id")
-        got = write_act(bible, outline, i, t0, t1, (notes_by_act or {}).get(i), tail)
+        notes = list((notes_by_act or {}).get(i, []))
+        if previous_beats is not None:
+            if prior.get(i - 1) and i - 1 not in (notes_by_act or {}):
+                tail = ("Değişmeyen önceki perdenin gerçek sonu; aynı eylemi tekrarlama: "
+                        + json.dumps(_handoff(prior[i - 1][-1]), ensure_ascii=False))
+            if prior.get(i + 1) and i + 1 not in (notes_by_act or {}):
+                notes.append({"issue": "Sonraki perde değişmiyor; onun açılışını tekrar etme, ona bağlan.",
+                              "next_act_opener": _handoff(prior[i + 1][0])})
+            if prior.get(i):
+                notes.append({"issue": "Bu perdenin taslağında yalnız bulguların gerektirdiği değişikliği yap. "
+                                       "Diğer olayları ve konuşanları koru.",
+                              "current_act": prior[i]})
+        got = write_act(bible, outline, i, t0, t1, notes or None, tail)
         want = need_beats(t0, t1)
         for _ in range(2):                       # model az vuruş yazdıysa sayıyı açıkça isteyip tekrar dene
             if len([x for x in got if isinstance(x, dict)]) >= want * 0.8:
                 break
             try:
-                got = write_act(bible, outline, i, t0, t1, [{"issue": f"Yalnız {len(got)} vuruş yazdın; TAM {want} vuruş yaz, her biri 6-9 sn."}], tail)
+                got = write_act(bible, outline, i, t0, t1, notes + [{"issue": f"Yalnız {len(got)} vuruş yazdın; TAM {want} vuruş yaz, her biri 6-9 sn."}], tail)
             except RuntimeError:
                 break
         if len([x for x in got if isinstance(x, dict)]) < want * 0.8:
             got = split_long([x for x in got if isinstance(x, dict)], t0, t1)
         res = normalize_act(got, t0, t1, i, dl if dl in locs else None, locs)
-        if cache is not None and not notes_by_act:
+        fix_names(res, bible)
+        if cache is not None and previous_beats is None and not notes_by_act:
             with lock:
                 cache["acts"][str(i)] = res
                 _cache_save(out_dir, cache)
@@ -574,7 +606,6 @@ def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None):
     beats = []
     for i in range(1, n + 1):
         beats += done[i]
-    fix_names(beats, bible)
     return beats
 
 
@@ -618,6 +649,45 @@ def save(out_dir, outline, beats, seconds, bible, history, errs, total):
     return sheet
 
 
+def _revision_notes(crit, errs, qfind, beats, seconds, n):
+    notes = {}
+    def add(i, f):
+        notes.setdefault(_act_number(beats[i], seconds, n), []).append(f)
+    for f in [*crit.get("findings", []), *qfind]:
+        if not isinstance(f, dict):
+            continue
+        i = f.get("beat")
+        if not SOURCE["text"] and str(f.get("issue", "")).startswith("KALITE duygu_egrisi:") and beats:
+            # A flat curve is episode-wide; the rubric's first peak isn't necessarily
+            # the scene to fix. Revise the later obstacle/climax against the preserved start.
+            i = min(len(beats) - 1, (len(beats) + 1) // 2)
+            f = dict(f, beat=i, issue=f["issue"] + " İlk perdedeki duyguyu tekrar etme. "
+                     "Burada engel ve tepkiyi kısa replik ve görülebilir hareketle göster; "
+                     "duygu sayılarını oynanan tepkiye göre yaz. Yalnız sayıları değiştirme.")
+        if type(i) is int and 0 <= i < len(beats):
+            add(i, f)
+    for e in errs[:20]:
+        m = re.search(r"(?:beat\[(\d+)\]|\bvuruş (\d+)\b)", e)
+        i = int(m.group(1) or m.group(2)) if m else -1
+        if 0 <= i < len(beats):
+            add(i, {"beat": i, "issue": e})
+        else:
+            # A truly global validator error has no safely identifiable act.
+            for act in range(1, n + 1):
+                notes.setdefault(act, []).append({"issue": e})
+    return notes
+
+
+def _save_revision(out_dir, r, beats, errs, quality):
+    """Preserve the candidate separately, never replacing the best checked draft."""
+    pending = os.path.join(out_dir, "writers_room_revision_pending.json")
+    with open(pending + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"round": r, "critic": "PENDING", "validator_errors": errs,
+                   "independent_quality": quality, "beats": beats}, f, ensure_ascii=False, indent=2)
+    os.replace(pending + ".tmp", pending)
+    return pending
+
+
 def run(bible, idea, seconds, out_dir, rounds=2):
     key = hashlib.sha1(json.dumps([bible.get("series_id"), idea, seconds], ensure_ascii=False).encode()).hexdigest()[:12]
     cache = _cache_load(out_dir, key)
@@ -631,7 +701,7 @@ def run(bible, idea, seconds, out_dir, rounds=2):
     outline = dict(outline, _brief=idea or "")  # sahneler sadece model özetine değil, asıl fikre de bağlı kalır
     beats = build(bible, outline, seconds, cache=cache, out_dir=out_dir)
     history, best = [], None
-    n = len(outline["acts"]); step = seconds / n
+    n = len(outline["acts"])
     for r in range(rounds + 1):
         errs, warns = validate({"beats": beats}, bible, seconds)
         errs, fwarn = formula_check(errs, beats, bible, seconds)
@@ -643,6 +713,7 @@ def run(bible, idea, seconds, out_dir, rounds=2):
             pending = [{"round": r, "validator_errors": errs, "critic": "PENDING",
                         "proofreading": "PENDING", "formula_warnings": fwarn}]
             save(out_dir, outline, beats, seconds, bible, pending, errs, None)
+        pending_revision = _save_revision(out_dir, r, beats, errs, quality) if r else None
         say(f"Tur {r}: doğrulayıcı hata {len(errs)}, kalite rubriği {quality['verdict']}; eleştirmen puanlıyor...")
         try:
             total, crit = critique(beats, bible)
@@ -657,22 +728,18 @@ def run(bible, idea, seconds, out_dir, rounds=2):
         if best is None or key < best[0]:
             best = (key, beats, errs, total)
             save(out_dir, outline, beats, seconds, bible, history, errs, total)   # kontrol noktası
+        if pending_revision:
+            os.unlink(pending_revision)
         if not errs and not qfind and total >= PASS_SCORE and safety_ok:
             break
         if r == rounds:
             break
-        notes = {}
-        for f in crit.get("findings", []):
-            if isinstance(f.get("beat"), int) and 0 <= f["beat"] < len(beats):
-                act = min(n, int(float(beats[f["beat"]]["t_start"]) // step) + 1)
-                notes.setdefault(act, []).append(f)
-        for e in errs[:20]:
-            notes.setdefault(1, []).append({"issue": e})
-        for f in qfind:
-            act = min(n, int(float(beats[f["beat"]]["t_start"]) // step) + 1)
-            notes.setdefault(act, []).append(f)
+        notes = _revision_notes(crit, errs, qfind, beats, seconds, n)
+        if not notes:
+            history.append({"round": r + 1, "repair_skipped": "NO_ACTIONABLE_FINDINGS"})
+            break
         try:
-            beats = build(bible, outline, seconds, notes or None)
+            beats = build(bible, outline, seconds, notes, previous_beats=beats)
         except RuntimeError as e:
             history.append({"round": r + 1, "repair_failed": str(e)})
             break

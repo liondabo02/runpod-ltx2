@@ -112,6 +112,63 @@ class T(unittest.TestCase):
         self.assertEqual(report["final_validator_errors"], [])
         self.assertIsNone(report["final_score"])
 
+    def test_targeted_repair_reuses_other_acts_at_rounded_cuts(self):
+        outline = {"acts": [{"summary": "plan only"} for _ in range(3)]}
+        initial = good_beats(0, 21) + good_beats(21, 41) + good_beats(41, 62)
+        initial[2]["action"] = "The actual end of the first act"
+        initial[6]["action"] = "The actual start of the next act"
+        seen = []
+        def writer(bible, outline, i, t0, t1, notes, tail):
+            seen.append((i, t0, t1, notes, tail))
+            res = good_beats(t0, t1)
+            res[0]["action"] = "The scene was repaired"
+            return res
+        with patch.object(wr, "write_act", writer):
+            result = wr.build(BIBLE, outline, 62, {2: [{"issue": "repair"}]}, previous_beats=initial)
+        self.assertEqual(len(seen), 1)
+        i, t0, t1, notes, tail = seen[0]
+        self.assertEqual((i, t0, t1), (2, 21, 41))
+        self.assertIn(initial[2]["action"], tail)
+        self.assertEqual(notes[1]["next_act_opener"]["action"], initial[6]["action"])
+        self.assertEqual(notes[2]["current_act"], initial[3:6])
+        self.assertEqual(result[:3], initial[:3])
+        self.assertEqual(result[6:], initial[6:])
+        self.assertEqual(result[3]["action"], "The scene was repaired")
+
+    def test_repair_routes_real_validator_error_and_flat_curve_to_later_act(self):
+        initial = good_beats(0, 30) + good_beats(30, 60)
+        q, f = wr.quality_check(initial, BIBLE)
+        self.assertIn("duygu_egrisi", q["failed"])
+        f = [x for x in f if x["issue"].startswith("KALITE duygu_egrisi:")]
+        notes = wr._revision_notes({"findings": []}, ["beat[5]: invalid cast"], f, initial, 60, 2)
+        self.assertEqual(set(notes), {2})
+        self.assertEqual([x["beat"] for x in notes[2]], [4, 5])
+        self.assertIn("Yalnız sayıları değiştirme", notes[2][0]["issue"])
+
+    def test_pending_repair_does_not_replace_previous_checked_draft(self):
+        class Interrupted(BaseException):
+            pass
+        outline = {"title": "T", "acts": [{}, {}]}
+        initial = good_beats(0, 30) + good_beats(30, 60)
+        revised = json.loads(json.dumps(initial))
+        revised[4]["action"] = "A new action in the second act"
+        def critic(beats, _):
+            if beats == revised:
+                raise Interrupted()
+            return 85, {"scores": {"guvenlik": 10}, "findings": [{"beat": 4, "issue": "new action"}]}
+        with tempfile.TemporaryDirectory() as d, patch.object(wr, "write_outline", return_value=outline), \
+                patch.object(wr, "build", side_effect=[initial, revised]) as build, \
+                patch.object(wr, "critique", side_effect=critic):
+            with self.assertRaises(Interrupted):
+                wr.run(BIBLE, "fikir", 60, d)
+            self.assertEqual(build.call_args.kwargs["previous_beats"], initial)
+            with open(os.path.join(d, "beat_sheet.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["beats"], initial)
+            with open(os.path.join(d, "writers_room_revision_pending.json"), encoding="utf-8") as f:
+                pending = json.load(f)
+            self.assertEqual(pending["beats"], revised)
+            self.assertEqual(pending["critic"], "PENDING")
+
     def test_pipeline(self):
         wr.llm_call = Fake()
         with tempfile.TemporaryDirectory() as d:
