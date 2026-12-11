@@ -77,6 +77,12 @@ jobs:
           python -m pytest -q -p no:cacheprovider ahos_core/tests/test_cartoon_continuous_controller.py | Tee-Object -FilePath cloud-qa-artifacts/controller-tests.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Production engine and scene contracts
+        shell: pwsh
+        run: |
+          python -m pytest -q -p no:cacheprovider ahos_core/tests/test_production_engine.py ahos_core/tests/test_scene_contract.py | Tee-Object -FilePath cloud-qa-artifacts/production-tests.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload cloud proof even when a test fails
         if: always()
         uses: actions/upload-artifact@v4
