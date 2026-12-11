@@ -86,9 +86,15 @@ def record_episode(series_dir, eid, sheet):
            "speakers": speakers, "ending": str(beats[-1].get("action", ""))[:200] if beats else "", "open_threads": threads,
            "duration_s": float(beats[-1]["t_end"]) if beats else 0, "recorded": time.strftime("%Y-%m-%d %H:%M")}
     mem["episodes"] = [e for e in mem["episodes"] if e["id"] != eid] + [rec]
+    for o, episode_ids in list(mem["objects"].items()):
+        keep = [ep for ep in episode_ids if ep != eid]
+        if keep:
+            mem["objects"][o] = keep
+        else:
+            del mem["objects"][o]
     for o in objs:
         mem["objects"].setdefault(o, []).append(eid)
-    mem["threads"] = (mem["threads"] + [{"ep": eid, "t": t} for t in threads])[-12:]
+    mem["threads"] = ([t for t in mem["threads"] if t["ep"] != eid] + [{"ep": eid, "t": t} for t in threads])[-12:]
     save(series_dir, mem)
     return rec
 

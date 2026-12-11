@@ -141,3 +141,113 @@ def test_full_render_skips_visual_workers_when_voice_fails(monkeypatch, tmp_path
     assert "edit(animatic)" not in steps and "character_model" not in steps
     assert steps["render"]["status"] == steps["distribution"]["status"] == "BLOCKED"
     assert not list(tmp_path.rglob("film.mp4"))
+
+
+def _full_story_fixture(*, flat=False):
+    from test_writers_room import good_beats
+    beats = good_beats(0, 30) + good_beats(30, 60)
+    actions = [
+        "A parkta sarı bir uçurtma ve bulut desenini fark eder.",
+        "B yürüyüşe çıkan ördeklere el sallar.",
+        "A uzaktaki salıncağa doğru iki adım yürür.",
+        "B başını kaldırır ve bir rüzgâr sesi duyar.",
+        "A şaşkınlıkla geri çekilir ve B'ye bakar.",
+        "B ellerini açıp gülümser.",
+        "A sarı şapkayı gölgede görünce eğilir.",
+        "B bulut desenli uçurtmayı görünce göz kırpar.",
+    ]
+    dialogue = [
+        "a: Şu desene bak! | b: Ben de gördüm.",
+        "a: Nereye gidiyorlar? | b: Göle doğru.",
+        "a: Buradan dönelim. | b: Olur, geliyorum.",
+        "a: Bu ses ne? | b: Galiba rüzgâr.",
+        "a: Bir an korktum. | b: Yanındayım.",
+        "a: Ah, geçti. | b: Hadi elimi tut.",
+        "a: Boncuğu gördün mü? | b: Yok, şapka var!",
+        "a: Demek oradaymış. | b: Birlikte gördük!",
+    ]
+    for i, b in enumerate(beats):
+        b.update(action=actions[i], dialogue=dialogue[i])
+        b["emotion"] = {"valence": .6 if flat else (.15 if i == 4 else .75),
+                        "arousal": .8 if i == 4 else .35, "intensity": .5}
+    return {"title": "Bulut deseni", "logline": "VERIFIED_STORY_FACT", "total_seconds": 60, "beats": beats}
+
+
+def test_story_failure_blocks_full_render_even_with_passing_voice(monkeypatch, tmp_path):
+    sheet = _full_story_fixture(flat=True)
+    assert sr.validate(sheet, BIBLE_RAW, 60)[0] == []
+    assert wr.quality_check(sheet["beats"], BIBLE_RAW)[0]["failed"] == ["duygu_egrisi"]
+    monkeypatch.delenv("AHOS_WRITER_STRUCTURED_JSON", raising=False)
+    monkeypatch.setattr(sr, "director_make_bible", lambda *a: BIBLE_RAW)
+    # A high writer score cannot replace the independent verdict on its actual selected draft.
+    monkeypatch.setattr(wr, "run", lambda *a, **k: (sheet, [{"score": 99, "validator_errors": []}]))
+    monkeypatch.setattr(sr.vw, "run", lambda *a, **k: {"status": "PASSED", "lines": 16, "problems": []})
+    called = []
+    for worker in (sr.aw, sr.cw, sr.rw):
+        monkeypatch.setattr(worker, "run", lambda *a, **k: called.append(a) or {"status": "BLOCKED"})
+    report = sr.run("kalite testi", None, 60, str(tmp_path), render_seconds=-1)
+    steps = {step["worker"]: step for step in report["steps"]}
+    assert steps["voice+lipsync"]["status"] == "DONE_DRAFT"
+    assert steps["qa"]["errors"] == 0 and steps["qa"]["story_failed"] == ["duygu_egrisi"]
+    assert steps["render"]["status"] == steps["distribution"]["status"] == "BLOCKED"
+    assert not called and not list(tmp_path.rglob("film.mp4"))
+
+
+def test_blocked_attempt_facts_never_enter_next_writer_input(monkeypatch, tmp_path):
+    from copy import deepcopy
+    from pathlib import Path
+    sheet = _full_story_fixture()
+    assert wr.quality_check(sheet["beats"], BIBLE_RAW)[0]["verdict"] == "OLCULEBILIR_ESIKLER_GECTI"
+    drafts = [deepcopy(sheet), deepcopy(sheet)]
+    drafts[0]["logline"] = "DRAFT_ONLY_LOGLINE"
+    drafts[0]["beats"][-1]["action"] += " DRAFT_ONLY_ENDING"
+    writer_input = []
+    def writer(bible, idea, *a):
+        writer_input.append(idea)
+        return drafts[len(writer_input)-1], [{"score": 85, "validator_errors": []}]
+    monkeypatch.delenv("AHOS_WRITER_STRUCTURED_JSON", raising=False)
+    monkeypatch.setattr(sr, "director_make_bible", lambda *a: BIBLE_RAW)
+    monkeypatch.setattr(wr, "run", writer)
+    monkeypatch.setattr(sr.vw, "run", lambda *a, **k: {"status": "NEEDS_REVISION", "lines": 0, "problems": ["missing"]})
+    first = sr.run("ilk konu", None, 60, str(tmp_path), render_seconds=-1)
+    second = sr.run("bağımsız ikinci konu", first["series_id"], 60, str(tmp_path), render_seconds=-1)
+    assert [first["episode"], second["episode"]] == ["e001", "e002"]
+    assert writer_input[1] == "bağımsız ikinci konu"
+    sdir = Path(tmp_path, first["series_id"])
+    bible = json.loads((sdir / "series-bible.json").read_text(encoding="utf-8"))
+    memory = sr.sm.load(sdir)
+    assert not bible["continuity"]["episodes"] and not bible["continuity"]["running_facts"]
+    assert not memory["episodes"] and not memory["threads"] and not memory["objects"]
+    assert "DRAFT_ONLY_LOGLINE" in (sdir / "episodes/e001/beat_sheet.json").read_text(encoding="utf-8")
+
+
+def test_only_completed_draft_enters_continuity_and_recording_is_idempotent(monkeypatch, tmp_path):
+    from copy import deepcopy
+    from pathlib import Path
+    sheet = _full_story_fixture()
+    recorded = []
+    def writer(bible, idea, *a):
+        recorded.append(idea)
+        return deepcopy(sheet), [{"score": 90, "validator_errors": []}]
+    monkeypatch.delenv("AHOS_WRITER_STRUCTURED_JSON", raising=False)
+    monkeypatch.setattr(sr, "director_make_bible", lambda *a: BIBLE_RAW)
+    monkeypatch.setattr(wr, "run", writer)
+    monkeypatch.setattr(sr.vw, "run", lambda *a: {"status": "PASSED", "lines": 16, "problems": []})
+    monkeypatch.setattr(sr.aw, "run", lambda *a: {"status": "PASSED", "duration_s": 60, "voiced_lines": 16})
+    monkeypatch.setattr(sr.cw, "run", lambda *a, **k: {"status": "PASSED", "characters": [], "approximations": []})
+    monkeypatch.setattr(sr.rw, "run", lambda *a: {"status": "PASSED", "frames": 720, "clip": "fake fixture"})
+    monkeypatch.setattr(sr.vqa, "check", lambda *a: {"verdict": "PASS", "problems": []})
+    monkeypatch.setattr(sr.dw, "run", lambda *a: {"status": "PASSED", "problems": []})
+    first = sr.run("ilk konu", None, 60, str(tmp_path), render_seconds=-1)
+    assert any(step["status"] == "RECORDED_TECHNICAL_DRAFT" for step in first["steps"])
+    sdir = Path(tmp_path, first["series_id"])
+    bp = sdir / "series-bible.json"
+    bible = json.loads(bp.read_text(encoding="utf-8"))
+    sr._record_completed_draft(sdir, bp, bible, first["episode"], sheet)
+    memory = sr.sm.load(sdir)
+    assert [ep["id"] for ep in memory["episodes"]] == ["e001"]
+    assert memory["objects"]["kite"] == ["e001"]
+    assert [fact for fact in bible["continuity"]["running_facts"] if "VERIFIED_STORY_FACT" in fact] == ["e001: VERIFIED_STORY_FACT"]
+    sr.run("ikinci konu", first["series_id"], 60, str(tmp_path), render_seconds=0)
+    assert "VERIFIED_STORY_FACT" in recorded[1]
+    assert len(sr.sm.load(sdir)["episodes"]) == 1

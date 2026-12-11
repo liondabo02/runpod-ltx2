@@ -230,6 +230,43 @@ class StepLog(list):
 
 
 
+_FULL_REQUIRED = {"render": "DONE_DRAFT", "qa(video)": "PASS", "distribution": "DONE_DRAFT"}
+
+
+def _full_package_ready(steps):
+    status = {step["worker"]: step["status"] for step in steps}
+    return all(status.get(worker) == expected for worker, expected in _FULL_REQUIRED.items())
+
+
+def _reserve_episode(sdir, bible):
+    # Attempts have distinct directories even if no story has been accepted.
+    ids = {e["id"] for e in bible["continuity"]["episodes"]}
+    episodes = os.path.join(sdir, "episodes")
+    os.makedirs(episodes, exist_ok=True)
+    ids.update(os.listdir(episodes))
+    n = max((int(x[1:]) for x in ids if re.fullmatch(r"e[0-9]+", x)), default=0) + 1
+    while True:
+        eid = f"e{n:03d}"
+        out = os.path.join(episodes, eid)
+        try:
+            os.mkdir(out)
+            return eid, out
+        except FileExistsError:
+            n += 1
+
+
+def _record_completed_draft(sdir, bible_path, bible, eid, sheet):
+    sm.record_episode(sdir, eid, sheet)
+    continuity = bible["continuity"]
+    if not any(ep["id"] == eid for ep in continuity["episodes"]):
+        continuity["episodes"].append({"id": eid, "title": sheet.get("title"),
+                                        "logline": sheet.get("logline"), "status": "DONE_DRAFT"})
+    fact = f"{eid}: {sheet['logline']}" if sheet.get("logline") else None
+    if fact and fact not in continuity["running_facts"]:
+        continuity["running_facts"].append(fact)
+    write_json(bible_path, bible)
+
+
 def run(command, series_id=None, seconds=480, base=None, render_seconds=12, script_text=None, beats_sheet=None):
     base = base or os.path.join(ROOT, "series")
     report = {"command": command, "steps": StepLog(), "series_id": None, "episode": None}
@@ -266,15 +303,13 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
     report["series_id"] = sid
 
     # 2) Bölüm klasörü
-    n = len(bible["continuity"]["episodes"]) + 1
-    eid = f"e{n:03d}"
-    out = os.path.join(base, sid, "episodes", eid)
+    sdir = os.path.join(base, sid)
+    eid, out = _reserve_episode(sdir, bible)
     report["episode"] = eid
     idea = command
     if bible["continuity"]["running_facts"]:
         idea += "\nÖnceki bölümlerden süreklilik: " + " | ".join(bible["continuity"]["running_facts"][-5:])
 
-    sdir = os.path.join(base, sid)
     ctx = sm.context_block(sdir)                      # dizi hafızası: önceki bölümlerin olguları
     if ctx:
         idea += "\n" + ctx
@@ -316,10 +351,6 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
                 os.path.join(out, "beat_sheet.json"))
         report["steps"].append({"worker": "writers_room", "status": status, "score": last["score"],
                                 "validator_errors": len(last["validator_errors"])})
-        bible["continuity"]["episodes"].append({"id": eid, "title": sheet.get("title"), "logline": sheet.get("logline"), "status": status})
-        if sheet.get("logline"):
-            bible["continuity"]["running_facts"].append(f"{eid}: {sheet['logline']}")
-        write_json(bible_path, bible)
     except RuntimeError as e:
         led.add("writers_room", "FAILED", str(e)[:300])
         report["steps"].append({"worker": "writers_room", "status": "FAILED", "error": str(e)[:300]})
@@ -329,10 +360,9 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
     # 4) Bağımsız doğrulama (kodla, üretici değil)
     if sheet:
         try:
-            rec = sm.record_episode(sdir, eid, sheet)
             drift = sm.lock_canon(sdir, bible)
             led.add("memory", "DONE_DRAFT" if not drift else "NEEDS_REVISION",
-                    f"{eid} kaydedildi; kilit kayması: {len(drift)}", os.path.join(sdir, "memory.json"))
+                    f"Varlık kilidi denetlendi; kilit kayması: {len(drift)}", os.path.join(sdir, "memory.json"))
             report["steps"].append({"worker": "series_memory", "status": "DONE_DRAFT" if not drift else "NEEDS_REVISION", "drift": drift})
         except Exception as e:  # noqa: BLE001
             led.add("memory", "BLOCKED", f"{type(e).__name__}: {str(e)[:200]}")
@@ -344,11 +374,18 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
         with we.working("validator", "senaryoyu süre ve kurallara göre denetliyor") as act:
             errs, warns = validate(sheet, bible, seconds)
             (act.done if not errs else act.failed)("%d hata, %d uyarı" % (len(errs), len(warns)))
-        qa = {"verdict": "PASS" if not errs else "NEEDS_REVISION", "errors": errs, "warnings": warns,
-              "creative": "NOT_EVALUATED", "cost_eur": 0, "generated_at": now()}
+        # Score the actual selected sheet, never a discarded repair or an LLM score.
+        independent = wr.quality_check(sheet["beats"], bible)[0]
+        story_required = render_seconds < 0 and not script_text and not beats_sheet
+        story_ok = independent["verdict"] == "OLCULEBILIR_ESIKLER_GECTI"
+        qa = {"verdict": "PASS" if not errs and (not story_required or story_ok) else "NEEDS_REVISION",
+              "errors": errs, "warnings": warns, "story_required": story_required,
+              "independent_story": independent, "creative": "NOT_EVALUATED", "cost_eur": 0, "generated_at": now()}
         write_json(os.path.join(out, "quality_report.json"), qa)
         led.add("qa", qa["verdict"], f"{len(errs)} hata, {len(warns)} uyarı", os.path.join(out, "quality_report.json"))
-        report["steps"].append({"worker": "qa", "status": qa["verdict"], "errors": len(errs)})
+        report["steps"].append({"worker": "qa", "status": qa["verdict"], "errors": len(errs),
+                                "story_verdict": independent["verdict"], "story_failed": independent["failed"],
+                                "story_unmeasured": independent["unmeasured"]})
 
     # 5) Ses + dudak senkronu işçisi (bağlı)
     voiced = False
@@ -448,6 +485,18 @@ def run(command, series_id=None, seconds=480, base=None, render_seconds=12, scri
             led.add("distribution", "BLOCKED", f"{type(e).__name__}: {str(e)[:200]}")
             report["steps"].append({"worker": "distribution", "status": "BLOCKED", "error": str(e)[:200]})
 
+    if sheet and render_seconds < 0:
+        if _full_package_ready(report["steps"]):
+            try:
+                _record_completed_draft(sdir, bible_path, bible, eid, sheet)
+                report["steps"].append({"worker": "series_continuity", "status": "RECORDED_TECHNICAL_DRAFT"})
+                led.add("continuity", "RECORDED_TECHNICAL_DRAFT", "Doğrulanan taslak gelecek bölüme aktarılabilir; yayın onayı değil")
+            except (OSError, KeyError, TypeError, ValueError) as e:
+                report["steps"].append({"worker": "series_continuity", "status": "BLOCKED", "error": str(e)[:200]})
+                led.add("continuity", "BLOCKED", str(e)[:200])
+        else:
+            report["steps"].append({"worker": "series_continuity", "status": "ATTEMPT_ONLY"})
+
     # 6) Kalan aşamalar: dürüst durum
     for wid, skill, what, connected in PIPELINE:
         if wid in ("director", "qa") or connected:
@@ -499,11 +548,8 @@ def main():
     # A full production command must not be reported as a successful job until
     # the existing delivery worker has assembled and verified its draft package.
     # Preview-only callers keep their historical diagnostic behavior.
-    if a.render_seconds < 0:
-        status = {step["worker"]: step["status"] for step in report["steps"]}
-        required = {"render": "DONE_DRAFT", "qa(video)": "PASS", "distribution": "DONE_DRAFT"}
-        if any(status.get(worker) != expected for worker, expected in required.items()):
-            return 1
+    if a.render_seconds < 0 and not _full_package_ready(report["steps"]):
+        return 1
     return 0
 
 
