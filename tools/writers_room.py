@@ -534,6 +534,60 @@ def _handoff(beat):
     return {k: beat[k] for k in ("action", "dialogue", "characters", "location") if k in beat}
 
 
+def _repair_emotion_beat(beats, i, brief):
+    """Produce one compact creative edit; production metadata stays untouched."""
+    beat = beats[i]
+    fields = ("valence", "arousal", "intensity")
+    schema = _json_object({
+        "action": {"type": "string"},
+        "emotion": _json_object({k: {"type": "number"} for k in fields}),
+    })
+    cast = beat.get("characters") or []
+    context = {"fikir": brief, "mekan": beat.get("location"), "karakterler": cast,
+               "önceki_eylem": beats[i - 1].get("action") if i else None,
+               "değiştirilecek_eylem": beat.get("action"), "mevcut_replik_değişmeyecek": beat.get("dialogue"),
+               "sonraki_eylem": beats[i + 1].get("action") if i + 1 < len(beats) else None}
+    system = (
+        "Bir çocuk çizgi filminin tek sahne hareketini düzelt; hikâyeyi özetleme. "
+        "action: tek kısa Türkçe cümlede, mevcut sahne eylemi sırasında kısa bir duraksama, "
+        "tereddüt veya şaşkınlık göster. Fiziksel tepkiyi yaz: bir adım geri çekilme, bakış veya yüz ifadesi. "
+        "Önceki/sonraki olayları, onların nesnelerini ve çözümü tekrar anlatma. Diyalog veya yeni karakter ekleme. "
+        "Duygu sayıları bu yeni hareketi yansıtsın: üzülme/şaşırma ile sevinç aynı değil. "
+        "valence -1..1 (olumsuzdan olumluya), arousal ve intensity 0..1. "
+        'Yalnız JSON: {"action":"","emotion":{"valence":0,"arousal":0,"intensity":0}}.'
+    )
+    c = llm_json(system, json.dumps(context, ensure_ascii=False), temperature=0.35,
+                 need=["action", "emotion"], tries=1, schema=schema, max_tokens=180)
+    action, emotion = c["action"], c["emotion"]
+    if (not isinstance(action, str) or not action.strip() or len(action) > 220
+            or re.search(r"[|:\r\n]", action)
+            or action.strip().casefold() == (beat.get("action") or "").strip().casefold()
+            or not isinstance(emotion, dict) or set(emotion) != set(fields)
+            or any(type(emotion[k]) not in (int, float)
+                   or not (-1 if k == "valence" else 0) <= emotion[k] <= 1 for k in fields)):
+        raise RuntimeError("Kısa duygu düzeltmesi geçerli sahne hareketi üretmedi")
+    return dict(beat, action=action.strip(), emotion=emotion)
+
+
+def _emotion_repair_blockers(before, after, bible, seconds):
+    """Reject trades between quality measures even when their failure count is equal."""
+    def rules(beats):
+        errs = validate({"beats": beats}, bible, seconds)[0]
+        return set(formula_check(errs, beats, bible, seconds)[0])
+    old = quality_check(before, bible)[0]
+    new = quality_check(after, bible)[0]
+    issues = sorted(rules(after) - rules(before))
+    if new["criteria"].get("duygu_egrisi", {}).get("status") != "GECTI":
+        issues.append("duygu_egrisi")
+    # An unchecked criterion is not a successful substitute for a checked one.
+    for name, result in new["criteria"].items():
+        old_status = old["criteria"].get(name, {}).get("status")
+        if ((result["status"] == "KALDI" and old_status != "KALDI")
+                or (result["status"] == "OLCULEMEDI" and old_status in {"KALDI", "GECTI"})):
+            issues.append(name)
+    return sorted(set(issues))
+
+
 def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None, *, previous_beats=None):
     """Write independent acts; in repair mode reuse acts without findings verbatim."""
     from concurrent.futures import ThreadPoolExecutor
@@ -545,6 +599,26 @@ def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None, 
     prior = {}
     for b in previous_beats or []:
         prior.setdefault(_act_number(b, seconds, n), []).append(b)
+
+    # One grounded scene edit when the only episode finding is the emotion
+    # curve; other findings still go through the existing act repair path.
+    notes_all = [(act, f) for act, fs in (notes_by_act or {}).items() for f in fs]
+    if (previous_beats and not SOURCE["text"] and not detail_on(bible) and len(notes_all) == 1
+            and notes_all[0][1].get("compact_emotion_repair") is True):
+        act, finding = notes_all[0]
+        i = finding["beat"]
+        if 0 <= i < len(previous_beats) and _act_number(previous_beats[i], seconds, n) == act:
+            say(f"Perde {act}/{n}: yalnız duygu vuruşu {i} deneniyor.")
+            try:
+                beats = list(previous_beats)
+                beats[i] = _repair_emotion_beat(previous_beats, i, outline.get("_brief") or "")
+                blockers = _emotion_repair_blockers(previous_beats, beats, bible, seconds)
+                if not blockers:
+                    return beats
+                say("Tek vuruş önerisi reddedildi: " + ", ".join(blockers))
+            except RuntimeError as e:
+                say("Tek vuruş önerisi kullanılamadı: " + str(e))
+            # Do not promote a partial fix; retain the existing scoped act revision.
 
     def gen(i):
         t0, t1 = round((i - 1) * step), round(i * step)
@@ -653,15 +727,19 @@ def _revision_notes(crit, errs, qfind, beats, seconds, n):
     notes = {}
     def add(i, f):
         notes.setdefault(_act_number(beats[i], seconds, n), []).append(f)
-    for f in [*crit.get("findings", []), *qfind]:
+    from itertools import chain
+    for f, independent in chain(((f, False) for f in crit.get("findings", [])),
+                                ((f, True) for f in qfind)):
         if not isinstance(f, dict):
             continue
+        f = {k: v for k, v in f.items() if k != "compact_emotion_repair"}
         i = f.get("beat")
-        if not SOURCE["text"] and str(f.get("issue", "")).startswith("KALITE duygu_egrisi:") and beats:
+        if (independent and not SOURCE["text"] and beats
+                and str(f.get("issue", "")).startswith("KALITE duygu_egrisi:")):
             # A flat curve is episode-wide; the rubric's first peak isn't necessarily
             # the scene to fix. Revise the later obstacle/climax against the preserved start.
             i = min(len(beats) - 1, (len(beats) + 1) // 2)
-            f = dict(f, beat=i, issue=f["issue"] + " İlk perdedeki duyguyu tekrar etme. "
+            f = dict(f, beat=i, compact_emotion_repair=True, issue=f["issue"] + " İlk perdedeki duyguyu tekrar etme. "
                      "Burada engel ve tepkiyi kısa replik ve görülebilir hareketle göster; "
                      "duygu sayılarını oynanan tepkiye göre yaz. Yalnız sayıları değiştirme.")
         if type(i) is int and 0 <= i < len(beats):

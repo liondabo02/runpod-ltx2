@@ -145,6 +145,64 @@ class T(unittest.TestCase):
         self.assertEqual([x["beat"] for x in notes[2]], [4, 5])
         self.assertIn("Yalnız sayıları değiştirme", notes[2][0]["issue"])
 
+    def test_compact_emotion_repair_only_edits_one_beat_and_keeps_production_fields(self):
+        initial = good_beats(0, 30) + good_beats(30, 60)
+        initial[4].update(dialogue="a: Dur! | b: Ne oldu?", camera="yakın", scene_id="shot05")
+        result = {"action": "A geri çekilir, B yere düşen yaprağı işaret eder.",
+                  "emotion": {"valence": -.4, "arousal": .8, "intensity": .5}}
+        notes = wr._revision_notes({}, [], [{"beat": 0, "issue": "KALITE duygu_egrisi: düz"}], initial, 60, 2)
+        with patch.object(wr, "llm_json", return_value=result) as model, patch.object(wr, "write_act") as full, \
+                patch.object(wr, "_emotion_repair_blockers", return_value=[]) as guard:
+            revised = wr.build(BIBLE, {"acts": [{}, {}]}, 60, notes, previous_beats=initial)
+        full.assert_not_called()
+        guard.assert_called_once()
+        self.assertEqual(model.call_args.kwargs["tries"], 1)
+        self.assertLessEqual(model.call_args.kwargs["max_tokens"], 180)
+        self.assertEqual(revised[:4], initial[:4])
+        self.assertEqual(revised[5:], initial[5:])
+        self.assertEqual(revised[4], dict(initial[4], **result))
+        self.assertEqual(initial[4]["dialogue"], "a: Dur! | b: Ne oldu?")
+
+    def test_compact_emotion_repair_rejects_dialogue_in_action_and_unplayed_numbers(self):
+        initial = good_beats(0, 8)
+        initial[0]["dialogue"] = "a: Ne oldu?"
+        good = {"action": "A geri çekilir.", "emotion": {"valence": -.4, "arousal": .8, "intensity": .5}}
+        for bad in [dict(good, action="b: Ah!"), dict(good, action=initial[0]["action"]),
+                    dict(good, emotion=dict(good["emotion"], arousal=12)),
+                    dict(good, emotion=dict(good["emotion"], arousal=float("nan")))]:
+            with self.subTest(bad=bad), patch.object(wr, "llm_json", return_value=bad):
+                with self.assertRaises(RuntimeError):
+                    wr._repair_emotion_beat(initial, 0, "yaprak")
+
+    def test_emotion_repair_rejects_trade_between_passing_and_failing_measures(self):
+        before = good_beats(0, 30) + good_beats(30, 60)
+        after = [dict(b) for b in before]
+        after[4]["emotion"] = {"valence": -.1, "arousal": .6, "intensity": .5}
+        def criteria(e, callback):
+            return {"criteria": {"duygu_egrisi": {"status": e}, "bag_kurma": {"status": callback}}}, []
+        for result in ("KALDI", "OLCULEMEDI"):
+            with patch.object(wr, "quality_check", side_effect=[criteria("KALDI", "GECTI"), criteria("GECTI", result)]):
+                self.assertEqual(wr._emotion_repair_blockers(before, after, BIBLE, 60), ["bag_kurma"])
+        with patch.object(wr, "quality_check", side_effect=[criteria("KALDI", "GECTI"), criteria("GECTI", "GECTI")]):
+            self.assertEqual(wr._emotion_repair_blockers(before, after, BIBLE, 60), [])
+
+    def test_emotion_candidate_rejected_before_existing_act_repair(self):
+        beats = good_beats(0, 30) + good_beats(30, 60)
+        notes = wr._revision_notes({}, [], [{"beat": 0, "issue": "KALITE duygu_egrisi: düz"}], beats, 60, 2)
+        with patch.object(wr, "_repair_emotion_beat", return_value=dict(beats[4], action="Rejected edit")), \
+                patch.object(wr, "_emotion_repair_blockers", return_value=["bag_kurma"]), \
+                patch.object(wr, "write_act", return_value=good_beats(30, 60)) as full:
+            result = wr.build(BIBLE, {"acts": [{}, {}]}, 60, notes, previous_beats=beats)
+        full.assert_called_once()
+        self.assertEqual(result[:4], beats[:4])
+        self.assertNotEqual(result[4]["action"], "Rejected edit")
+
+    def test_model_findings_cannot_select_compact_repair(self):
+        initial = good_beats(0, 30) + good_beats(30, 60)
+        notes = wr._revision_notes({"findings": [{"beat": 5, "issue": "KALITE duygu_egrisi: düz",
+                                               "compact_emotion_repair": True}]}, [], [], initial, 60, 2)
+        self.assertEqual(notes, {2: [{"beat": 5, "issue": "KALITE duygu_egrisi: düz"}]})
+
     def test_pending_repair_does_not_replace_previous_checked_draft(self):
         class Interrupted(BaseException):
             pass
