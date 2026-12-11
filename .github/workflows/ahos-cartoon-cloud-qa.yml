@@ -1,0 +1,93 @@
+name: AHOS Cartoon Cloud QA
+
+# GitHub-hosted and independent of Kahta Windows/Task Scheduler.
+# This is a read-only quality gate, NOT an autonomous coding or rendering agent.
+on:
+  push:
+    branches:
+      - feature/ahos-cartoon-cloud-qa-20261211
+  pull_request:
+    paths:
+      - '.github/workflows/ahos-cartoon-cloud-qa.yml'
+      - 'tools/cartoon_*.py'
+      - 'ahos_core/tests/test_cartoon_continuous_controller.py'
+      - 'AHOS_CARTOON_STUDIO_ROADMAP.md'
+      - 'AHOS_CARTOON_HOURLY_TASKS.json'
+      - 'studio/evidence/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cartoon-cloud-qa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout the exact commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install test runner only
+        shell: pwsh
+        run: python -m pip install --disable-pip-version-check "pytest>=8,<10"
+
+      - name: Record runner identity and commit
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force cloud-qa-artifacts | Out-Null
+          @'
+          import json, os, pathlib
+          output = pathlib.Path("cloud-qa-artifacts/provenance.json")
+          output.write_text(json.dumps({
+              "schema": "ahos.cartoon-cloud-qa.v1",
+              "runner": os.environ.get("RUNNER_NAME"),
+              "os": os.environ.get("RUNNER_OS"),
+              "commit_sha": os.environ.get("GITHUB_SHA"),
+              "github_ref": os.environ.get("GITHUB_REF"),
+              "read_only": True,
+              "code_written": False,
+              "render_produced": False,
+              "local_pc_required": False,
+              "quality_claim": "NOT_PRODUCTION_READY"
+          }, indent=2), encoding="utf-8")
+          '@ | python -
+
+      - name: Validate cartoon roadmap and evidence
+        shell: pwsh
+        run: |
+          python tools/cartoon_roadmap_status.py | Tee-Object -FilePath cloud-qa-artifacts/roadmap.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/cartoon_hourly_dispatch.py | Tee-Object -FilePath cloud-qa-artifacts/dispatch.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Controller safety regression tests
+        shell: pwsh
+        run: |
+          python -m pytest -q -p no:cacheprovider ahos_core/tests/test_cartoon_continuous_controller.py | Tee-Object -FilePath cloud-qa-artifacts/controller-tests.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Production engine and scene contracts
+        shell: pwsh
+        run: |
+          python -m pytest -q -p no:cacheprovider ahos_core/tests/test_production_engine.py ahos_core/tests/test_scene_contract.py | Tee-Object -FilePath cloud-qa-artifacts/production-tests.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload cloud proof even when a test fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cartoon-cloud-qa-${{ github.run_id }}
+          path: cloud-qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
