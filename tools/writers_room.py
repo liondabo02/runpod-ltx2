@@ -324,7 +324,7 @@ def _act_schema(bible, count, detail, formula):
                                   "minItems": count, "maxItems": count}})
 
 
-def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
+def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None, *, segment=None):
     a = outline["acts"][act_no - 1]
     src = _source_slice(act_no, len(outline["acts"])) if SOURCE["text"] else ""
     fmt = formula_of(bible)
@@ -337,19 +337,27 @@ def write_act(bible, outline, act_no, t0, t1, notes=None, prev_tail=None):
     if fmt:
         extra += sfm.writer_block(fmt, total, t0, t1) + " Formül kuralları genel yazım kurallarından önce gelir.\n"
     brief = (outline.get("_brief") or "").strip()
+    count = segment[2] if segment else need_beats(t0, t1)
+    segment_hint = ""
+    if segment:
+        offset, full_count, _ = segment
+        segment_hint = (f"Bu çağrı yalnız perdenin {offset + 1}–{offset + count}/{full_count} vuruşları. "
+                        "Öncesinin gerçekleşmiş eyleminden devam et; özetleme, aynı eylemi yeniden kurma. "
+                        "Eylem ve kamera tek kısa cümle, ses ve replik kısa olsun. "
+                        + ("Perdenin bütün sonucunu bu parçada bitirme.\n" if offset + count < full_count
+                           else "Bu parçada perde hedefine var.\n"))
     u = (f"Bible: {bible_summary(bible)}\n"
          + (f"SAHİBİN ASIL FİKRİ (perde özetiyle çelişirse bunu koru): {brief}\n" if brief and not src else "")
          + f"Perde {act_no}/{len(outline['acts'])}: {json.dumps(a, ensure_ascii=False)}\n"
          f"{('BU PERDENİN SENARYO METNİ (sadık kal):' + chr(10) + src + chr(10)) if src else ''}"
-         f"Zaman aralığı: {t0}-{t1} sn. TAM OLARAK {need_beats(t0, t1)} vuruş yaz (vuruş başına 6-9 sn), aralıksız ve kesintisiz; {talk}.\n"
-         + extra
+         f"Zaman aralığı: {t0}-{t1} sn. TAM OLARAK {count} vuruş yaz (vuruş başına 6-9 sn), aralıksız ve kesintisiz; {talk}.\n"
+         + segment_hint + extra
          + (f"Önceki perde sonu: {prev_tail}\n" if prev_tail else "")
          + (f"Düzeltilecek eleştiriler: {json.dumps(notes, ensure_ascii=False)}\n" if notes else "")
          + 'JSON: {"beats":[{"t_start":0,"t_end":6,"scene_id":"","location":"<bible id>","light_time":"",'
            '"characters":["<bible id>"],"action":"","dialogue":"","emotion":{"valence":0,"arousal":0,"intensity":0},'
            '"camera":"","sound":"","safety_note":""' + (',"acting":"","music":"","transition":""' if detail_on(bible) else "")
            + (',"formula_slot":"","gag_motif":""' if fmt else "") + '}]}')
-    count = need_beats(t0, t1)
     options = {}
     if os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1":
         options = {"schema": _act_schema(bible, count, detail_on(bible), bool(fmt)),
@@ -588,12 +596,41 @@ def _emotion_repair_blockers(before, after, bible, seconds):
     return sorted(set(issues))
 
 
+def _short_local_segments(bible, seconds):
+    """Bound the known short, local structured writer path; leave other modes alone."""
+    from urllib.parse import urlsplit
+    host = urlsplit(os.environ.get("AHOS_LLM_BASE", "")).hostname
+    return (os.environ.get("AHOS_WRITER_STRUCTURED_JSON") == "1"
+            and host in {"localhost", "127.0.0.1", "::1"} and 30 <= seconds <= 120
+            and not SOURCE["text"] and not detail_on(bible))
+
+
+def _write_segments(bible, outline, i, t0, t1, notes, tail, default_loc, locs):
+    count = need_beats(t0, t1)
+    result = []
+    for start in range(0, count, 2):
+        end = min(start + 2, count)
+        # One shared boundary formula; uneven partitions never shift the requested end.
+        a = round(t0 + (t1 - t0) * start / count, 1)
+        b = round(t0 + (t1 - t0) * end / count, 1)
+        got = write_act(bible, outline, i, a, b, notes or None, tail,
+                        segment=(start, count, end - start))
+        if not isinstance(got, list) or len(got) != end - start or any(not isinstance(x, dict) for x in got):
+            raise RuntimeError(f"Perde {i}, vuruş {start + 1}–{end}: sahne sayısı geçersiz")
+        beats = normalize_act(got, a, b, i, default_loc, locs)
+        fix_names(beats, bible)
+        result.extend(beats)
+        tail = "Gerçekleşen son vuruş: " + json.dumps(_handoff(result[-1]), ensure_ascii=False)
+    return result
+
+
 def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None, *, previous_beats=None):
     """Write independent acts; in repair mode reuse acts without findings verbatim."""
     from concurrent.futures import ThreadPoolExecutor
     n = len(outline["acts"]); step = seconds / n
     outline["_seconds"] = seconds                 # dizi formülü iskeleti bölümün toplam süresine göre çizilir
     locs = {l["id"] for l in bible.get("locations", [])}
+    segmented = _short_local_segments(bible, seconds)
     lock = __import__("threading").Lock()
     done = {}
     prior = {}
@@ -646,19 +683,24 @@ def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None, 
                 notes.append({"issue": "Bu perdenin taslağında yalnız bulguların gerektirdiği değişikliği yap. "
                                        "Diğer olayları ve konuşanları koru.",
                               "current_act": prior[i]})
-        got = write_act(bible, outline, i, t0, t1, notes or None, tail)
-        want = need_beats(t0, t1)
-        for _ in range(2):                       # model az vuruş yazdıysa sayıyı açıkça isteyip tekrar dene
-            if len([x for x in got if isinstance(x, dict)]) >= want * 0.8:
-                break
-            try:
-                got = write_act(bible, outline, i, t0, t1, notes + [{"issue": f"Yalnız {len(got)} vuruş yazdın; TAM {want} vuruş yaz, her biri 6-9 sn."}], tail)
-            except RuntimeError:
-                break
-        if len([x for x in got if isinstance(x, dict)]) < want * 0.8:
-            got = split_long([x for x in got if isinstance(x, dict)], t0, t1)
-        res = normalize_act(got, t0, t1, i, dl if dl in locs else None, locs)
-        fix_names(res, bible)
+        if segmented:
+            if done.get(i - 1):
+                tail = "Gerçekleşen önceki perdenin sonu: " + json.dumps(_handoff(done[i - 1][-1]), ensure_ascii=False)
+            res = _write_segments(bible, outline, i, t0, t1, notes, tail, dl if dl in locs else None, locs)
+        else:
+            got = write_act(bible, outline, i, t0, t1, notes or None, tail)
+            want = need_beats(t0, t1)
+            for _ in range(2):                       # model az vuruş yazdıysa sayıyı açıkça isteyip tekrar dene
+                if len([x for x in got if isinstance(x, dict)]) >= want * 0.8:
+                    break
+                try:
+                    got = write_act(bible, outline, i, t0, t1, notes + [{"issue": f"Yalnız {len(got)} vuruş yazdın; TAM {want} vuruş yaz, her biri 6-9 sn."}], tail)
+                except RuntimeError:
+                    break
+            if len([x for x in got if isinstance(x, dict)]) < want * 0.8:
+                got = split_long([x for x in got if isinstance(x, dict)], t0, t1)
+            res = normalize_act(got, t0, t1, i, dl if dl in locs else None, locs)
+            fix_names(res, bible)
         if cache is not None and previous_beats is None and not notes_by_act:
             with lock:
                 cache["acts"][str(i)] = res
@@ -666,17 +708,22 @@ def build(bible, outline, seconds, notes_by_act=None, cache=None, out_dir=None, 
         say(f"Perde {i}/{n} hazır.")
         return i, res
 
-    workers = max(1, int(os.environ.get("AHOS_ACT_PARALLEL", "3")))
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = [ex.submit(gen, i) for i in range(1, n + 1)]
-        errs = []
-        for f in futs:
-            try:
-                i, res = f.result(); done[i] = res
-            except Exception as e:   # biri düşerse kalanlar yine de önbelleğe yazılır; sonra hata verilir
-                errs.append(e)
-    if errs:
-        raise errs[0]
+    if segmented:
+        for i in range(1, n + 1):
+            j, done_part = gen(i)
+            done[j] = done_part
+    else:
+        workers = max(1, int(os.environ.get("AHOS_ACT_PARALLEL", "3")))
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = [ex.submit(gen, i) for i in range(1, n + 1)]
+            errs = []
+            for f in futs:
+                try:
+                    i, res = f.result(); done[i] = res
+                except Exception as e:   # biri düşerse kalanlar yine de önbelleğe yazılır; sonra hata verilir
+                    errs.append(e)
+        if errs:
+            raise errs[0]
     beats = []
     for i in range(1, n + 1):
         beats += done[i]

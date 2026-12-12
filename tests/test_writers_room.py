@@ -82,6 +82,48 @@ class T(unittest.TestCase):
         self.assertEqual(arr["items"]["properties"]["location"]["enum"], ["park"])
         self.assertEqual(arr["items"]["properties"]["characters"]["items"]["enum"], ["a", "b"])
 
+    def test_local_short_writer_uses_real_handoff_inside_and_across_acts(self):
+        outline = {"acts": [{"summary": "first plan"}, {"summary": "second plan"}]}
+        calls = []
+        def writer(bible, outline, i, a, b, notes, tail, *, segment):
+            k = len(calls)
+            calls.append((i, a, b, tail, segment))
+            beats = good_beats(a, b)
+            self.assertEqual(len(beats), 2)
+            beats[-1]["action"] = f"Real action {k}"
+            return beats
+        env = {"AHOS_WRITER_STRUCTURED_JSON": "1", "AHOS_LLM_BASE": "http://127.0.0.1:20275/v1"}
+        with patch.dict(os.environ, env), patch.object(wr, "write_act", side_effect=writer):
+            result = wr.build(BIBLE, outline, 60)
+        self.assertEqual([x[:3] for x in calls], [(1, 0, 15), (1, 15, 30), (2, 30, 45), (2, 45, 60)])
+        self.assertEqual([x[-1] for x in calls], [(0, 4, 2), (2, 4, 2), (0, 4, 2), (2, 4, 2)])
+        for k in range(1, 4):
+            self.assertIn(f"Real action {k-1}", calls[k][3])
+        self.assertEqual(len(result), 8)
+        self.assertEqual(result[0]["t_start"], 0)
+        self.assertEqual(result[-1]["t_end"], 60)
+        self.assertTrue(all(a["t_end"] == b["t_start"] for a, b in zip(result, result[1:])))
+
+    def test_missing_scene_fails_closed_without_publishing_partial_act(self):
+        outline = {"acts": [{}]}
+        cache = {"acts": {}}
+        env = {"AHOS_WRITER_STRUCTURED_JSON": "1", "AHOS_LLM_BASE": "http://localhost:20275/v1"}
+        with patch.dict(os.environ, env), patch.object(wr, "write_act", side_effect=[good_beats(0, 15), []]), \
+                tempfile.TemporaryDirectory() as out:
+            with self.assertRaisesRegex(RuntimeError, "sahne sayısı geçersiz"):
+                wr.build(BIBLE, outline, 30, cache=cache, out_dir=out)
+        self.assertEqual(cache["acts"], {})
+
+    def test_short_segments_are_scoped_to_simple_local_autonomous_writing(self):
+        with patch.dict(os.environ, {"AHOS_WRITER_STRUCTURED_JSON": "1", "AHOS_LLM_BASE": "http://localhost:1234/v1"}):
+            self.assertTrue(wr._short_local_segments(BIBLE, 60))
+            self.assertFalse(wr._short_local_segments(BIBLE, 480))
+            self.assertFalse(wr._short_local_segments(dict(BIBLE, production={"senaryo_detayi":"tam"}), 60))
+            with patch.dict(wr.SOURCE, {"text":"owner source"}):
+                self.assertFalse(wr._short_local_segments(BIBLE, 60))
+        with patch.dict(os.environ, {"AHOS_WRITER_STRUCTURED_JSON": "1", "AHOS_LLM_BASE": "https://example.com/v1"}):
+            self.assertFalse(wr._short_local_segments(BIBLE, 60))
+
     def test_structured_truncation_not_accepted_as_partial_script(self):
         def response(*_a, **_kw):
             body = {"choices": [{"finish_reason": "length",
